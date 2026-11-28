@@ -70,7 +70,8 @@ for (const rol of ['adm', 'sec', 'aux']) {
     await page.locator('#kt_aside_menu a.kt-menu__link[href]').first().waitFor({ state: 'attached' });
     const enlaces = await page.locator('#kt_aside_menu a.kt-menu__link[href]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
     expect(enlaces.length).toBe(new Set(enlaces).size);
-    for (const quitada of ['historialnotaestudiante', 'situacionacademica', 'matriculas', 'detalles']) {
+    // historialpagos sigue existiendo, pero se abre desde Matriculados (menú del estudiante y ventana Pagos)
+    for (const quitada of ['historialnotaestudiante', 'situacionacademica', 'matriculas', 'detalles', 'historialpagos']) {
       expect(enlaces).not.toContain(quitada);
     }
     await expect(page.locator('#kt_aside_menu a[href="inscripcion"]')).toHaveText(/Validar matrícula/);

@@ -21,9 +21,9 @@ class TableroControlador
     private static $accesosPersonal = [
         'Matrícula y pagos' => [
             ['preregistro', 'fa-user-plus', 'Pre-Registro', 'Nuevas órdenes de matrícula'],
-            ['inscripcion', 'fa-file-signature', 'Inscripción', 'Validar vouchers'],
-            ['matriculados', 'fa-credit-card', 'Matriculados', 'Pagos, cuotas y clínicas'],
-            ['historialpagos', 'fa-history', 'Historial de pagos', 'Pagos por estudiante'],
+            ['inscripcion', 'fa-file-signature', 'Validar matrícula', 'Voucher del pre-registro'],
+            // Historial de pagos se abre desde Matriculados (menú del estudiante)
+            ['matriculados', 'fa-credit-card', 'Matriculados', 'Pagos, cuotas, clínicas e historial'],
             ['ordenespago', 'fa-file-invoice-dollar', 'Órdenes de pago', 'Buscar y reimprimir'],
             ['estudiantes', 'fa-users', 'Estudiantes', 'Datos y cuentas'],
         ],

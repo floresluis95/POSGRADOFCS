@@ -123,7 +123,7 @@ date_default_timezone_set("America/La_Paz");
                                         </li>
                                         <li class="nav-item">
                                             <a class="nav-link" data-toggle="tab" href="#rpTabProgramas" role="tab" id="rpTabProgramasLink">
-                                                <i class="fa fa-th-list"></i> Programas y módulos
+                                                <i class="fa fa-th-list"></i> Avance académico
                                             </a>
                                         </li>
                                         <li class="nav-item">

@@ -61,6 +61,8 @@ $(document).ready(function() {
         $('#estudianteID').val(estudianteID);
         $('#programaID').val(programaID);
         $('#idinscripcion').val(idinscripcion);
+        // "Corregir un pago": Historial de pagos con este estudiante ya cargado
+        $('#gpLinkHistorialPagos').attr('href', 'historialpagos?estudiante=' + encodeURIComponent(estudianteID));
 
         // Limpiar formulario de pago de cuota
         $('input[name="numeroVaucher"]').val('');

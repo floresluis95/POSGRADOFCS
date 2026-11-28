@@ -21,7 +21,8 @@ if (in_array($_SESSION["Tipo"] ?? '', ['ADM', 'SEC', 'AUX'], true)) {
         ['PAGOS', 'flaticon-coins', '#4fb39b', [
             // Todo lo cobrado (matrícula, cuotas, clínicas y certificados)
             ['pagos', 'flaticon-coins', 'Pagos recibidos', ['ADM', 'SEC']],
-            ['historialpagos', 'flaticon2-time', 'Historial de pagos', $todos],
+            // Historial de pagos (corregir un pago) ya no tiene opción propia: se abre desde
+            // Matriculados, en el menú de cada estudiante y en su ventana Pagos
             ['ordenespago', 'flaticon2-printer', 'Órdenes de pago', $todos],
         ]],
         ['CALIFICACIONES', 'flaticon2-chart2', '#a9b4bd', [

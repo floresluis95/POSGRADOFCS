@@ -1604,7 +1604,14 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                         </div>
 
                         <div class="gp-section gp-section-flush">
-                            <div class="gp-section-title">Historial de cuotas</div>
+                            <!-- Corregir un pago (voucher, fechas, monto o foto): Historial de pagos del
+                                 estudiante, ya sin menú propio (se entra desde aquí o desde el menú de la fila) -->
+                            <div class="gp-section-title d-flex justify-content-between align-items-center">
+                                <span>Historial de cuotas</span>
+                                <a href="historialpagos" id="gpLinkHistorialPagos" class="small font-weight-normal" title="Ver todos sus pagos y corregir voucher, fechas, monto o foto">
+                                    <i class="fa fa-pen"></i> Corregir un pago
+                                </a>
+                            </div>
                             <div class="table-responsive">
                                 <table class="table gp-table mb-0">
                                     <thead>

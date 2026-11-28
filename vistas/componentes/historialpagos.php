@@ -956,6 +956,13 @@ function iniciarHistorialPagos() {
         buscarPorEstudianteId($(this).data('id'));
     });
 
+    // Desde Matriculados ("Corregir un pago" / "Historial y corrección de pagos"):
+    // historialpagos?estudiante=ID abre directamente los pagos de ese estudiante
+    const estudianteUrl = parseInt(new URLSearchParams(window.location.search).get('estudiante'), 10);
+    if (estudianteUrl > 0) {
+        buscarPorEstudianteId(estudianteUrl);
+    }
+
     // Ver la foto en grande: se dispara desde las miniaturas (data-url/data-voucher),
     // mostrando también el N° de voucher arriba de la imagen para que coincida con
     // el dato que ya se ve en la fila.

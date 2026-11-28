@@ -225,6 +225,9 @@ class InscripcionModuloControladores
                                 <a class="dropdown-item" href="vistas/componentes/recibo-pago-modulos.php?idinscripcion=' . $estudiante['idInscripcion'] . '" target="_blank">
                                     <i class="fa fa-file-invoice-dollar"></i> Recibo de pagos
                                 </a>
+                                <a class="dropdown-item" href="historialpagos?estudiante=' . (int)$estudiante['EstudianteID'] . '">
+                                    <i class="fa fa-history"></i> Historial y corrección de pagos
+                                </a>
                                 <div class="dropdown-divider"></div>
                                 <a class="dropdown-item" href="extensiones/tcpdf/pdf/pdfestudiante.php?idinscripcion=' . $estudiante['idInscripcion'] . '" target="_blank">
                                     <i class="fa fa-print"></i> Ficha de inscripción

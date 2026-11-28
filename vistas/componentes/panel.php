@@ -143,7 +143,9 @@
                   <div class="pn-card">
                     <div class="pn-card-head">
                       <h3><i class="fas fa-receipt"></i> Últimos pagos registrados</h3>
-                      <a href="historialpagos" class="pn-link">Ver historial</a>
+                      <?php // Todos los cobros en Pagos recibidos; el AUX no la tiene: va a Matriculados
+                      $verPagos = EnlacesControladores::PuedeVerPagina($_SESSION['Tipo'] ?? '', 'pagos'); ?>
+                      <a href="<?php echo $verPagos ? 'pagos' : 'matriculados'; ?>" class="pn-link"><?php echo $verPagos ? 'Ver pagos recibidos' : 'Ir a Matriculados'; ?></a>
                     </div>
                     <?php if (empty($tablero['ultimosPagos'])): ?>
                       <div class="pn-vacio"><i class="far fa-folder-open"></i>Aún no hay pagos registrados.</div>
