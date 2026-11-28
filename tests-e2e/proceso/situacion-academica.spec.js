@@ -36,36 +36,13 @@ test('sin inscripción responde 404 y el docente no tiene acceso', async ({ page
   expect(negado.status()).toBe(403);
 });
 
-test('Certificados > Situación Académica: busca al estudiante y muestra el PDF', async ({ page }) => {
-  const estudianteID = conNotas();
-  const ci = String(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${estudianteID}`));
+// La pantalla aparte de Certificados se quitó (2026-11-28): repetía el botón de Buscar por estudiante
+test('ya no hay página aparte de Situación académica: está en Buscar por estudiante', async ({ page }) => {
   await ingresar(page, 'adm');
-  await page.goto('panel');
-  await expect(page.locator('.kt-menu__nav a[href="situacionacademica"]')).toHaveCount(1); // en el menú de Certificados
   await page.goto('situacionacademica');
-  await expect(page.getByRole('heading', { name: 'SITUACIÓN ACADÉMICA' })).toBeVisible();
-  await page.locator('#cert-termino').fill(ci);
-  await page.locator('#cert-btn-buscar').click();
-  // Con un solo resultado se elige solo; con varios hay que elegir el primero
-  await expect(page.locator('#cert-elegido:visible, .cert-resultado:visible').first()).toBeVisible({ timeout: 15_000 });
-  if (await page.locator('.cert-resultado:visible').count()) await page.locator('.cert-resultado').first().click();
-
-  const abrir = page.locator('#btn-abrir-situacion');
-  await expect(abrir).toBeVisible();
-  const href = String(await abrir.getAttribute('href'));
-  expect(href).toContain(`estudianteID=${estudianteID}&`);
-  expect(await page.locator('#situacion-vista').getAttribute('src')).toBe(href);
-  const r = await page.request.get(href);
-  expect((await r.body()).subarray(0, 4).toString()).toBe('%PDF');
-
+  await expect(page.getByText('PAGINA NO ENCONTRADA')).toBeVisible();
+  await expect(page.locator('.kt-menu__nav a[href="situacionacademica"]')).toHaveCount(0);
   // Las pantallas de cada certificado no tienen el botón
   await page.goto('certificadocalificaciones');
   await expect(page.locator('#btn-abrir-situacion, .cert-situacion')).toHaveCount(0);
-});
-
-test('la Secretaría no tiene la página (no tiene Certificados)', async ({ page }) => {
-  await ingresar(page, 'sec');
-  await page.goto('situacionacademica');
-  await expect(page.locator('section.pn-bienvenida')).toBeVisible();
-  await expect(page.locator('.kt-menu__nav a[href="situacionacademica"]')).toHaveCount(0);
 });

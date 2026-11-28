@@ -21,18 +21,18 @@
             'SEC' => [
                 'programas', 'modulos', 'reportemodulos', 'preregistro', 'inscripcion', 'matriculados',
                 'historialpagos', 'pagos', 'ordenespago', 'solicitudesinscripcion', 'reportenotas',
-                'bnotaestudiante', 'historialnotaestudiante', 'asignaciondocente',
+                'bnotaestudiante', 'asignaciondocente',
                 'estudiantes', 'docentes', 'reportes',
-                'orden-generada', 'matriculas', 'detalles', 'bibliotecatesis',
+                'orden-generada', 'bibliotecatesis',
             ],
             // Auxiliar: matrícula, cobros, estudiantes y notas. Sin Programas, Módulos, Docentes,
             // Asignación docente, Usuarios, Certificados ni Reportes PDF
             'AUX' => [
                 'reportemodulos', 'preregistro', 'inscripcion', 'matriculados',
                 'historialpagos', 'ordenespago', 'solicitudesinscripcion', 'rnotasestudiante', 'reportenotas',
-                'bnotaestudiante', 'historialnotaestudiante',
+                'bnotaestudiante',
                 'estudiantes',
-                'orden-generada', 'matriculas', 'detalles', 'bibliotecatesis',
+                'orden-generada', 'bibliotecatesis',
             ],
             // Biblioteca de tesis también para docentes y estudiantes: consultan y piden préstamos (2026-11-11)
             'DOC' => ['reportecalificaciones', 'bibliotecatesis'],
@@ -51,8 +51,9 @@
                 return $tipo === self::PAGINAS_EXCLUSIVAS[$enlace];
             }
             if ($tipo === 'ADM') {
-                // El ADM ve todo lo del personal; las páginas del estudiante no le sirven
-                return !in_array($enlace, self::PAGINAS_POR_ROL['EST'], true) || in_array($enlace, ['historialnotaestudiante', 'bibliotecatesis'], true);
+                // El ADM ve todo lo del personal; las páginas del estudiante no le sirven (Mis
+                // calificaciones solo carga las notas del estudiante con sesión: al personal no le muestra nada)
+                return !in_array($enlace, self::PAGINAS_POR_ROL['EST'], true) || $enlace === 'bibliotecatesis';
             }
             return in_array($enlace, self::PAGINAS_POR_ROL[$tipo] ?? [], true);
         }

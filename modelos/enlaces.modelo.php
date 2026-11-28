@@ -14,7 +14,6 @@
                 $enlace == 'estudiantes'||
                 $enlace == 'programas'||
                 $enlace == 'inscripcion'||
-                $enlace == 'matriculas'||
                 $enlace == 'matriculados'||
                 $enlace == 'modulos' ||
                 $enlace == 'docentes'||
@@ -45,7 +44,6 @@
                 $enlace == 'certificadomediomagnetico'||
                 $enlace == 'certificadorevision'||
                 $enlace == 'certificadotramite'||
-                $enlace == 'situacionacademica'||
                 $enlace == 'registrodocumentos'||
                 $enlace == 'costoscertificados'||
                 $enlace == 'calendario'||

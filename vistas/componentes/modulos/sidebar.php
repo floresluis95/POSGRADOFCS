@@ -1,5 +1,81 @@
 <?php
-if ($_SESSION["Tipo"] == "ADM") {
+/*
+ * Menú del personal (ADM, SEC y AUX) armado desde UNA sola lista: cada opción dice qué roles
+ * la ven, así los tres menús usan los mismos nombres, el mismo orden y no se repiten opciones.
+ * Orden de las secciones por uso: primero Matriculación, Personal y Configuración al final.
+ * Cada página nueva va también en la lista blanca (controladores/enlaces.controlador.php).
+ * Reparto acordado con Luis (2026-10-22): SEC sin Usuarios, Certificados ni registrar notas;
+ * AUX sin Programas, Módulos, Docentes, Asignación, Usuarios, Certificados ni Reportes PDF.
+ */
+if (in_array($_SESSION["Tipo"] ?? '', ['ADM', 'SEC', 'AUX'], true)) {
+    $rolMenu = $_SESSION["Tipo"];
+    $todos = ['ADM', 'SEC', 'AUX'];
+    $menuPersonal = [
+        ['MATRICULACIÓN', 'flaticon2-writing', '#6f94c9', [
+            ['solicitudesinscripcion', 'flaticon2-mail', 'Solicitudes de inscripción', $todos],
+            ['preregistro', 'flaticon2-file-2', 'Pre-registro / Orden de pago', $todos],
+            // Valida el voucher de matrícula de un pre-registro (antes "Nueva Inscripción")
+            ['inscripcion', 'flaticon2-add-1', 'Validar matrícula', $todos],
+            ['matriculados', 'flaticon2-group', 'Matriculados', $todos],
+        ]],
+        ['PAGOS', 'flaticon-coins', '#4fb39b', [
+            // Todo lo cobrado (matrícula, cuotas, clínicas y certificados)
+            ['pagos', 'flaticon-coins', 'Pagos recibidos', ['ADM', 'SEC']],
+            ['historialpagos', 'flaticon2-time', 'Historial de pagos', $todos],
+            ['ordenespago', 'flaticon2-printer', 'Órdenes de pago', $todos],
+        ]],
+        ['CALIFICACIONES', 'flaticon2-chart2', '#a9b4bd', [
+            ['rnotasestudiante', 'flaticon2-edit', 'Registrar notas', ['ADM', 'AUX']],
+            ['reportenotas', 'flaticon2-document', 'Reporte de notas', $todos],
+            // Notas de un estudiante; desde ahí también la Situación académica (PDF)
+            ['bnotaestudiante', 'flaticon2-search-1', 'Buscar por estudiante', $todos],
+        ]],
+        ['CERTIFICADOS', 'flaticon-medal', '#d9a941', [
+            ['certificadocalificaciones', 'flaticon2-document', 'Certificado de calificaciones', ['ADM']],
+            ['certificadohistorialacademico', 'flaticon2-list-3', 'Historial académico', ['ADM']],
+            ['certificadoaprobacionmonografia', 'flaticon2-contract', 'Aprobación programa de posgrado', ['ADM']],
+            ['certificadomediomagnetico', 'flaticon2-paper-plane', 'Medio magnético', ['ADM']],
+            ['certificadorevision', 'flaticon2-checking', 'Certificado de revisión', ['ADM']],
+            ['certificadotramite', 'flaticon2-writing', 'Trámite A/B', ['ADM']],
+            ['registrodocumentos', 'flaticon2-checking', 'Registro de documentos', ['ADM']],
+            ['cargamasiva', 'flaticon2-download', 'Carga masiva (Excel)', ['ADM']],
+        ]],
+        ['REPORTES', 'flaticon2-printer', '#c49bbb', [
+            ['reportemodulos', 'flaticon2-file-1', 'Reporte general de programas', $todos],
+            ['reportes', 'flaticon2-file-2', 'Reportes PDF', ['ADM', 'SEC']],
+        ]],
+        ['PROGRAMAS DE POSGRADO', 'flaticon2-layers-1', '#6f94c9', [
+            ['programas', 'flaticon2-box-1', 'Programas', ['ADM', 'SEC']],
+            ['modulos', 'flaticon2-layers-2', 'Módulos', ['ADM', 'SEC']],
+            ['asignaciondocente', 'flaticon2-add-1', 'Asignación de módulos', ['ADM', 'SEC']],
+        ]],
+        ['AGENDA', 'flaticon2-calendar-3', '#6f94c9', [
+            ['calendario', 'flaticon2-calendar-3', 'Calendario académico', $todos],
+            ['bibliotecatesis', 'flaticon2-open-text-book', 'Biblioteca de tesis', $todos],
+        ]],
+        ['PERSONAL', 'flaticon2-user', '#9c27b0', [
+            ['estudiantes', 'flaticon2-group', 'Estudiantes', $todos],
+            ['docentes', 'flaticon2-avatar', 'Docentes', ['ADM', 'SEC']],
+        ]],
+        // Lo que se ajusta pocas veces (solo ADM)
+        ['CONFIGURACIÓN', 'flaticon2-gear', '#8a9bb0', [
+            ['autoridades', 'flaticon2-correct', 'Datos de la institución', ['ADM']],
+            ['usuario', 'flaticon2-user-1', 'Usuarios', ['ADM']],
+            ['requisitos', 'flaticon2-checking', 'Catálogo de requisitos', ['ADM']],
+            ['costoscertificados', 'flaticon2-percentage', 'Costos de certificados', ['ADM']],
+            ['catalogos', 'flaticon2-list-3', 'Universidades y profesiones', ['ADM']],
+            // Descarga un .sql con toda la base (ajax/backup.php)
+            ['ajax/backup.php', 'flaticon2-download', 'Respaldo de la base de datos', ['ADM']],
+        ]],
+    ];
+
+    // Préstamos de tesis por atender o vencidos: aviso solo para el ADM (es quien los gestiona)
+    $btAvisos = 0;
+    if ($rolMenu === 'ADM') {
+        require_once __DIR__ . "/../../../modelos/prestamotesis.modelo.php";
+        $btAvisos = PrestamoTesisModelo::Contadores();
+        $btAvisos = $btAvisos["pendientes"] + $btAvisos["vencidas"];
+    }
  ?>
         <div class="kt-aside kt-aside--fixed kt-grid__item kt-grid kt-grid--desktop kt-grid--hor-desktop" id="kt_aside" style="background: linear-gradient(180deg, #2c3e50 0%, #34495e 100%);">
           <!-- begin:: Aside Menu -->
@@ -7,681 +83,61 @@ if ($_SESSION["Tipo"] == "ADM") {
             <div id="kt_aside_menu" class="kt-aside-menu" data-ktmenu-vertical="1" data-ktmenu-scroll="1">
 
               <ul class="kt-menu__nav">
-
-                <!-- MATRICULACIÓN -->
+<?php
+    foreach ($menuPersonal as [$seccion, $iconoSeccion, $color, $opciones]) {
+        $visibles = array_filter($opciones, function ($o) use ($rolMenu) { return in_array($rolMenu, $o[3], true); });
+        if (!$visibles) continue; // sección sin opciones para este rol
+ ?>
                 <li class="kt-menu__section">
                   <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-writing" style="color: #6f94c9;"></i> MATRICULACIÓN
+                    <i class="<?php echo $iconoSeccion; ?>" style="color: <?php echo $color; ?>;"></i> <?php echo $seccion; ?>
                   </h4>
                 </li>
+<?php
+        foreach ($visibles as [$enlace, $icono, $texto]) {
+ ?>
                 <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="preregistro" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-add-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Pre-registro generar orden de pago </span>
-                    <span class="kt-menu__link-badge">
-                      <span class="kt-badge kt-badge--success kt-badge--dot"></span>
-                    </span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="inscripcion" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-add-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Nueva Inscripción</span>
-                    <span class="kt-menu__link-badge">
-                      <span class="kt-badge kt-badge--success kt-badge--dot"></span>
-                    </span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="solicitudesinscripcion" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-mail" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Solicitudes de Inscripción</span>
-                  </a>
-                </li>
-                 <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="matriculados" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-group" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Matriculados</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="requisitos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-checking" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Catálogo de Requisitos</span>
-                  </a>
-                </li>
-                <!-- Pagos recibidos: todo lo cobrado (matrícula, cuotas, clínicas y certificados) -->
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="pagos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon-coins" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Pagos recibidos</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="historialpagos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-time" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Historial de Pagos por estudiante</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="ordenespago" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-printer" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Órdenes de Pago</span>
-                  </a>
-                </li>
-
-                <!-- CALIFICACIONES -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-chart2" style="color: #a9b4bd;"></i> CALIFICACIONES
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="rnotasestudiante" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-edit" style="color: #a9b4bd;"></i>
-                    <span class="kt-menu__link-text">Registrar Notas</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="reportenotas" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-document" style="color: #a9b4bd;"></i>
-                    <span class="kt-menu__link-text">Reporte de Notas</span>
-                  </a>
-                </li>
-
-                <!-- NOTAS ESTUDIANTES -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-analytics-1" style="color: #fd397a;"></i> CONSULTA DE NOTAS
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="bnotaestudiante" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-search-1" style="color: #fd397a;"></i>
-                    <span class="kt-menu__link-text">Buscar por Estudiante</span>
-                  </a>
-                </li>
-
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="historialnotaestudiante" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-list-3" style="color: #fd397a;"></i>
-                    <span class="kt-menu__link-text">Historial de Notas - Estudiantes</span>
-                  </a>
-                </li>
-
-                <!-- CERTIFICADOS -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon-medal" style="color: #d9a941;"></i> CERTIFICADOS
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="certificadocalificaciones" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-document" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Certificado de Calificaciones</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="certificadohistorialacademico" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-list-3" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Historial Académico</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="certificadoaprobacionmonografia" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-contract" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Aprobación Programa de Posgrado</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="certificadomediomagnetico" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-paper-plane" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Medio Magnético</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="certificadorevision" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-checking" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Certificado de Revisión</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="certificadotramite" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-writing" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Trámite A/B</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="situacionacademica" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-list-2" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Situación Académica</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="registrodocumentos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-checking" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Registro de Documentos</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="costoscertificados" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-percentage" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Costos de Certificados</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="cargamasiva" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-download" style="color: #d9a941;"></i>
-                    <span class="kt-menu__link-text">Carga Masiva (Excel)</span>
-                  </a>
-                </li>
-
-                <!-- REPORTES PDF -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-printer" style="color: #c49bbb;"></i> REPORTES
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="reportes" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-file-2" style="color: #c49bbb;"></i>
-                    <span class="kt-menu__link-text">Generar Reportes PDF</span>
-                  </a>
-                </li>
-
-                <!-- PROGRAMAS DE POSGRADO -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-layers-1" style="color: #6f94c9;"></i> PROGRAMAS DE POSGRADO
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="programas" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-box-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Programas</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="modulos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-layers-2" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Módulos</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="reportemodulos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-file-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Reporte General de Programas</span>
-                  </a>
-                </li>
-
-                <!-- DOCENTES -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-user-outline-symbol" style="color: #36a3f7;"></i> DOCENTES
-                  </h4>
-                </li>
-
-                 <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="asignaciondocente" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-add-1" style="color: #36a3f7;"></i>
-                    <span class="kt-menu__link-text">Asignación de Modulos</span>
-                  </a>
-                </li>
-
-                <!-- CALENDARIO ACADÉMICO -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-calendar-3" style="color: #6f94c9;"></i> AGENDA
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="calendario" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-calendar-3" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Calendario Académico</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="bibliotecatesis" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-open-text-book" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Biblioteca de Tesis</span>
-                    <?php
-                    // Solicitudes de préstamo por atender y devoluciones vencidas
-                    require_once __DIR__ . "/../../../modelos/prestamotesis.modelo.php";
-                    $btAvisos = PrestamoTesisModelo::Contadores();
-                    $btAvisos = $btAvisos["pendientes"] + $btAvisos["vencidas"];
-                    if ($btAvisos > 0): ?>
+                  <a href="<?php echo $enlace; ?>" class="kt-menu__link"<?php echo $enlace === 'ajax/backup.php' ? ' id="btn-backup-bd"' : ''; ?>>
+                    <i class="kt-menu__link-icon <?php echo $icono; ?>" style="color: <?php echo $color; ?>;"></i>
+                    <span class="kt-menu__link-text"><?php echo $texto; ?></span>
+<?php if ($enlace === 'bibliotecatesis' && $btAvisos > 0): ?>
                     <span class="kt-menu__link-badge"><span class="kt-badge kt-badge--danger kt-badge--inline" title="Préstamos de tesis por atender o vencidos"><?php echo $btAvisos; ?></span></span>
-                    <?php endif; ?>
+<?php endif; ?>
                   </a>
                 </li>
-
-                <!-- PERSONAL -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-user" style="color: #9c27b0;"></i> PERSONAL
-                  </h4>
-                </li>
-                
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="estudiantes" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-group" style="color: #9c27b0;"></i>
-                    <span class="kt-menu__link-text">Estudiantes</span>
-                  </a>
-                </li>
-                  <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="docentes" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-avatar" style="color: #36a3f7;"></i>
-                    <span class="kt-menu__link-text">Docentes</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="usuario" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-user-1" style="color: #9c27b0;"></i>
-                    <span class="kt-menu__link-text">Usuarios</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <!-- Corregir universidades y profesiones (solo ADM) -->
-                  <a href="catalogos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-list-3" style="color: #9c27b0;"></i>
-                    <span class="kt-menu__link-text">Universidades y Profesiones</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="autoridades" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-correct" style="color: #9c27b0;"></i>
-                    <span class="kt-menu__link-text">Configuración</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <!-- Descarga un .sql con toda la base (ajax/backup.php, solo ADM) -->
-                  <a href="ajax/backup.php" class="kt-menu__link" id="btn-backup-bd">
-                    <i class="kt-menu__link-icon flaticon2-download" style="color: #9c27b0;"></i>
-                    <span class="kt-menu__link-text">Respaldo de la Base de Datos</span>
-                  </a>
-                </li>
-                <script>
-                document.getElementById('btn-backup-bd').addEventListener('click', function(e) {
-                  e.preventDefault();
-                  var url = this.href;
-                  var descargar = function() { window.location.href = url; };
-                  if (!window.Swal) {
-                    if (confirm('¿Descargar un respaldo completo de la base de datos?')) descargar();
-                    return;
-                  }
-                  Swal.fire({
-                    title: 'Respaldo de la base de datos',
-                    text: 'Se descargará un archivo .sql con todos los datos del sistema. Guárdelo en un lugar seguro.',
-                    type: 'question',
-                    showCancelButton: true,
-                    confirmButtonText: 'Descargar',
-                    cancelButtonText: 'Cancelar'
-                  }).then(function(r) {
-                    if (r.isConfirmed || r.value) descargar();
-                  });
-                });
-                </script>
-
-
+<?php
+        }
+    }
+ ?>
               </ul>
             </div>
           </div>
           <!-- end:: Aside Menu -->
         </div>
         <!-- end:: Aside -->
-<?php
-}
- ?>
-
-<!-- SECRETARIA -->
-<?php
-if ($_SESSION["Tipo"] == "SEC") {
- ?>
-        <div class="kt-aside kt-aside--fixed kt-grid__item kt-grid kt-grid--desktop kt-grid--hor-desktop" id="kt_aside" style="background: linear-gradient(180deg, #2c3e50 0%, #34495e 100%);">
-          <!-- begin:: Aside Menu -->
-          <div class="kt-aside-menu-wrapper kt-grid__item kt-grid__item--fluid" id="kt_aside_menu_wrapper">
-            <div id="kt_aside_menu" class="kt-aside-menu" data-ktmenu-vertical="1" data-ktmenu-scroll="1">
-
-              <ul class="kt-menu__nav">
-
-                <!-- MATRICULACIÓN -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-writing" style="color: #6f94c9;"></i> MATRICULACIÓN
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="preregistro" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-add-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Pre-registro / Orden de Pago</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="inscripcion" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-add-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Nueva Inscripción</span>
-                    <span class="kt-menu__link-badge">
-                      <span class="kt-badge kt-badge--success kt-badge--dot"></span>
-                    </span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="solicitudesinscripcion" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-mail" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Solicitudes de Inscripción</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="matriculados" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-group" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Matriculados</span>
-                  </a>
-                </li>
-                <!-- Pagos recibidos: todo lo cobrado (matrícula, cuotas, clínicas y certificados) -->
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="pagos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon-coins" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Pagos recibidos</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="historialpagos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-time" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Historial de Pagos</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="ordenespago" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-printer" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Órdenes de Pago</span>
-                  </a>
-                </li>
-
-                <!-- CALIFICACIONES -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-chart2" style="color: #a9b4bd;"></i> CALIFICACIONES
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="reportenotas" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-document" style="color: #a9b4bd;"></i>
-                    <span class="kt-menu__link-text">Reporte de Notas</span>
-                  </a>
-                </li>
-
-                <!-- NOTAS ESTUDIANTES -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-analytics-1" style="color: #fd397a;"></i> CONSULTA DE NOTAS
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="bnotaestudiante" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-search-1" style="color: #fd397a;"></i>
-                    <span class="kt-menu__link-text">Buscar por Estudiante</span>
-                  </a>
-                </li>
-               
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="historialnotaestudiante" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-list-3" style="color: #fd397a;"></i>
-                    <span class="kt-menu__link-text">Historial de Notas - Estudiantes</span>
-                  </a>
-                </li>
-
-                <!-- REPORTES PDF -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-printer" style="color: #c49bbb;"></i> REPORTES
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="reportes" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-file-2" style="color: #c49bbb;"></i>
-                    <span class="kt-menu__link-text">Generar Reportes PDF</span>
-                  </a>
-                </li>
-
-
-                <!-- PROGRAMAS DE POSGRADO -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-layers-1" style="color: #6f94c9;"></i> PROGRAMAS DE POSGRADO
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="programas" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-box-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Programas</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="modulos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-layers-2" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Módulos</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="reportemodulos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-file-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Reporte General de Programas</span>
-                  </a>
-                </li>
-
-                <!-- DOCENTES -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-user-outline-symbol" style="color: #36a3f7;"></i> DOCENTES
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="docentes" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-avatar" style="color: #36a3f7;"></i>
-                    <span class="kt-menu__link-text">Lista de Docentes</span>
-                  </a>
-                </li>
-                 <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="asignaciondocente" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-add-1" style="color: #36a3f7;"></i>
-                    <span class="kt-menu__link-text">Asignación de Modulos</span>
-                  </a>
-                </li>
-
-                <!-- CALENDARIO ACADÉMICO -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-calendar-3" style="color: #6f94c9;"></i> AGENDA
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="calendario" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-calendar-3" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Calendario Académico</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="bibliotecatesis" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-open-text-book" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Biblioteca de Tesis</span>
-                  </a>
-                </li>
-
-                <!-- PERSONAL -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-user" style="color: #9c27b0;"></i> PERSONAL
-                  </h4>
-                </li>
-
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="estudiantes" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-group" style="color: #9c27b0;"></i>
-                    <span class="kt-menu__link-text">Estudiantes</span>
-                  </a>
-                </li>
-
-
-              </ul>
-            </div>
-          </div>
-          <!-- end:: Aside Menu -->
-        </div>
-        <!-- end:: Aside -->
-<?php
-}
- ?>
-
-<!-- AUXILIAR: matriculación y pagos, calificaciones y estudiantes. Sin Programas, Módulos,
-     Docentes, Asignación, Usuarios, Certificados ni Reportes PDF (bloqueados también en enlaces.controlador.php) -->
-<?php
-if ($_SESSION["Tipo"] == "AUX") {
- ?>
-        <div class="kt-aside kt-aside--fixed kt-grid__item kt-grid kt-grid--desktop kt-grid--hor-desktop" id="kt_aside" style="background: linear-gradient(180deg, #2c3e50 0%, #34495e 100%);">
-          <!-- begin:: Aside Menu -->
-          <div class="kt-aside-menu-wrapper kt-grid__item kt-grid__item--fluid" id="kt_aside_menu_wrapper">
-            <div id="kt_aside_menu" class="kt-aside-menu" data-ktmenu-vertical="1" data-ktmenu-scroll="1">
-
-              <ul class="kt-menu__nav">
-
-                <!-- MATRICULACIÓN -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-writing" style="color: #6f94c9;"></i> MATRICULACIÓN
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="preregistro" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-file-2" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Pre-registro / Orden de Pago</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="inscripcion" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-add-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Nueva Inscripción</span>
-                    <span class="kt-menu__link-badge">
-                      <span class="kt-badge kt-badge--success kt-badge--dot"></span>
-                    </span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="solicitudesinscripcion" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-mail" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Solicitudes de Inscripción</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="matriculados" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-group" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Matriculados</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="historialpagos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-time" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Historial de Pagos</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="ordenespago" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-printer" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Órdenes de Pago</span>
-                  </a>
-                </li>
-
-                <!-- CALIFICACIONES -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-chart2" style="color: #a9b4bd;"></i> CALIFICACIONES
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="rnotasestudiante" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-edit" style="color: #a9b4bd;"></i>
-                    <span class="kt-menu__link-text">Registrar Notas</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="reportenotas" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-document" style="color: #a9b4bd;"></i>
-                    <span class="kt-menu__link-text">Reporte de Notas</span>
-                  </a>
-                </li>
-
-                <!-- NOTAS ESTUDIANTES -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-analytics-1" style="color: #fd397a;"></i> CONSULTA DE NOTAS
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="bnotaestudiante" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-search-1" style="color: #fd397a;"></i>
-                    <span class="kt-menu__link-text">Buscar por Estudiante</span>
-                  </a>
-                </li>
-               
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="historialnotaestudiante" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-list-3" style="color: #fd397a;"></i>
-                    <span class="kt-menu__link-text">Historial de Notas - Estudiantes</span>
-                  </a>
-                </li>
-
-                <!-- PROGRAMAS DE POSGRADO -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-layers-1" style="color: #6f94c9;"></i> PROGRAMAS DE POSGRADO
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="reportemodulos" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-file-1" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Reporte General de Programas</span>
-                  </a>
-                </li>
-
-                <!-- CALENDARIO ACADÉMICO -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-calendar-3" style="color: #6f94c9;"></i> AGENDA
-                  </h4>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="calendario" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-calendar-3" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Calendario Académico</span>
-                  </a>
-                </li>
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="bibliotecatesis" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-open-text-book" style="color: #6f94c9;"></i>
-                    <span class="kt-menu__link-text">Biblioteca de Tesis</span>
-                  </a>
-                </li>
-
-                <!-- PERSONAL -->
-                <li class="kt-menu__section">
-                  <h4 class="kt-menu__section-text" style="color: #fff; font-weight: 600; font-size: 11px; letter-spacing: 1px;">
-                    <i class="flaticon2-user" style="color: #9c27b0;"></i> PERSONAL
-                  </h4>
-                </li>
-               
-                <li class="kt-menu__item menu-item-modern" aria-haspopup="true">
-                  <a href="estudiantes" class="kt-menu__link">
-                    <i class="kt-menu__link-icon flaticon2-group" style="color: #9c27b0;"></i>
-                    <span class="kt-menu__link-text">Estudiantes</span>
-                  </a>
-                </li>
-
-
-              </ul>
-            </div>
-          </div>
-          <!-- end:: Aside Menu -->
-        </div>
-        <!-- end:: Aside -->
+<?php if ($rolMenu === 'ADM'): ?>
+        <script>
+        document.getElementById('btn-backup-bd').addEventListener('click', function(e) {
+          e.preventDefault();
+          var url = this.href;
+          var descargar = function() { window.location.href = url; };
+          if (!window.Swal) {
+            if (confirm('¿Descargar un respaldo completo de la base de datos?')) descargar();
+            return;
+          }
+          Swal.fire({
+            title: 'Respaldo de la base de datos',
+            text: 'Se descargará un archivo .sql con todos los datos del sistema. Guárdelo en un lugar seguro.',
+            type: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Descargar',
+            cancelButtonText: 'Cancelar'
+          }).then(function(r) {
+            if (r.isConfirmed || r.value) descargar();
+          });
+        });
+        </script>
+<?php endif; ?>
 <?php
 }
  ?>
@@ -1071,16 +527,6 @@ if ($_SESSION["Tipo"] == "EST") {
   background: rgba(217, 169, 65, 0.3);
   box-shadow: 0 4px 12px rgba(217, 169, 65, 0.4);
 }
-.kt-menu__nav a[href="situacionacademica"] {
-  border-left-color: #d9a941;
-}
-.kt-menu__nav a[href="situacionacademica"]:hover {
-  background: rgba(217, 169, 65, 0.2);
-}
-.kt-menu__item--active > a[href="situacionacademica"] {
-  background: rgba(217, 169, 65, 0.3);
-  box-shadow: 0 4px 12px rgba(217, 169, 65, 0.4);
-}
 .kt-menu__nav a[href="registrodocumentos"] {
   border-left-color: #d9a941;
 }
@@ -1236,9 +682,7 @@ if ($_SESSION["Tipo"] == "EST") {
   // Páginas que no están en el menú: se marca la opción con la que se relacionan
   var relacionadas = {
     'orden-generada': 'preregistro',
-    'historialreciboestudiante': 'historialmodulosestudiante',
-    'matriculas': 'matriculados',
-    'detalles': 'matriculados'
+    'historialreciboestudiante': 'historialmodulosestudiante'
   };
   pagina = relacionadas[pagina] || pagina;
 

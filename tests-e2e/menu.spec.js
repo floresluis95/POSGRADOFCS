@@ -44,11 +44,12 @@ for (const rol of ['adm', 'sec', 'aux', 'doc', 'est']) {
   });
 }
 
-// Secciones del menú por prioridad de uso: primero Matriculación, PERSONAL al final
+// Secciones del menú por prioridad de uso: primero Matriculación, PERSONAL y CONFIGURACIÓN al final
+// (el menú del personal sale de una sola lista en sidebar.php)
 const ORDEN_SECCIONES = {
-  adm: ['MATRICULACIÓN', 'CALIFICACIONES', 'CONSULTA DE NOTAS', 'CERTIFICADOS', 'REPORTES', 'PROGRAMAS DE POSGRADO', 'DOCENTES', 'AGENDA', 'PERSONAL'],
-  sec: ['MATRICULACIÓN', 'CALIFICACIONES', 'CONSULTA DE NOTAS', 'REPORTES', 'PROGRAMAS DE POSGRADO', 'DOCENTES', 'AGENDA', 'PERSONAL'],
-  aux: ['MATRICULACIÓN', 'CALIFICACIONES', 'CONSULTA DE NOTAS', 'PROGRAMAS DE POSGRADO', 'AGENDA', 'PERSONAL'],
+  adm: ['MATRICULACIÓN', 'PAGOS', 'CALIFICACIONES', 'CERTIFICADOS', 'REPORTES', 'PROGRAMAS DE POSGRADO', 'AGENDA', 'PERSONAL', 'CONFIGURACIÓN'],
+  sec: ['MATRICULACIÓN', 'PAGOS', 'CALIFICACIONES', 'REPORTES', 'PROGRAMAS DE POSGRADO', 'AGENDA', 'PERSONAL'],
+  aux: ['MATRICULACIÓN', 'PAGOS', 'CALIFICACIONES', 'REPORTES', 'AGENDA', 'PERSONAL'],
 };
 for (const [rol, orden] of Object.entries(ORDEN_SECCIONES)) {
   test(`${rol.toUpperCase()}: secciones del menú por prioridad, PERSONAL al final`, async ({ page }) => {
@@ -58,5 +59,20 @@ for (const [rol, orden] of Object.entries(ORDEN_SECCIONES)) {
       (hs) => hs.map((h) => (h.textContent || '').trim().replace(/\s+/g, ' ')),
     );
     expect(secciones).toEqual(orden);
+  });
+}
+
+// Sin opciones repetidas ni páginas quitadas: Mis calificaciones (historialnotaestudiante) es del
+// estudiante y al personal no le mostraba nada; Situación académica está en Buscar por estudiante
+for (const rol of ['adm', 'sec', 'aux']) {
+  test(`${rol.toUpperCase()}: menú sin opciones repetidas ni páginas quitadas`, async ({ page }) => {
+    await ingresar(page, rol);
+    await page.locator('#kt_aside_menu a.kt-menu__link[href]').first().waitFor({ state: 'attached' });
+    const enlaces = await page.locator('#kt_aside_menu a.kt-menu__link[href]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+    expect(enlaces.length).toBe(new Set(enlaces).size);
+    for (const quitada of ['historialnotaestudiante', 'situacionacademica', 'matriculas', 'detalles']) {
+      expect(enlaces).not.toContain(quitada);
+    }
+    await expect(page.locator('#kt_aside_menu a[href="inscripcion"]')).toHaveText(/Validar matrícula/);
   });
 }

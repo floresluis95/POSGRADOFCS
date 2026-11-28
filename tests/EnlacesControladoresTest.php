@@ -31,8 +31,13 @@ class EnlacesControladoresTest extends TestCase
         $this->assertTrue(EnlacesControladores::PuedeVerPagina('ADM', 'requisitos'));
         $this->assertTrue(EnlacesControladores::PuedeVerPagina('ADM', 'autoridades'));
         $this->assertFalse(EnlacesControladores::PuedeVerPagina('ADM', 'misordenespago'));
-        // Excepción: el historial de notas sí le sirve al ADM
-        $this->assertTrue(EnlacesControladores::PuedeVerPagina('ADM', 'historialnotaestudiante'));
+        // Mis calificaciones es solo del estudiante (al personal no le carga nada)
+        $this->assertFalse(EnlacesControladores::PuedeVerPagina('ADM', 'historialnotaestudiante'));
+        $this->assertFalse(EnlacesControladores::PuedeVerPagina('SEC', 'historialnotaestudiante'));
+        $this->assertFalse(EnlacesControladores::PuedeVerPagina('AUX', 'historialnotaestudiante'));
+        $this->assertTrue(EnlacesControladores::PuedeVerPagina('EST', 'historialnotaestudiante'));
+        // La biblioteca de tesis sí: el ADM gestiona los préstamos
+        $this->assertTrue(EnlacesControladores::PuedeVerPagina('ADM', 'bibliotecatesis'));
     }
 
     public function testElAuxiliarNoVeUsuariosCertificadosNiReportes()
@@ -41,8 +46,9 @@ class EnlacesControladoresTest extends TestCase
         $this->assertFalse(EnlacesControladores::PuedeVerPagina('AUX', 'usuario'));
         $this->assertFalse(EnlacesControladores::PuedeVerPagina('AUX', 'certificadocalificaciones'));
         $this->assertFalse(EnlacesControladores::PuedeVerPagina('AUX', 'reportes'));
-        // Secretaría sí los ve
-        $this->assertTrue(EnlacesControladores::PuedeVerPagina('SEC', 'usuario'));
+        // Secretaría ve los Reportes PDF, pero no Usuarios (acordado 2026-10-22: podía crear un ADM)
+        $this->assertTrue(EnlacesControladores::PuedeVerPagina('SEC', 'reportes'));
+        $this->assertFalse(EnlacesControladores::PuedeVerPagina('SEC', 'usuario'));
     }
 
     public function testElEstudianteSoloVeSusPaginas()
