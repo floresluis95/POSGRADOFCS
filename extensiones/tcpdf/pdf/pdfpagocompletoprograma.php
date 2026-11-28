@@ -109,9 +109,6 @@ try {
 if (!$est) {
     die('Error: No se encontró información del estudiante');
 }
-if ((int)$est['pagoCompleto'] !== 1) {
-    die('Error: Este estudiante no tiene pago completo registrado');
-}
 
 // ---------------------------------------------------------------------
 // Montos
@@ -162,6 +159,11 @@ foreach (array_reverse(PagoClinicaModelo::ListarPorInscripcionModelo($idInscripc
 $totalPagado = array_sum(array_column($pagos, 4));
 $pagoMatricula = ($pagos && $pagos[0][0] === 'Matrícula') ? $matricula : 0.0;
 $saldoPrograma = max(0, round($totalPrograma - $pagadoPrograma, 2));
+// Vale para el contado y para quien terminó de pagar sus cuotas: lo que cuenta es que no quede
+// saldo del plan (pagoCompleto solo dice la modalidad elegida al inscribir)
+if ($totalPrograma <= 0 || $saldoPrograma >= 0.01) {
+    die('Error: Este estudiante no tiene pago completo: le falta Bs. ' . $bs($saldoPrograma) . ' del programa');
+}
 $porcentajeTexto = rtrim(rtrim(number_format($porcentaje, 2), '0'), '.');
 
 $nombreCompleto = mb_strtoupper(trim($est['Apaterno'] . ' ' . $est['Amaterno'] . ' ' . $est['Nombre']), 'UTF-8');

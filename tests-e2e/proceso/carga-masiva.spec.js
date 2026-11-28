@@ -208,9 +208,15 @@ test('pagos del Excel: plan, matrícula y cuotas para que el saldo y los reporte
   expect(valor(`SELECT MontoTotalPagar FROM pagoprograma WHERE idInscripcion = ${inscSin}`)).toBe(costo.toFixed(2));
   expect(valor(`SELECT COUNT(*) FROM pagomodulo WHERE idinscripcion = ${insc}`)).toBe('2'); // no se duplicó
 
-  // El comprobante de pago completo se genera (PDF) con las cuotas cargadas
-  const pdf = await page.request.get(`extensiones/tcpdf/pdf/pdfpagocompletoprograma.php?idinscripcion=${insc}`);
-  expect(pdf.headers()['content-type']).toContain('application/pdf');
+  // Comprobante de pago completo: con saldo pendiente no se emite (lo decide el saldo, no
+  // pagoCompleto = 1 de la carga masiva); en Matriculados figura EN CUOTAS
+  const pdf = await (await page.request.get(`extensiones/tcpdf/pdf/pdfpagocompletoprograma.php?idinscripcion=${insc}`)).text();
+  expect(pdf).toContain('no tiene pago completo');
+  const matriculados = await (await page.request.post('ajax/inscripcionmodulo.ajax.php', { form: { accion: 'cargarTablaMatriculados', estadoFiltro: 'TODOS' } })).text();
+  const fila = matriculados.split('<tr>').find(tr => tr.includes(ciPagos));
+  expect(fila).toContain('EN CUOTAS');
+  expect(fila).toContain('Carga masiva');
+  expect(fila).not.toContain('pdfpagocompletoprograma');
 
   // Limpieza
   for (const ci of [ciPagos, ciSinPagos]) {

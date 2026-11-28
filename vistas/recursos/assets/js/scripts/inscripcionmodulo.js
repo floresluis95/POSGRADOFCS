@@ -770,9 +770,9 @@ $(document).ready(function() {
 
         // Matrícula
         $('#detalleFecha').text(d.fecha);
-        $('#detalleTipoPago').html(d.pagoCompleto == 1
-            ? '<span class="badge badge-success"><i class="fa fa-check-circle"></i> PAGO COMPLETO</span>'
-            : '<span class="badge badge-warning"><i class="fa fa-money"></i> SOLO MATRÍCULA</span>');
+        // Estado real del pago (armado en el controlador) y la modalidad pactada al inscribir
+        $('#detalleTipoPago').html((d.estadoPago || '')
+            + '<br><small class="text-muted">Modalidad: ' + (d.modalidad || '') + '</small>');
         if (d.grupo) {
             $('#detalleTipoPago').append(' ', $('<span class="badge badge-light">').text(d.grupo).prepend('<i class="fa fa-users"></i> '));
         }

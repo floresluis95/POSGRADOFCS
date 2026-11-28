@@ -67,22 +67,40 @@ class InscripcionModuloControladores
             $pagoCompleto = isset($estudiante['pagoCompleto']) ? (int)$estudiante['pagoCompleto'] : 0;
             $montoPagado = isset($estudiante['montoPagado']) ? floatval($estudiante['montoPagado']) : 0;
 
-            if ($pagoCompleto == 1) {
-                $tipoPago = '<span class="badge badge-success" style="font-size: 11px; padding: 6px 12px;"><i class="fa fa-check-circle"></i> PAGO COMPLETO</span>';
+            // Estado del pago según lo cobrado de verdad (cuotas PAGADAS contra el total del plan,
+            // como el Recibo de pagos y los reportes), no según la modalidad elegida al inscribir
+            // (pagoCompleto = contado): esa no se actualiza al terminar de pagar las cuotas.
+            $montoPlan = round((float)($estudiante['MontoPlan'] ?? 0), 2);
+            $cuotasPagadas = round((float)($estudiante['CuotasPagadas'] ?? 0), 2);
+            $saldoPlan = max($montoPlan - $cuotasPagadas, 0);
+            $pagadoTotal = $montoPagado + $cuotasPagadas; // matrícula + cuotas
+            $estiloBadge = 'font-size: 11px; padding: 6px 12px;';
+            if ($montoPlan > 0 && $saldoPlan < 0.01) {
+                $pagoTerminado = true;
+                $estadoPago = '<span class="badge badge-success" style="' . $estiloBadge . '"><i class="fa fa-check-circle"></i> PAGADO COMPLETO</span>';
+                $montoTexto = 'Bs. ' . number_format($pagadoTotal, 2);
+            } elseif ($cuotasPagadas > 0) {
+                $pagoTerminado = false;
+                $estadoPago = '<span class="badge badge-info" style="' . $estiloBadge . '" title="Saldo: Bs. ' . number_format($saldoPlan, 2) . '"><i class="fa fa-hourglass-half"></i> EN CUOTAS</span>';
+                $montoTexto = 'Bs. ' . number_format($cuotasPagadas, 2) . ' de ' . number_format($montoPlan, 2);
+            } elseif (($estudiante['nvauchermatricula'] ?? '') === 'CARGA HISTÓRICA' && $montoPagado <= 0) {
+                // Carga masiva subida sin pagos: se completan re-subiendo el Excel
+                $pagoTerminado = false;
+                $estadoPago = '<span class="badge badge-secondary" style="' . $estiloBadge . '"><i class="fa fa-upload"></i> PAGOS POR SUBIR</span>';
+                $montoTexto = 'Saldo Bs. ' . number_format($saldoPlan, 2);
             } else {
-                $tipoPago = '<span class="badge badge-warning" style="font-size: 11px; padding: 6px 12px;"><i class="fa fa-money"></i> SOLO MATRÍCULA</span>';
+                $pagoTerminado = false;
+                $estadoPago = '<span class="badge badge-warning" style="' . $estiloBadge . '"><i class="fa fa-money"></i> SOLO MATRÍCULA</span>';
+                $montoTexto = 'Bs. ' . number_format($montoPagado > 0 ? $montoPagado : (float)$estudiante['costomatricula'], 2);
             }
+            // La modalidad pactada queda como dato pequeño
+            $modalidad = !empty($estudiante['CargaMasiva']) ? 'Carga masiva' : ($pagoCompleto == 1 ? 'Contado' : 'Matrícula + cuotas');
+            $tipoPago = $estadoPago . '<br><small class="text-muted">' . $modalidad . '</small>';
 
             // Plan Grupal: el grupo se arma en Pre-Registro; aquí solo se muestra
             if (!empty($estudiante['CodigoGrupo'])) {
                 $tipoPago .= '<br><span class="badge badge-light mt-1" style="font-size: 10px;" title="Plan grupal"><i class="fa fa-users"></i> '
                     . htmlspecialchars($estudiante['CodigoGrupo']) . '</span>';
-            }
-
-            // Mostrar monto: si es pago completo y tiene montoPagado válido, mostrarlo, sino costomatricula
-            $montoMostrar = $estudiante['costomatricula'];
-            if ($pagoCompleto == 1 && $montoPagado > 0) {
-                $montoMostrar = $montoPagado;
             }
 
             $montoDescuento = isset($estudiante['montoDescuento']) ? floatval($estudiante['montoDescuento']) : 0;
@@ -115,6 +133,8 @@ class InscripcionModuloControladores
                 'porcentaje'    => $porcentajeDescuento > 0 ? rtrim(rtrim(number_format($porcentajeDescuento, 2), '0'), '.') : '',
                 'montoPagado'   => $montoPagado > 0 ? number_format($montoPagado, 2) : '',
                 'pagoCompleto'  => $pagoCompleto,
+                'modalidad'     => $modalidad,
+                'estadoPago'    => $estadoPago . ' <small class="text-muted">' . htmlspecialchars($montoTexto) . '</small>',
                 'voucher'       => $estudiante['nvauchermatricula'] ?? '',
                 'fechaOrden'    => !empty($estudiante['FechaOrdenMatricula']) ? date('d/m/Y', strtotime($estudiante['FechaOrdenMatricula'])) : '',
                 'grupo'         => $estudiante['CodigoGrupo'] ?? '',
@@ -162,7 +182,7 @@ class InscripcionModuloControladores
                     </td>
                     <td class="text-center">' . htmlspecialchars($estudiante['Sede'] ?? '') . '</td>
                     <td class="text-center">' . $tipoPago . '
-                        <br><small><strong>Bs. ' . number_format($montoMostrar, 2) . '</strong></small>
+                        <br><small><strong>' . $montoTexto . '</strong></small>
                     </td>
                     <td class="text-center" data-order="' . $reqEntregados . '">' . $celdaRequisitos . '</td>
                     <td class="text-center" data-order="' . date('Y-m-d', strtotime($estudiante['FechaInscripcion'])) . '">' . $fechaFormateada . '</td>
@@ -213,8 +233,8 @@ class InscripcionModuloControladores
                                     <i class="fa fa-file-signature"></i> Compromiso
                                 </a>';
 
-            // Agregar opción de comprobante de pago completo solo si pagoCompleto = 1
-            if ($pagoCompleto == 1) {
+            // Comprobante de pago completo: solo cuando ya no queda saldo del plan
+            if ($pagoTerminado) {
                 echo '
                                 <a class="dropdown-item" href="extensiones/tcpdf/pdf/pdfpagocompletoprograma.php?idinscripcion=' . $estudiante['idInscripcion'] . '" target="_blank">
                                     <i class="fa fa-file-pdf"></i> Comprobante pago completo

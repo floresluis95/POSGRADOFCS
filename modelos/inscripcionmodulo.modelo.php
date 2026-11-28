@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/voucher.modelo.php';
 require_once __DIR__ . '/requisito.modelo.php';
+require_once __DIR__ . '/reportemodulos.modelo.php'; // SqlMontoPrograma(): total del plan, igual que los reportes
 require_once __DIR__ . '/configuracion.modelo.php'; // nota mínima de aprobación // RequisitoModelo::CondicionGrado() (conteo de requisitos por grado)
 
 /**
@@ -56,6 +57,13 @@ class InscripcionModuloModelos
                     p.FechaInicio,
                     p.DuracionMeses,
                     p.Estado AS EstadoPrograma,
+                    -- Avance real del pago (no la modalidad pagoCompleto): total del plan sin la
+                    -- matrícula y lo cobrado en cuotas PAGADAS, con la misma regla que los reportes
+                    " . ReporteModulosModelo::SqlMontoPrograma() . " AS MontoPlan,
+                    (SELECT COALESCE(SUM(pm.montocuota), 0) FROM pagomodulo pm
+                     WHERE pm.idinscripcion = ep.idInscripcion AND pm.Estado = 'PAGADO') AS CuotasPagadas,
+                    -- Subida por la carga masiva (con o sin pagos): su pagoCompleto = 1 no es un contado
+                    (ep.nvauchermatricula = 'CARGA HISTÓRICA' OR pp.ResponsableGeneracion = 'CARGA HISTÓRICA') AS CargaMasiva,
                     -- Plan Grupal: grupo armado en Pre-Registro (NULL si no es grupal)
                     (SELECT pp.CodigoGrupo FROM pagoprograma pp
                      WHERE pp.idInscripcion = ep.idInscripcion AND pp.Estado != 'ANULADO'
@@ -72,6 +80,8 @@ class InscripcionModuloModelos
                 INNER JOIN estudiante e ON ep.EstudianteID = e.EstudianteID
                 INNER JOIN programa p ON ep.ProgramaID = p.ProgramaID
                 LEFT JOIN profesion prof ON e.IdProfesion = prof.IdProfesion
+                -- Un solo plan por inscripción (uq_pagoprograma_inscripcion): no duplica filas
+                LEFT JOIN pagoprograma pp ON pp.idInscripcion = ep.idInscripcion
                 WHERE 1 = 1";
 
             if ($estado !== null && strtoupper($estado) !== 'TODOS') {
