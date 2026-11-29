@@ -611,7 +611,7 @@ body.portal-publico {
       </div>
     </div>
     <div class="pi-footer-base">
-      <div class="pi-contenedor">&copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Universidad())); ?> · Posgrado <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Facultad())); ?> · Desarrollado por LUIS HERIBERTO UÑO FLORES</div>
+      <div class="pi-contenedor">&copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Universidad())); ?> · Posgrado <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Facultad())); ?> · Desarrollado por ING. EN SISTEMAS LUIS HERIBERTO UÑO FLORES · Contacto: 63650134</div>
     </div>
   </footer>
 

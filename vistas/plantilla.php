@@ -19,7 +19,7 @@ ob_start();
   <script src="vistas/recursos/assets/js/scripts/control-envio.js?v=<?php echo filemtime(__DIR__ . '/recursos/assets/js/scripts/control-envio.js'); ?>" type="text/javascript"></script>
   <meta name="description" content="Latest updates and statistic charts">
   <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-  <meta name="author" content="LUIS HERIBERTO UÑO FLORES">
+  <meta name="author" content="ING. EN SISTEMAS LUIS HERIBERTO UÑO FLORES - Contacto: 63650134">
   <meta name="description" content="Modal examples">
 
   <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Poppins:300,400,500,600,700">

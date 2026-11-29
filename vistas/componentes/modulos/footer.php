@@ -234,7 +234,7 @@
                     <?php echo date('Y'); ?> &copy;
                     <a href="https://www.uto.edu.bo" target="_blank"><?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Universidad())); ?></a>
                     - <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Facultad())); ?>. Todos los derechos reservados.
-                    <br>Desarrollado por <strong>LUIS HERIBERTO UÑO FLORES</strong>
+                    <br>Desarrollado por <strong>ING. EN SISTEMAS LUIS HERIBERTO UÑO FLORES</strong> · Contacto: <strong>63650134</strong>
                 </div>
 
                 <div class="footer-tech-info">
