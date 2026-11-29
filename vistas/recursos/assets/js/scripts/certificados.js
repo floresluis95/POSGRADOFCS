@@ -244,12 +244,23 @@
                     }
                     nombreTipoActual = resp.nombreTipo || '';
                     pintarHistorial(insc, resp.nombreTipo || 'Certificados', resp.documentos || []);
+                    abrirSiLoPidieron();
                 },
                 error: function () {
                     if (consulta !== consultaHistorial) return;
                     pintarSinConsulta();
+                    abrirSiLoPidieron();
                 }
             });
+        }
+
+        // "Emitir certificado" en Certificados (&nuevo=1): la ventana del certificado nuevo
+        // se abre sola, una vez (al recargar la página ya no)
+        let abrirNuevoAlCargar = false;
+        function abrirSiLoPidieron() {
+            if (!abrirNuevoAlCargar) return;
+            abrirNuevoAlCargar = false;
+            abrirVentana();
         }
 
         // Reimprimir con los datos guardados (igual que "Imprimir" en Registro de documentos):
@@ -310,6 +321,17 @@
             }
             estado(lista.length === 1 ? '' : '<span>' + lista.length + ' resultados · elija uno</span>');
             $('#cert-resultados').html(lista.map(tarjeta).join('')).show();
+            // Llegada desde Certificados: se elige sola la inscripción que venía en la dirección
+            if (desdeCertificados) {
+                const llegada = desdeCertificados;
+                desdeCertificados = null;
+                const i = lista.findIndex(function (x) { return x.EstudianteID + '-' + x.ProgramaID === llegada.inscripcion; });
+                if (i >= 0) {
+                    abrirNuevoAlCargar = llegada.nuevo;
+                    elegir(i);
+                    return;
+                }
+            }
             if (lista.length === 1) elegir(0);
         }
 
@@ -373,6 +395,10 @@
                 '<button type="button" class="btn btn-sm cert-cambiar" title="Elegir otro estudiante"><i class="fas fa-exchange-alt"></i> Cambiar</button>'
             ).show();
 
+            // "Volver a Certificados" regresa con este mismo estudiante y programa
+            $('#cert-volver').attr('href', 'registrodocumentos?ci=' + encodeURIComponent(insc.Ci || '') +
+                '&inscripcion=' + encodeURIComponent(insc.EstudianteID + '-' + insc.ProgramaID));
+
             const $opcion = op.opcion(insc);
             $opcion.attr('data-grado-clave', claveGrado(insc.GradoAcademico));
             $select.empty().append($opcion).val($opcion.val()).trigger('change');
@@ -415,6 +441,21 @@
             }
         });
         $cont.on('click', '#cert-btn-buscar', buscar);
+
+        // Llegada desde Certificados (Registro de documentos > Emitir certificado):
+        // ?ci=...&inscripcion=EstudianteID-ProgramaID[&nuevo=1] → se busca y elige solo
+        const parametros = new URLSearchParams(window.location.search);
+        let desdeCertificados = null;
+        if (parametros.get('ci')) {
+            desdeCertificados = { inscripcion: parametros.get('inscripcion') || '', nuevo: parametros.get('nuevo') === '1' && conHistorial };
+            if (parametros.has('nuevo')) {
+                // Sin "nuevo" en la dirección: al recargar vuelve el estudiante, no la ventana
+                parametros.delete('nuevo');
+                history.replaceState(null, '', window.location.pathname + '?' + parametros.toString());
+            }
+            $('#cert-termino').val(parametros.get('ci'));
+            buscar();
+        }
         $cont.on('click', '.cert-resultado', function () { elegir(parseInt(this.getAttribute('data-i'), 10)); });
         $cont.on('click', '.cert-cambiar', function () {
             if (resultados.length > 1) {

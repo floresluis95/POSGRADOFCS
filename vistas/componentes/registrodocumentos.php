@@ -312,12 +312,12 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                         <div class="kt-subheader kt-grid__item" id="kt_subheader">
                             <div class="kt-container">
                                 <div class="kt-subheader__main">
-                                    <h2>REGISTRO DE DOCUMENTOS</h2>
+                                    <h2>CERTIFICADOS</h2>
                                     <span class="kt-subheader__separator kt-hidden"></span>
                                     <div class="kt-subheader__breadcrumbs">
                                         <a href="#" class="kt-subheader__breadcrumbs-home"><i class="flaticon2-shelter"></i></a>
                                         <span class="kt-subheader__breadcrumbs-separator"></span>
-                                        <h4>CERTIFICADOS EMITIDOS</h4>
+                                        <h4>BUSCAR ESTUDIANTE, EMITIR Y REIMPRIMIR</h4>
                                     </div>
                                 </div>
                             </div>
@@ -352,7 +352,9 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                                         ];
                                         foreach (CertificadoModelo::TiposDocumento() as $claveTipo => $nombreTipo):
                                             if (!isset($paginasCertificado[$claveTipo])) continue; ?>
-                                        <a href="<?php echo $paginasCertificado[$claveTipo]; ?>"><i class="fas fa-file-alt"></i> <?php echo htmlspecialchars($nombreTipo); ?></a>
+                                        <!-- Con un estudiante elegido, el enlace lo lleva (?ci=&inscripcion=&nuevo=1): la pantalla del
+                     certificado lo busca sola y abre la ventana "Nuevo certificado" -->
+                <a href="<?php echo $paginasCertificado[$claveTipo]; ?>" data-pagina-certificado="<?php echo $paginasCertificado[$claveTipo]; ?>"><i class="fas fa-file-alt"></i> <?php echo htmlspecialchars($nombreTipo); ?></a>
                                         <?php endforeach; ?>
                                     </div>
                                 </details>
@@ -769,7 +771,19 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
         var docsEstudiante = [];
         var docResaltado = null;       // IdDocumento recién generado (llegando desde un certificado)
 
+        // "Emitir certificado": con un estudiante elegido, cada enlace lo lleva a la pantalla del
+        // certificado (allí se busca solo y se abre "Nuevo certificado"); sin estudiante, va vacía
+        function enlacesEmitir(insc) {
+            $('[data-pagina-certificado]').each(function() {
+                var pagina = $(this).attr('data-pagina-certificado');
+                $(this).attr('href', insc
+                    ? pagina + '?ci=' + encodeURIComponent(insc.ci) + '&inscripcion=' + insc.estudianteID + '-' + insc.programaID + '&nuevo=1'
+                    : pagina);
+            });
+        }
+
         function limpiarEstudiante() {
+            enlacesEmitir(null);
             estudianteActual = null;
             docsEstudiante = [];
             idTrabajoActual = null;
@@ -855,6 +869,7 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
             limpiarEstudiante();
             if (!insc) return;
             estudianteActual = insc;
+            enlacesEmitir(insc);
             // En la dirección, para que al recargar se vuelva a abrir este estudiante
             history.replaceState(null, '', window.location.pathname + '?ci=' + encodeURIComponent(insc.ci) +
                 '&inscripcion=' + insc.estudianteID + '-' + insc.programaID);

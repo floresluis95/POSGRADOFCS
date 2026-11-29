@@ -32,13 +32,9 @@ if (in_array($_SESSION["Tipo"] ?? '', ['ADM', 'SEC', 'AUX'], true)) {
             ['bnotaestudiante', 'flaticon2-search-1', 'Buscar por estudiante', $todos],
         ]],
         ['CERTIFICADOS', 'flaticon-medal', '#d9a941', [
-            ['certificadocalificaciones', 'flaticon2-document', 'Certificado de calificaciones', ['ADM']],
-            ['certificadohistorialacademico', 'flaticon2-list-3', 'Historial académico', ['ADM']],
-            ['certificadoaprobacionmonografia', 'flaticon2-contract', 'Aprobación programa de posgrado', ['ADM']],
-            ['certificadomediomagnetico', 'flaticon2-paper-plane', 'Medio magnético', ['ADM']],
-            ['certificadorevision', 'flaticon2-checking', 'Certificado de revisión', ['ADM']],
-            ['certificadotramite', 'flaticon2-writing', 'Trámite A/B', ['ADM']],
-            ['registrodocumentos', 'flaticon2-checking', 'Registro de documentos', ['ADM']],
+            // Una sola entrada: se busca al estudiante, se ven sus certificados y "Emitir
+            // certificado" abre el de cada tipo con ese estudiante ya elegido
+            ['registrodocumentos', 'flaticon2-document', 'Certificados', ['ADM']],
             ['cargamasiva', 'flaticon2-download', 'Carga masiva (Excel)', ['ADM']],
         ]],
         ['REPORTES', 'flaticon2-printer', '#c49bbb', [
@@ -468,66 +464,6 @@ if ($_SESSION["Tipo"] == "EST") {
 }
 
 /* Colores por categoría - Items de Certificados */
-.kt-menu__nav a[href="certificadocalificaciones"] {
-  border-left-color: #d9a941;
-}
-.kt-menu__nav a[href="certificadocalificaciones"]:hover {
-  background: rgba(217, 169, 65, 0.2);
-}
-.kt-menu__item--active > a[href="certificadocalificaciones"] {
-  background: rgba(217, 169, 65, 0.3);
-  box-shadow: 0 4px 12px rgba(217, 169, 65, 0.4);
-}
-.kt-menu__nav a[href="certificadohistorialacademico"] {
-  border-left-color: #d9a941;
-}
-.kt-menu__nav a[href="certificadohistorialacademico"]:hover {
-  background: rgba(217, 169, 65, 0.2);
-}
-.kt-menu__item--active > a[href="certificadohistorialacademico"] {
-  background: rgba(217, 169, 65, 0.3);
-  box-shadow: 0 4px 12px rgba(217, 169, 65, 0.4);
-}
-.kt-menu__nav a[href="certificadoaprobacionmonografia"] {
-  border-left-color: #d9a941;
-}
-.kt-menu__nav a[href="certificadoaprobacionmonografia"]:hover {
-  background: rgba(217, 169, 65, 0.2);
-}
-.kt-menu__item--active > a[href="certificadoaprobacionmonografia"] {
-  background: rgba(217, 169, 65, 0.3);
-  box-shadow: 0 4px 12px rgba(217, 169, 65, 0.4);
-}
-.kt-menu__nav a[href="certificadomediomagnetico"] {
-  border-left-color: #d9a941;
-}
-.kt-menu__nav a[href="certificadomediomagnetico"]:hover {
-  background: rgba(217, 169, 65, 0.2);
-}
-.kt-menu__item--active > a[href="certificadomediomagnetico"] {
-  background: rgba(217, 169, 65, 0.3);
-  box-shadow: 0 4px 12px rgba(217, 169, 65, 0.4);
-}
-.kt-menu__nav a[href="certificadorevision"] {
-  border-left-color: #d9a941;
-}
-.kt-menu__nav a[href="certificadorevision"]:hover {
-  background: rgba(217, 169, 65, 0.2);
-}
-.kt-menu__item--active > a[href="certificadorevision"] {
-  background: rgba(217, 169, 65, 0.3);
-  box-shadow: 0 4px 12px rgba(217, 169, 65, 0.4);
-}
-.kt-menu__nav a[href="certificadotramite"] {
-  border-left-color: #d9a941;
-}
-.kt-menu__nav a[href="certificadotramite"]:hover {
-  background: rgba(217, 169, 65, 0.2);
-}
-.kt-menu__item--active > a[href="certificadotramite"] {
-  background: rgba(217, 169, 65, 0.3);
-  box-shadow: 0 4px 12px rgba(217, 169, 65, 0.4);
-}
 .kt-menu__nav a[href="registrodocumentos"] {
   border-left-color: #d9a941;
 }
@@ -683,7 +619,16 @@ if ($_SESSION["Tipo"] == "EST") {
   // Páginas que no están en el menú: se marca la opción con la que se relacionan
   var relacionadas = {
     'orden-generada': 'preregistro',
-    'historialreciboestudiante': 'historialmodulosestudiante'
+    'historialreciboestudiante': 'historialmodulosestudiante',
+    // Cada certificado se abre desde Certificados (Registro de documentos)
+    'certificadocalificaciones': 'registrodocumentos',
+    'certificadohistorialacademico': 'registrodocumentos',
+    'certificadoaprobacionmonografia': 'registrodocumentos',
+    'certificadomediomagnetico': 'registrodocumentos',
+    'certificadorevision': 'registrodocumentos',
+    'certificadotramite': 'registrodocumentos',
+    // Historial de pagos se abre desde Matriculados
+    'historialpagos': 'matriculados'
   };
   pagina = relacionadas[pagina] || pagina;
 

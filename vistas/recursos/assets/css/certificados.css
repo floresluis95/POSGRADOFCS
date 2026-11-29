@@ -646,3 +646,11 @@ body.cert-ventana-abierta { overflow: hidden; }
 .cert-fecha-fin, .cert-fecha-alerta { display: block; font-size: 11px; margin-top: 2px; }
 .cert-fecha-fin { color: var(--cert-texto-2); }
 .cert-fecha-alerta { color: #b03a2e; }
+
+/* "Volver a Certificados" en el encabezado de cada certificado (2026-11-28) */
+.cert-volver {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 6px; font-size: 13px; font-weight: 600;
+    color: #0f6674; background: #fff; border: 1px solid #b8d6db; text-decoration: none;
+}
+.cert-volver:hover { background: #0f6674; color: #fff; border-color: #0f6674; text-decoration: none; }

@@ -32,14 +32,11 @@ class TableroControlador
             ['reportenotas', 'fa-print', 'Imprimir notas', 'Actas por módulo'],
             ['bnotaestudiante', 'fa-search', 'Notas por estudiante', 'Buscar por C.I. o nombre'],
         ],
+        // Los seis certificados se emiten desde Certificados (Emitir certificado), con el
+        // estudiante ya elegido; ya no tienen un acceso cada uno
         'Certificados' => [
-            ['certificadocalificaciones', 'fa-file-alt', 'Calificaciones', 'Certificado de notas'],
-            ['certificadohistorialacademico', 'fa-list-ol', 'Historial académico', 'Todo el programa'],
-            ['certificadoaprobacionmonografia', 'fa-award', 'Aprobación', 'Programa de posgrado'],
-            ['certificadomediomagnetico', 'fa-compact-disc', 'Medio magnético', 'Entrega del trabajo'],
-            ['certificadorevision', 'fa-spell-check', 'Revisión', 'Certificado de revisión'],
-            ['certificadotramite', 'fa-file-signature', 'Trámite A/B', 'Formulario de solicitud'],
-            ['registrodocumentos', 'fa-folder-open', 'Registro de documentos', 'Emitidos, recibos y titulación'],
+            ['registrodocumentos', 'fa-award', 'Certificados', 'Emitir, reimprimir y titulación'],
+            ['cargamasiva', 'fa-file-excel', 'Carga masiva', 'Programas terminados (Excel)'],
         ],
         'Reportes y agenda' => [
             ['reportemodulos', 'fa-chart-bar', 'Reporte de pagos', 'Cobranza por programa'],

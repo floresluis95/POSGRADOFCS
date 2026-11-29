@@ -45,11 +45,9 @@ for (const rol of Object.keys(GRUPOS)) {
   });
 }
 
-test('ADM: el grupo Certificados trae los 5 certificados y el Registro de documentos', async ({ page }) => {
+// Los seis certificados se emiten desde Certificados (Registro de documentos): un solo acceso
+test('ADM: el grupo Certificados lleva a Certificados y a la Carga masiva', async ({ page }) => {
   await ingresar(page, 'adm');
   const certificados = page.locator('.pn-accesos.is-certificados a.pn-acceso');
-  await expect(certificados).toHaveCount(6);
-  await expect(certificados.locator('strong')).toHaveText([
-    'Calificaciones', 'Historial académico', 'Aprobación', 'Medio magnético', 'Revisión', 'Registro de documentos',
-  ]);
+  await expect(certificados.locator('strong')).toHaveText(['Certificados', 'Carga masiva']);
 });

@@ -31,3 +31,30 @@ test('el filtro de grado académico acota la tabla y los programas', async ({ pa
   await expect(page.locator('#selectGradoFiltro')).toHaveValue('');
   expect(await page.locator('#selectProgramaFiltro option').count()).toBeGreaterThanOrEqual(opciones);
 });
+
+// Filtros a la vista: Programa y Estado. Sede, Grado, Requisitos y Titulación van en "Más
+// filtros" (plegado); el número del botón avisa cuántos están en uso (2026-11-28).
+test('Más filtros: pliega los poco usados y cuenta los que están en uso', async ({ page }) => {
+  await ingresar(page, 'adm');
+  await page.goto('matriculados');
+  await expect(page.locator('.mt-filtro-programa')).toBeVisible();
+  await expect(page.locator('.mt-filtro-estado')).toBeVisible();
+  await expect(page.locator('.mt-filtro-sede')).toBeHidden();
+  await expect(page.locator('#mtFiltrosActivos')).toBeHidden();
+
+  await page.locator('#btnMasFiltros').click();
+  await expect(page.locator('#btnMasFiltros')).toHaveAttribute('aria-expanded', 'true');
+  for (const filtro of ['sede', 'grado', 'requisitos', 'titulacion']) {
+    await expect(page.locator(`.mt-filtro-${filtro}`)).toBeVisible();
+  }
+
+  await page.evaluate(() => window.jQuery('#selectRequisitosFiltro').val('INCOMPLETOS').trigger('change'));
+  await expect(page.locator('#mtFiltrosActivos')).toHaveText('1');
+  // Plegado, el número sigue a la vista
+  await page.locator('#btnMasFiltros').click();
+  await expect(page.locator('.mt-filtro-requisitos')).toBeHidden();
+  await expect(page.locator('#mtFiltrosActivos')).toHaveText('1');
+
+  await page.locator('#btnLimpiarFiltro').click();
+  await expect(page.locator('#mtFiltrosActivos')).toBeHidden();
+});

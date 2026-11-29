@@ -1068,7 +1068,24 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
     .mt-filtro-requisitos { flex: 0 0 150px; }
     .mt-filtro-titulacion { flex: 0 0 150px; }
     .mt-filtro-boton { flex: 0 0 auto; }
+    /* A la vista: Programa, Estado, Más filtros y Limpiar. Debajo (plegados): Sede, Grado,
+       Requisitos y Titulación. Se ordena con "order" para no mover los controles. */
+    .mt-filtro-programa { order: 1; }
+    .mt-filtro-estado { order: 2; }
+    .mt-filtro-mas { order: 3; flex: 0 0 auto; }
+    .mt-filtro-boton { order: 4; }
+    .mt-filtros-salto { order: 5; flex-basis: 100%; height: 0; }
+    .mt-filtro-secundario { order: 6; }
+    .mt-filtros:not(.con-secundarios) .mt-filtro-secundario,
+    .mt-filtros:not(.con-secundarios) .mt-filtros-salto { display: none; }
+    .mt-filtros-activos {
+        display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px;
+        border-radius: 9px; background: #0f6674; color: #fff; font-size: 11px; line-height: 18px;
+    }
+    #btnMasFiltros[aria-expanded="true"] { background: #e7f1f3; }
     @media (max-width: 575px) {
+        .mt-filtro-mas { flex-basis: 100%; }
+        .mt-filtro-mas .btn { width: 100%; }
         .mt-filtro-sede, .mt-filtro-grado, .mt-filtro-programa, .mt-filtro-boton { flex-basis: 100%; }
         .mt-filtro-estado, .mt-filtro-requisitos, .mt-filtro-titulacion { flex: 1 1 0; }
         .mt-filtro-boton .btn { width: 100%; }
@@ -1271,12 +1288,12 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
             <div class="mt-card-head">
                 <div>
                     <h3><i class="fa fa-filter"></i> Filtrar matriculados</h3>
-                    <p>Acote la lista por sede, grado académico, programa o estado de la inscripción.</p>
+                    <p>Elija el programa (puede escribir su nombre, código o sede) y el estado. Sede, grado, requisitos y titulación están en <strong>Más filtros</strong>.</p>
                 </div>
             </div>
             <div class="mt-card-body">
                 <div class="mt-filtros">
-                    <div class="mt-filtro mt-filtro-sede">
+                    <div class="mt-filtro mt-filtro-sede mt-filtro-secundario">
                         <label class="mt-label" for="selectSedeFiltro"><i class="fa fa-map-marker-alt"></i> Sede</label>
                         <select class="form-control select2-uniforme" id="selectSedeFiltro" style="width: 100%;">
                             <option value="">Todas las sedes...</option>
@@ -1291,7 +1308,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                         </select>
                     </div>
                     <?php $programas = ProgramasModelos::ListaProgramaModelo(); ?>
-                    <div class="mt-filtro mt-filtro-grado">
+                    <div class="mt-filtro mt-filtro-grado mt-filtro-secundario">
                         <label class="mt-label" for="selectGradoFiltro"><i class="fa fa-graduation-cap"></i> Grado académico</label>
                         <select class="form-control select2-uniforme" id="selectGradoFiltro" style="width: 100%;">
                             <option value="">Todos los grados...</option>
@@ -1334,7 +1351,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                             <option value="TODOS">Todos</option>
                         </select>
                     </div>
-                    <div class="mt-filtro mt-filtro-requisitos">
+                    <div class="mt-filtro mt-filtro-requisitos mt-filtro-secundario">
                         <label class="mt-label" for="selectRequisitosFiltro"><i class="fa fa-clipboard-check"></i> Requisitos</label>
                         <select class="form-control select2-uniforme" id="selectRequisitosFiltro" style="width: 100%;">
                             <option value="" selected>Todos</option>
@@ -1342,7 +1359,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                             <option value="COMPLETOS">Completos</option>
                         </select>
                     </div>
-                    <div class="mt-filtro mt-filtro-titulacion" title="Certificados para la titulación (solo programas concluidos)">
+                    <div class="mt-filtro mt-filtro-titulacion mt-filtro-secundario" title="Certificados para la titulación (solo programas concluidos)">
                         <label class="mt-label" for="selectTitulacionFiltro"><i class="fa fa-graduation-cap"></i> Titulación</label>
                         <select class="form-control select2-uniforme" id="selectTitulacionFiltro" style="width: 100%;">
                             <option value="" selected>Todos</option>
@@ -1350,11 +1367,20 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                             <option value="FALTAN">Les faltan</option>
                         </select>
                     </div>
+                    <!-- Sede, grado, requisitos y titulación se usan menos: quedan plegados en
+                         "Más filtros" (el número dice cuántos están en uso) -->
+                    <div class="mt-filtro mt-filtro-mas">
+                        <button type="button" class="btn btn-abrir-panel" id="btnMasFiltros" aria-expanded="false" aria-controls="mtFiltrosSecundarios">
+                            <i class="fa fa-sliders-h"></i> Más filtros <span class="mt-filtros-activos" id="mtFiltrosActivos" hidden></span>
+                        </button>
+                    </div>
                     <div class="mt-filtro mt-filtro-boton">
                         <button type="button" class="btn btn-abrir-panel btn-block" id="btnLimpiarFiltro">
                             <i class="fa fa-times"></i> Limpiar filtros
                         </button>
                     </div>
+                    <!-- Salto de línea: los filtros de "Más filtros" van en la fila de abajo -->
+                    <div class="mt-filtros-salto" id="mtFiltrosSecundarios" aria-hidden="true"></div>
                 </div>
             </div>
         </div>
@@ -1883,11 +1909,29 @@ $(document).ready(function() {
         $('#selectRequisitosFiltro').val('').trigger('change.select2');
         $('#selectTitulacionFiltro').val('').trigger('change.select2');
         $('#selectProgramaFiltro').val('').trigger('change');
+        contarSecundarios(); // change.select2 no avisa al contador de "Más filtros"
     });
 
     $('#selectRequisitosFiltro, #selectTitulacionFiltro').on('change', function() {
         window.refrescarTablaMatriculados();
     });
+
+    // "Más filtros": abre o pliega Sede, Grado, Requisitos y Titulación. El número dice
+    // cuántos están en uso, así se nota un filtro activo aunque el panel esté plegado.
+    function mostrarSecundarios(abrir) {
+        $('.mt-filtros').toggleClass('con-secundarios', abrir);
+        $('#btnMasFiltros').attr('aria-expanded', abrir ? 'true' : 'false');
+    }
+    function contarSecundarios() {
+        const enUso = ['#selectSedeFiltro', '#selectGradoFiltro', '#selectRequisitosFiltro', '#selectTitulacionFiltro']
+            .filter(function(id) { return !!$(id).val(); }).length;
+        $('#mtFiltrosActivos').text(enUso).prop('hidden', !enUso);
+    }
+    $('#btnMasFiltros').on('click', function() {
+        mostrarSecundarios($(this).attr('aria-expanded') !== 'true');
+    });
+    $('#selectSedeFiltro, #selectGradoFiltro, #selectRequisitosFiltro, #selectTitulacionFiltro').on('change', contarSecundarios);
+    contarSecundarios();
 
     // Expuesto globalmente para que inscripcionmodulo.js pueda refrescar la tabla
     // tras marcar/revertir un abandono, sin perder los filtros actuales.

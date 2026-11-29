@@ -62,6 +62,13 @@ require_once 'modelos/certificado.modelo.php';
                                         <h4><?php echo htmlspecialchars($certSubtitulo); ?></h4>
                                     </div>
                                 </div>
+                                <!-- Los certificados se emiten desde Certificados (Registro de documentos);
+                                     certificados.js le pone el estudiante elegido para volver con él -->
+                                <div class="kt-subheader__toolbar">
+                                    <a href="registrodocumentos" id="cert-volver" class="cert-volver">
+                                        <i class="fas fa-arrow-left"></i> Volver a Certificados
+                                    </a>
+                                </div>
                             </div>
                         </div>
 
