@@ -25,6 +25,7 @@
         <?php echo date('Y'); ?> &copy;
         <a href="https://www.uto.edu.bo" target="_blank"><?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Universidad())); ?></a>
         - <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Facultad())); ?>. Todos los derechos reservados.
+        · Desarrollado por <strong>LUIS HERIBERTO UÑO FLORES</strong>
     </div>
 </div>
 

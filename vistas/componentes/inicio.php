@@ -611,7 +611,7 @@ body.portal-publico {
       </div>
     </div>
     <div class="pi-footer-base">
-      <div class="pi-contenedor">&copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Universidad())); ?> · Posgrado <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Facultad())); ?></div>
+      <div class="pi-contenedor">&copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Universidad())); ?> · Posgrado <?php echo htmlspecialchars(InstitucionModelo::Formal(InstitucionModelo::Facultad())); ?> · Desarrollado por LUIS HERIBERTO UÑO FLORES</div>
     </div>
   </footer>
 
