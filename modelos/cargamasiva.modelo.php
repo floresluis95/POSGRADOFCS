@@ -283,15 +283,16 @@ class CargaMasivaModelo
                 break;
             }
             $etiqueta = $modulos[$idModulo]['codigomodulo'] ?: $modulos[$idModulo]['nombremodulo'];
-            if (!is_numeric($valor) || (float) $valor < 0 || (float) $valor > 100) {
-                $errores[] = 'Nota no válida en ' . $etiqueta . ': "' . $valor . '" (de 0 a 100)';
+            // Excel puede guardar 80 como "80.0": se acepta, pero 80.5 no (notas enteras)
+            if (!is_numeric($valor) || (float) $valor < 0 || (float) $valor > 100 || (float) $valor != floor((float) $valor)) {
+                $errores[] = 'Nota no válida en ' . $etiqueta . ': "' . $valor . '" (número entero de 0 a 100, sin decimales)';
                 continue;
             }
             if (isset($notasExistentes[$idModulo])) {
                 $conservadas[] = $etiqueta . ' (' . rtrim(rtrim($notasExistentes[$idModulo], '0'), '.') . ')';
                 continue;
             }
-            $plan['notas'][$idModulo] = round((float) $valor, 2);
+            $plan['notas'][$idModulo] = (int) $valor;
         }
         if ($conservadas) {
             $avisos[] = 'Ya tenía nota en ' . implode(', ', $conservadas) . ': se conserva la del sistema';

@@ -110,6 +110,19 @@ class CalificacionControlador
                 return;
             }
 
+            // Las calificaciones son enteras de 0 a 100: con decimales no se guarda nada
+            foreach ($datos['calificaciones'] as $i => $c) {
+                $nota = trim((string)($c['nota'] ?? ''));
+                if (!preg_match('/^\d{1,3}$/', $nota) || (int)$nota > 100) {
+                    echo json_encode([
+                        'status' => 'error',
+                        'message' => 'La nota "' . $nota . '" no es válida: las calificaciones son números enteros de 0 a 100, sin decimales'
+                    ]);
+                    return;
+                }
+                $datos['calificaciones'][$i]['nota'] = (int)$nota;
+            }
+
             $resultado = CalificacionModelo::GuardarCalificacionesModelo($datos);
 
             if ($resultado === 'exitoso') {

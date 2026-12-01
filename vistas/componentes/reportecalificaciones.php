@@ -866,7 +866,7 @@ function renderizarFormularioCalificarReporte(estudiantes, puedeEditar) {
 
     estudiantes.forEach(function(estudiante, index) {
         const nombreCompleto = escaparHtml(`${estudiante.Nombre} ${estudiante.Apaterno} ${estudiante.Amaterno}`);
-        const notaActual = estudiante.Nota !== null ? parseFloat(estudiante.Nota) : '';
+        const notaActual = estudiante.Nota !== null ? Math.round(parseFloat(estudiante.Nota)) : '';
         const estadoClass = notaActual === '' ? 'kt-badge--secondary' : (parseFloat(notaActual) >= (window.NOTA_APROBACION || 76) ? 'kt-badge--success' : 'kt-badge--danger');
         const estadoTexto = notaActual === '' ? 'Pendiente' : (parseFloat(notaActual) >= (window.NOTA_APROBACION || 76) ? 'Aprobado' : 'Reprobado');
         const notaInputClass = notaActual === '' ? '' : (parseFloat(notaActual) >= (window.NOTA_APROBACION || 76) ? 'is-valid' : 'is-invalid');
@@ -878,10 +878,10 @@ function renderizarFormularioCalificarReporte(estudiantes, puedeEditar) {
                 <td>${nombreCompleto}</td>
                 <td>
                     <input type="number" class="form-control input-nota-reporte ${notaInputClass}"
-                        value="${notaActual}" min="0" max="100" step="0.01"
+                        value="${notaActual}" min="0" max="100" step="1"
                         data-estudiante-id="${estudiante.EstudianteID}"
                         onchange="validarNotaReporte(this)"
-                        placeholder="0.00" style="${inputStyle}" ${inputDisabled} required>
+                        placeholder="0" style="${inputStyle}" ${inputDisabled} required>
                 </td>
                 <td class="text-center">
                     <span class="kt-badge kt-badge--xl ${estadoClass}" data-estudiante-id="${estudiante.EstudianteID}">${estadoTexto}</span>
@@ -898,8 +898,19 @@ function renderizarFormularioCalificarReporte(estudiantes, puedeEditar) {
     }
 }
 
+/** Nota entera de 0 a 100 (sin decimales); NaN si no es válida */
+function leerNotaEnteraReporte(valor) {
+    valor = String(valor).trim();
+    return /^\d{1,3}$/.test(valor) && parseInt(valor, 10) <= 100 ? parseInt(valor, 10) : NaN;
+}
+
+// Las notas son enteras: no se deja escribir punto, coma ni exponente
+$(document).on('keydown', '.input-nota-reporte', function(e) {
+    if (['.', ',', 'e', 'E', '+', '-'].indexOf(e.key) !== -1) e.preventDefault();
+});
+
 function validarNotaReporte(input) {
-    const nota = parseFloat(input.value);
+    const nota = leerNotaEnteraReporte(input.value);
     const estudianteID = $(input).data('estudiante-id');
     const estadoBadge = $(`#modal-calificar-container .kt-badge[data-estudiante-id="${estudianteID}"]`);
 
@@ -927,9 +938,9 @@ function guardarCalificacionesReporte() {
     $('.input-nota-reporte').each(function() {
         const estudianteID = $(this).data('estudiante-id');
         const valorNota = $(this).val();
-        const nota = parseFloat(valorNota);
+        const nota = leerNotaEnteraReporte(valorNota);
 
-        if (valorNota === '' || isNaN(nota) || nota < 0 || nota > 100) {
+        if (valorNota === '' || isNaN(nota)) {
             hayErrores = true;
             $(this).addClass('is-invalid');
             return;
@@ -939,7 +950,7 @@ function guardarCalificacionesReporte() {
     });
 
     if (hayErrores) {
-        Swal.fire({ type: 'error', title: 'Error de validación', text: 'Hay calificaciones inválidas o vacías. Corrija antes de guardar.' });
+        Swal.fire({ type: 'error', title: 'Error de validación', text: 'Hay calificaciones inválidas o vacías. Las notas son números enteros de 0 a 100, sin decimales. Corrija antes de guardar.' });
         return;
     }
 

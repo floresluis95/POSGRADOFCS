@@ -78,6 +78,11 @@ $(document).ready(function() {
     $('#btn-volver-asignaciones').on('click', volverPaso2);
     $('#btn-guardar-notas').on('click', guardarCalificaciones);
 
+    // Las notas son enteras: no se deja escribir punto, coma ni exponente
+    $(document).on('keydown', '.input-nota', function(e) {
+        if (['.', ',', 'e', 'E', '+', '-'].indexOf(e.key) !== -1) e.preventDefault();
+    });
+
     // Usar delegación de eventos para el botón de lista de asistencia
     $(document).on('click', '#btn-generar-lista-asistencia', generarListaAsistencia);
 
@@ -747,7 +752,7 @@ function mostrarFormularioCalificaciones(estudiantes) {
 
     estudiantes.forEach(function(estudiante, index) {
         const nombreCompleto = `${estudiante.Nombre} ${estudiante.Apaterno} ${estudiante.Amaterno}`;
-        const notaActual = estudiante.Nota !== null ? parseInt(estudiante.Nota) : '';
+        const notaActual = estudiante.Nota !== null ? Math.round(parseFloat(estudiante.Nota)) : '';
         const estadoClass = getEstadoClass(notaActual);
         const estadoTexto = getEstadoTexto(notaActual);
         const notaInputClass = getNotaInputClass(notaActual);
@@ -811,8 +816,14 @@ function getNotaInputClass(nota) {
     return parseInt(nota) >= (window.NOTA_APROBACION || 76) ? 'is-valid' : 'is-invalid';
 }
 
+/** Nota entera de 0 a 100 (sin decimales); NaN si no es válida */
+function leerNotaEntera(valor) {
+    valor = String(valor).trim();
+    return /^\d{1,3}$/.test(valor) && parseInt(valor, 10) <= 100 ? parseInt(valor, 10) : NaN;
+}
+
 function validarNota(input) {
-    const nota = parseInt(input.value);
+    const nota = leerNotaEntera(input.value);
     const estudianteID = $(input).data('estudiante-id');
     const estadoBadge = $(`.kt-badge[data-estudiante-id="${estudianteID}"]`);
 
@@ -855,9 +866,9 @@ function guardarCalificaciones() {
 
     $('.input-nota').each(function() {
         const estudianteID = $(this).data('estudiante-id');
-        const nota = parseInt($(this).val());
+        const nota = leerNotaEntera($(this).val());
 
-        // Validar que tenga nota
+        // Validar que tenga nota entera de 0 a 100 (sin decimales)
         if ($(this).val() === '' || isNaN(nota)) {
             hayErrores = true;
             $(this).addClass('is-invalid');
@@ -881,7 +892,7 @@ function guardarCalificaciones() {
         Swal.fire({
             type: 'error',
             title: 'Error de validación',
-            text: 'Hay calificaciones inválidas o vacías. Por favor, corrija los errores antes de guardar.'
+            text: 'Hay calificaciones inválidas o vacías. Las notas son números enteros de 0 a 100, sin decimales. Corrija antes de guardar.'
         });
         return;
     }
