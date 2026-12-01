@@ -12,8 +12,15 @@ $rutaBase = dirname(__DIR__);
 require_once $rutaBase . "/controladores/programa.controlador.php";
 require_once $rutaBase . "/modelos/programa.modelo.php";
 
+// Versión sugerida al crear un programa: la siguiente del mismo nombre en esa sede
+if (($_POST["accion"] ?? '') === 'siguienteVersion') {
+    $respuesta = ProgramasModelos::SiguienteVersionModelo($_POST["nombre"] ?? '', $_POST["sede"] ?? '');
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($respuesta);
+    exit();
+}
 // Filtrar programas por grado académico (y opcionalmente por sede)
-if(isset($_POST["grado"])) {
+elseif(isset($_POST["grado"])) {
     $grado = $_POST["grado"];
     $sede = isset($_POST["sede"]) ? $_POST["sede"] : null;
     // Solo activos, el último registrado primero, con su estado según las fechas

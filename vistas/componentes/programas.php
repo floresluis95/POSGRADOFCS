@@ -966,6 +966,7 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
                             <?php endfor; ?>
                           </select>
                         </div>
+                        <div class="pgm-col-12 pgm-ayuda" id="ayudaVersionNuevo" style="display:none;"></div>
                         <div class="pgm-col-12 pgm-ayuda"><i class="fa fa-info-circle"></i> La sigla es un identificador corto: se muestra en el listado y en la planilla de calificaciones.</div>
                       </div>
 
@@ -1368,6 +1369,53 @@ $(document).ready(function() {
     // seleccionados desde el primer render.
     $('.select2-uniforme').select2({ width: '100%' });
 });
+
+// Nuevo programa: la versión se sugiere sola (siguiente del mismo nombre en esa
+// sede; cada sede empieza en V-1). Si el usuario la cambia a mano, se respeta.
+(function () {
+    var versionManual = false, temporizador = null;
+
+    function asegurarOpcion(valor) {
+        var $sel = $('#VersionNuevo');
+        if (!$sel.find('option[value="' + valor + '"]').length) {
+            $sel.append($('<option>').val(valor).text(valor));
+        }
+    }
+
+    function sugerirVersion() {
+        var nombre = $.trim($('#NombreProgramaNuevo').val() || '');
+        var sede = $('#SedeNuevo').val() || '';
+        var $ayuda = $('#ayudaVersionNuevo');
+        if (!nombre || !sede) { $ayuda.hide(); return; }
+        $.post('ajax/programa.ajax.php', { accion: 'siguienteVersion', nombre: nombre, sede: sede }, null, 'json')
+            .done(function (r) {
+                if (!r || !r.siguiente) { return; }
+                asegurarOpcion(r.siguiente);
+                if (!versionManual) { $('#VersionNuevo').val(r.siguiente); }
+                var texto = r.usadas && r.usadas.length
+                    ? 'En ' + sede + ' este programa ya tiene ' + r.usadas.join(', ') + '. Versión sugerida: ' + r.siguiente + '.'
+                    : 'Primera vez de este programa en ' + sede + ': versión sugerida V-1.';
+                if (versionManual && $('#VersionNuevo').val() !== r.siguiente) {
+                    texto += ' (Usted eligió ' + $('#VersionNuevo').val() + ').';
+                }
+                $ayuda.html('<i class="fa fa-info-circle"></i> ' + $('<span>').text(texto).html()).show();
+            });
+    }
+
+    $(document).on('input', '#NombreProgramaNuevo', function () {
+        clearTimeout(temporizador);
+        temporizador = setTimeout(sugerirVersion, 400);
+    });
+    $(document).on('change', '#SedeNuevo', sugerirVersion);
+    $(document).on('change', '#VersionNuevo', function () { versionManual = true; sugerirVersion(); });
+    $(document).on('show.bs.modal', '#nprograma', function (e) {
+        if (e.target !== this) { return; }
+        versionManual = false;
+        $('#VersionNuevo').val('V-1');
+        $('#ayudaVersionNuevo').hide();
+        sugerirVersion();
+    });
+})();
 
 // JavaScript para cargar datos en el modal de edición
 $(document).on('click', '.btnEditarPrograma', function() {

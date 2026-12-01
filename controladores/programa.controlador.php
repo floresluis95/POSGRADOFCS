@@ -216,27 +216,29 @@ class ProgramasControladores
                 }
 
                 $datosPrograma =array(
-                "NombrePrograma" => strtoupper(htmlspecialchars(trim($_POST['NombrePrograma']))), // Sanitizar y convertir a mayúsculas
-                "GradoAcademico" => strtoupper(htmlspecialchars(trim($_POST['GradoAcademico']))),
-                "Sigla" => strtoupper(htmlspecialchars(trim($_POST['Sigla'] ?? ''))),
+                "NombrePrograma" => mb_strtoupper(htmlspecialchars(trim($_POST['NombrePrograma'])), 'UTF-8'), // Sanitizar y convertir a mayúsculas
+                "GradoAcademico" => mb_strtoupper(htmlspecialchars(trim($_POST['GradoAcademico'])), 'UTF-8'),
+                "Sigla" => mb_strtoupper(htmlspecialchars(trim($_POST['Sigla'] ?? '')), 'UTF-8'),
                 "DuracionMeses" => (int)$_POST['DuracionMeses'],
                 "Modulos" => (int)$_POST['Modulos'], // Forzar tipo entero
                 "FechaInicio" => htmlspecialchars(trim($_POST['FechaInicio'])),
-                "Sede" => strtoupper(htmlspecialchars(trim($_POST['Sede']))),
+                "Sede" => mb_strtoupper(htmlspecialchars(trim($_POST['Sede'])), 'UTF-8'),
                 "Costo" => (float)$_POST['Costo'], // Forzar tipo flotante/decimal
                 "CostoMatricula" => (float)$_POST['CostoMatricula'], // Costo de matrícula
-                "Detalle" => strtoupper(htmlspecialchars(trim($_POST['Detalle']))),
-                "Version" => strtoupper(htmlspecialchars(trim($_POST['Version'] ?? 'V-1'))), // Versión del programa
-                "NumeroTramite" => strtoupper(htmlspecialchars(trim($_POST['NumeroTramite'] ?? ''))) // Cuenta del programa
+                "Detalle" => mb_strtoupper(htmlspecialchars(trim($_POST['Detalle'])), 'UTF-8'),
+                "Version" => mb_strtoupper(htmlspecialchars(trim($_POST['Version'] ?? 'V-1')), 'UTF-8'), // Versión del programa
+                "NumeroTramite" => mb_strtoupper(htmlspecialchars(trim($_POST['NumeroTramite'] ?? '')), 'UTF-8') // Cuenta del programa
                 );
                 $nombreprograma = $datosPrograma['NombrePrograma']; // Ya normalizado (mayúsculas/trim) para comparar correctamente
-                $existe = ProgramasModelos::Buscarprogramamodelo($nombreprograma);
+                // Duplicado = mismo nombre + misma versión + misma sede
+                // (las versiones se cuentan por sede: La Paz empieza en V-1)
+                $existe = ProgramasModelos::Buscarprogramamodelo($nombreprograma, $datosPrograma['Version'], $datosPrograma['Sede']);
                 if ($existe==true)
                     {
                             echo'
                             <script src="vistas/recursos/sweetalert.min.js"></script>
                             <script>
-                            swal("ERROR!", "El programa ya se creo", "error")
+                            swal("ERROR!", "Ya existe el programa con la versión ' . $datosPrograma['Version'] . ' en la sede ' . $datosPrograma['Sede'] . '", "error")
                             .then(function () {
                                 location.href="programas";
                             })
@@ -304,17 +306,17 @@ class ProgramasControladores
 
             $datosPrograma = array(
                 "ProgramaID" => (int)$_POST['ProgramaIDEditar'],
-                "NombrePrograma" => strtoupper(htmlspecialchars(trim($_POST['NombreProgramaEditar']))),
-                "GradoAcademico" => strtoupper(htmlspecialchars(trim($_POST['GradoAcademicoEditar']))),
-                "Sigla" => strtoupper(htmlspecialchars(trim($_POST['SiglaEditar'] ?? ''))),
+                "NombrePrograma" => mb_strtoupper(htmlspecialchars(trim($_POST['NombreProgramaEditar'])), 'UTF-8'),
+                "GradoAcademico" => mb_strtoupper(htmlspecialchars(trim($_POST['GradoAcademicoEditar'])), 'UTF-8'),
+                "Sigla" => mb_strtoupper(htmlspecialchars(trim($_POST['SiglaEditar'] ?? '')), 'UTF-8'),
                 "DuracionMeses" => (int)$_POST['DuracionMesesEditar'],
                 "Modulos" => (int)$_POST['ModulosEditar'],
                 "FechaInicio" => htmlspecialchars(trim($_POST['FechaInicioEditar'])),
-                "Sede" => strtoupper(htmlspecialchars(trim($_POST['SedeEditar']))),
+                "Sede" => mb_strtoupper(htmlspecialchars(trim($_POST['SedeEditar'])), 'UTF-8'),
                 "Costo" => (float)$_POST['CostoEditar'],
                 "CostoMatricula" => (float)$_POST['CostoMatriculaEditar'],
-                "Detalle" => strtoupper(htmlspecialchars(trim($_POST['DetalleEditar']))),
-                "Version" => strtoupper(htmlspecialchars(trim($_POST['VersionEditar'] ?? 'V-1')))
+                "Detalle" => mb_strtoupper(htmlspecialchars(trim($_POST['DetalleEditar'])), 'UTF-8'),
+                "Version" => mb_strtoupper(htmlspecialchars(trim($_POST['VersionEditar'] ?? 'V-1')), 'UTF-8')
             );
 
             $resultado = ProgramasModelos::ActualizarProgramaModelo($datosPrograma);

@@ -76,7 +76,7 @@ class ProgramasModelos
 
     // Sigla: identificador corto y legible del programa (distinto del Codigo
     // institucional autogenerado), definido por quien registra el programa.
-    $sigla = !empty(trim($datos["Sigla"] ?? '')) ? strtoupper(trim($datos["Sigla"])) : null;
+    $sigla = !empty(trim($datos["Sigla"] ?? '')) ? mb_strtoupper(trim($datos["Sigla"]), 'UTF-8') : null;
 
     $stmt = Conexion::conectar()->prepare("
         INSERT INTO programa (NombrePrograma, GradoAcademico, Codigo, Sigla, DuracionMeses, Modulos, FechaInicio, Sede, Costo, CostoMatricula, Detalle, Estado, Version, NumeroTramite)
@@ -166,19 +166,62 @@ public static function PrefijoGrado($grado)
     return $grados[$grado] ?? 'OTR';
 }
 
-    public static function Buscarprogramamodelo($nombreprograma)
+    /**
+     * ¿Ya existe un programa con ese nombre, esa versión Y esa sede?
+     * - El mismo nombre con otra versión (V-1, V-2...) es un programa distinto.
+     * - Las versiones se cuentan por sede: en La Paz (u otra sede) el programa
+     *   empieza en V-1 aunque en Oruro ya vaya por V-3.
+     * Los programas antiguos sin versión cuentan como V-1.
+     */
+    /**
+     * Versiones ya usadas de un programa (mismo nombre) en una sede y la
+     * siguiente sugerida. Sin registros en esa sede → V-1 (cada sede numera aparte).
+     * El nombre se normaliza igual que al registrar (trim + htmlspecialchars + mayúsculas).
+     */
+    public static function SiguienteVersionModelo($nombre, $sede)
     {
-        $stmt =conexion::Conectar()->prepare("SELECT * FROM `programa`where NombrePrograma= :nombreprograma");
+        $nombre = mb_strtoupper(htmlspecialchars(trim((string)$nombre)), 'UTF-8');
+        $sede = mb_strtoupper(trim((string)$sede), 'UTF-8');
+        if ($nombre === '' || $sede === '') {
+            return ['siguiente' => 'V-1', 'usadas' => []];
+        }
+        $stmt = conexion::Conectar()->prepare(
+            "SELECT DISTINCT CAST(SUBSTRING_INDEX(UPPER(TRIM(COALESCE(NULLIF(Version, ''), 'V-1'))), '-', -1) AS UNSIGNED) AS n
+             FROM `programa`
+             WHERE NombrePrograma = :nombre
+               AND UPPER(TRIM(COALESCE(Sede, ''))) = :sede
+             ORDER BY n"
+        );
+        $stmt->execute([':nombre' => $nombre, ':sede' => $sede]);
+        $numeros = array_values(array_filter(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN))));
+        $siguiente = $numeros ? max($numeros) + 1 : 1;
+        return [
+            'siguiente' => 'V-' . $siguiente,
+            'usadas' => array_map(function ($n) { return 'V-' . $n; }, $numeros),
+        ];
+    }
+
+    public static function Buscarprogramamodelo($nombreprograma, $version = 'V-1', $sede = '')
+    {
+        $version = strtoupper(trim((string)$version)) ?: 'V-1';
+        $sede = mb_strtoupper(trim((string)$sede), 'UTF-8');
+        $stmt = conexion::Conectar()->prepare(
+            "SELECT * FROM `programa`
+             WHERE NombrePrograma = :nombreprograma
+               AND UPPER(TRIM(COALESCE(NULLIF(Version, ''), 'V-1'))) = :version
+               AND UPPER(TRIM(COALESCE(Sede, ''))) = :sede"
+        );
         $stmt->bindParam(":nombreprograma", $nombreprograma, PDO::PARAM_STR);
-        $stmt -> execute();
-        return $stmt -> fetchAll();
-        $stmt =null;
+        $stmt->bindParam(":version", $version, PDO::PARAM_STR);
+        $stmt->bindParam(":sede", $sede, PDO::PARAM_STR);
+        $stmt->execute();
+        return $stmt->fetchAll();
     }
 
     // Actualizar programa existente
     public static function ActualizarProgramaModelo($datos)
     {
-        $sigla = !empty(trim($datos["Sigla"] ?? '')) ? strtoupper(trim($datos["Sigla"])) : null;
+        $sigla = !empty(trim($datos["Sigla"] ?? '')) ? mb_strtoupper(trim($datos["Sigla"]), 'UTF-8') : null;
         // El código sigue a la sede, el grado y el año de inicio (ver GenerarCodigo)
         $codigo = self::GenerarCodigo($datos["Sede"], $datos["GradoAcademico"], $datos["FechaInicio"], (int)$datos["ProgramaID"]);
 
