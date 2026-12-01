@@ -96,14 +96,16 @@ class ProgramasModelos
     $stmt->bindParam(":detalle", $datos["Detalle"], PDO::PARAM_STR);
     $stmt->bindParam(":version", $datos["Version"], PDO::PARAM_STR);
     $stmt->bindParam(":numerotramite", $datos["NumeroTramite"], PDO::PARAM_STR);
-    if ($stmt->execute()) {
-        return "exitoso";
-    } else {
-        error_log("Error SQL: " . print_r($stmt->errorInfo(), true)); // para depuración
-        return "error";
+    try {
+        if ($stmt->execute()) {
+            return "exitoso";
+        }
+        error_log("Error SQL: " . print_r($stmt->errorInfo(), true));
+    } catch (PDOException $e) {
+        // Sin esto un rechazo de la BD (p. ej. índice único) dejaba la página en blanco
+        error_log("Error al registrar programa: " . $e->getMessage());
     }
-
-    $stmt = null;
+    return "error";
 }
 
 /**
@@ -256,15 +258,20 @@ public static function PrefijoGrado($grado)
         $stmt->bindParam(":detalle", $datos["Detalle"], PDO::PARAM_STR);
         $stmt->bindParam(":version", $datos["Version"], PDO::PARAM_STR);
 
-        if ($stmt->execute()) {
-            return "exitoso";
-        } else {
+        try {
+            if ($stmt->execute()) {
+                return "exitoso";
+            }
             error_log("Error SQL: " . print_r($stmt->errorInfo(), true));
-            return "error";
+        } catch (PDOException $e) {
+            // 1062 = otro programa ya tiene el mismo nombre + versión + sede
+            if ((int)($e->errorInfo[1] ?? 0) === 1062) {
+                return "duplicado";
+            }
+            error_log("Error al actualizar programa: " . $e->getMessage());
         }
-
-        $stmt = null;
-    }  
+        return "error";
+    }
 
     //detalle programa
     public static function MostrarDetallePrograma($id) {

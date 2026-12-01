@@ -338,7 +338,9 @@ class ProgramasControladores
                 echo'
                 <script src="vistas/recursos/sweetalert.min.js"></script>
                 <script>
-                swal("ERROR!", "No se pudo actualizar el programa", "error")
+                swal("ERROR!", "' . ($resultado === 'duplicado'
+                    ? 'Ya existe otro programa con ese nombre, la versión ' . $datosPrograma['Version'] . ' y la sede ' . $datosPrograma['Sede']
+                    : 'No se pudo actualizar el programa') . '", "error")
                 .then(function () {
                     location.href="programas";
                 })
