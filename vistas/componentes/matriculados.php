@@ -137,6 +137,13 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
         background: transparent;
     }
     #modalInscribirModulo .gp-tabs .nav-link i { margin-right: 6px; }
+    /* Número de paso en las pestañas: 1 Generar orden → 2 Registrar voucher */
+    #modalInscribirModulo .gp-paso {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 20px; height: 20px; margin-right: 6px; border-radius: 50%;
+        background: #e3e7ef; color: var(--gp-texto-2); font-size: 11.5px; font-weight: 700;
+    }
+    #modalInscribirModulo .gp-tabs .nav-link.active .gp-paso { background: var(--gp-primario); color: #fff; }
     #modalInscribirModulo .gp-tabs .nav-link:hover { color: var(--gp-texto); }
     #modalInscribirModulo .gp-tabs .nav-link.active {
         color: var(--gp-primario);
@@ -752,6 +759,14 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
     .mt-tabla .badge-danger  { background: #fdecec; color: #c53030; }
     .mt-tabla .badge-info,
     .mt-tabla .badge-primary { background: var(--mt-primario-suave); color: var(--mt-primario); }
+    /* Versión del programa junto a su nombre (fila de la tabla) */
+    .mt-version {
+        display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px;
+        background: #eef2f9; color: #1e3c72; font-size: 11px; font-weight: 600; white-space: nowrap;
+    }
+    /* Código del programa, pequeño y gris, en la lista del filtro Programa */
+    .mt-opcion-codigo { display: block; font-size: 11px; color: #94a3b8; }
+    .select2-results__option--highlighted .mt-opcion-codigo { color: inherit; opacity: .85; }
 
     /* Menú de acciones de cada fila */
     .dropdown-menu {
@@ -1068,14 +1083,16 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
     .mt-filtro-requisitos { flex: 0 0 150px; }
     .mt-filtro-titulacion { flex: 0 0 150px; }
     .mt-filtro-boton { flex: 0 0 auto; }
-    /* A la vista: Programa, Estado, Más filtros y Limpiar. Debajo (plegados): Sede, Grado,
+    /* A la vista: Sede, Grado, Programa, Estado, Más filtros y Limpiar. Debajo (plegados):
        Requisitos y Titulación. Se ordena con "order" para no mover los controles. */
-    .mt-filtro-programa { order: 1; }
-    .mt-filtro-estado { order: 2; }
-    .mt-filtro-mas { order: 3; flex: 0 0 auto; }
-    .mt-filtro-boton { order: 4; }
-    .mt-filtros-salto { order: 5; flex-basis: 100%; height: 0; }
-    .mt-filtro-secundario { order: 6; }
+    .mt-filtro-sede { order: 1; }
+    .mt-filtro-grado { order: 2; }
+    .mt-filtro-programa { order: 3; }
+    .mt-filtro-estado { order: 4; }
+    .mt-filtro-mas { order: 5; flex: 0 0 auto; }
+    .mt-filtro-boton { order: 6; }
+    .mt-filtros-salto { order: 7; flex-basis: 100%; height: 0; }
+    .mt-filtro-secundario { order: 8; }
     .mt-filtros:not(.con-secundarios) .mt-filtro-secundario,
     .mt-filtros:not(.con-secundarios) .mt-filtros-salto { display: none; }
     .mt-filtros-activos {
@@ -1288,12 +1305,12 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
             <div class="mt-card-head">
                 <div>
                     <h3><i class="fa fa-filter"></i> Filtrar matriculados</h3>
-                    <p>Elija el programa (puede escribir su nombre, código o sede) y el estado. Sede, grado, requisitos y titulación están en <strong>Más filtros</strong>.</p>
+                    <p>Elija sede, grado y programa. Requisitos y titulación están en <strong>Más filtros</strong>.</p>
                 </div>
             </div>
             <div class="mt-card-body">
                 <div class="mt-filtros">
-                    <div class="mt-filtro mt-filtro-sede mt-filtro-secundario">
+                    <div class="mt-filtro mt-filtro-sede">
                         <label class="mt-label" for="selectSedeFiltro"><i class="fa fa-map-marker-alt"></i> Sede</label>
                         <select class="form-control select2-uniforme" id="selectSedeFiltro" style="width: 100%;">
                             <option value="">Todas las sedes...</option>
@@ -1308,7 +1325,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                         </select>
                     </div>
                     <?php $programas = ProgramasModelos::ListaProgramaModelo(); ?>
-                    <div class="mt-filtro mt-filtro-grado mt-filtro-secundario">
+                    <div class="mt-filtro mt-filtro-grado">
                         <label class="mt-label" for="selectGradoFiltro"><i class="fa fa-graduation-cap"></i> Grado académico</label>
                         <select class="form-control select2-uniforme" id="selectGradoFiltro" style="width: 100%;">
                             <option value="">Todos los grados...</option>
@@ -1335,9 +1352,12 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                                 $nombrePrograma = htmlspecialchars($prog['NombrePrograma'] ?? '', ENT_QUOTES);
                                 $codigo = htmlspecialchars($prog['Codigo'] ?? '', ENT_QUOTES);
                                 $grado = htmlspecialchars($prog['GradoAcademico'] ?? '', ENT_QUOTES);
+                                $sedePrograma = htmlspecialchars($prog['Sede'] ?? '', ENT_QUOTES);
+                                $versionPrograma = htmlspecialchars(($prog['Version'] ?? '') ?: 'V-1', ENT_QUOTES);
 
-                                echo '<option value="' . $programaID . '" data-grado="' . $grado . '">';
-                                echo $nombrePrograma . ' - ' . $grado . ' (' . $codigo . ')';
+                                // Se ve el nombre y la versión; el código va pequeño en la lista (select2)
+                                echo '<option value="' . $programaID . '" data-grado="' . $grado . '" data-sede="' . $sedePrograma . '" data-codigo="' . $codigo . '">';
+                                echo $nombrePrograma . ' · ' . $versionPrograma;
                                 echo '</option>';
                             }
                             ?>
@@ -1367,7 +1387,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                             <option value="FALTAN">Les faltan</option>
                         </select>
                     </div>
-                    <!-- Sede, grado, requisitos y titulación se usan menos: quedan plegados en
+                    <!-- Requisitos y titulación se usan menos: quedan plegados en
                          "Más filtros" (el número dice cuántos están en uso) -->
                     <div class="mt-filtro mt-filtro-mas">
                         <button type="button" class="btn btn-abrir-panel" id="btnMasFiltros" aria-expanded="false" aria-controls="mtFiltrosSecundarios">
@@ -1390,7 +1410,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
             <div class="mt-card-head">
                 <div>
                     <h3><i class="fa fa-user-graduate"></i> Estudiantes matriculados</h3>
-                    <p>Pulse <strong>Pagos</strong> para gestionar la matrícula, las cuotas y las clínicas de cada estudiante.</p>
+                    <p>Para cobrar una cuota o clínica pulse <strong>Orden de pago</strong> en la fila del estudiante.</p>
                 </div>
                 <?php if (EnlacesControladores::PuedeVerPagina($_SESSION['Tipo'] ?? '', 'certificadocalificaciones')): ?>
                 <!-- Acceso directo a Certificados (el AUX no los ve: no tiene esas páginas) -->
@@ -1537,7 +1557,6 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
             <!-- Encabezado: estudiante y programa (fijo, sin importar la pestaña) -->
             <div class="modal-header gp-header">
                 <div class="gp-header-info">
-                    <span class="gp-eyebrow">Gestión de pagos del programa</span>
                     <h5 class="modal-title" id="modalInscribirModuloLabel"><span id="infoEstudianteNombre"></span></h5>
                     <div class="gp-header-sub"><i class="fa fa-graduation-cap"></i> <span id="infoProgramaNombre"></span></div>
                 </div>
@@ -1556,12 +1575,12 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                 <ul class="nav gp-tabs" id="tabsGestionPagos" role="tablist">
                     <li class="nav-item">
                         <a class="nav-link active" id="tab-orden-pago-link" data-toggle="tab" href="#tab-orden-pago" role="tab">
-                            <i class="fa fa-file-invoice"></i> Orden de pago
+                            <span class="gp-paso">1</span> Generar orden
                         </a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" id="tab-pago-modulos-link" data-toggle="tab" href="#tab-pago-modulos" role="tab">
-                            <i class="fa fa-receipt"></i> Cuotas del programa
+                            <span class="gp-paso">2</span> Registrar voucher
                         </a>
                     </li>
                     <!-- Solo se muestra si el programa tiene una cuenta CLINICA activa (ordenpagoclinica.js) -->
@@ -1666,7 +1685,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
 
                         <div class="gp-section gp-section-flush">
                             <div class="gp-section-title d-flex justify-content-between">
-                                <span>Historial de clínicas <small class="text-muted font-weight-normal">(aparte del saldo del programa)</small></span>
+                                <span>Historial de clínicas</span>
                                 <span id="clinicaTotalPagado"></span>
                             </div>
                             <div class="table-responsive">
@@ -1771,15 +1790,32 @@ $(document).ready(function() {
     console.log('=== FILTRO DE MATRICULADOS POR PROGRAMA ===');
 
     // Inicializar Select2 (mismo tamaño/estilo en Sede, Programa y Estado)
-    $('.select2-uniforme').select2({
+    const idiomaSelect2 = {
+        noResults: function() {
+            return "No se encontraron resultados";
+        },
+        searching: function() {
+            return "Buscando...";
+        }
+    };
+    $('.select2-uniforme').not('#selectProgramaFiltro').select2({ width: '100%', language: idiomaSelect2 });
+
+    // Programa: se ve el nombre y la versión; el código va pequeño en la lista y
+    // también se puede buscar por él (y por la sede)
+    $('#selectProgramaFiltro').select2({
         width: '100%',
-        language: {
-            noResults: function() {
-                return "No se encontraron resultados";
-            },
-            searching: function() {
-                return "Buscando...";
-            }
+        language: idiomaSelect2,
+        templateResult: function(opcion) {
+            const codigo = opcion.element ? $(opcion.element).attr('data-codigo') : '';
+            if (!codigo) return opcion.text;
+            return $('<span>').text(opcion.text).append($('<small class="mt-opcion-codigo">').text(codigo));
+        },
+        matcher: function(params, data) {
+            const buscado = $.trim(params.term || '').toUpperCase();
+            if (!buscado) return data;
+            const $op = $(data.element || []);
+            const texto = (data.text + ' ' + ($op.attr('data-codigo') || '') + ' ' + ($op.attr('data-sede') || '')).toUpperCase();
+            return texto.indexOf(buscado) !== -1 ? data : null;
         }
     });
 
@@ -1865,6 +1901,7 @@ $(document).ready(function() {
     });
 
     $('#selectSedeFiltro').on('change', function() {
+        programasDelFiltro();
         const sede = $(this).val();
         const programaID = $('#selectProgramaFiltro').val();
         const estado = $('#selectEstadoFiltro').val();
@@ -1880,27 +1917,31 @@ $(document).ready(function() {
         cargarEstudiantes(programaID, sede, estado);
     });
 
-    // Grado académico: la lista de programas muestra solo los de ese grado (las opciones
-    // se guardan al cargar y se vuelven a armar; Select2 no oculta opciones sueltas)
+    // Sede y grado: la lista de programas muestra solo los de esa sede y ese grado (las
+    // opciones se guardan al cargar y se vuelven a armar; Select2 no oculta opciones sueltas)
     const $opcionesPrograma = $('#selectProgramaFiltro option').clone();
-    function programasDelGrado(grado) {
+    function programasDelFiltro() {
+        const grado = $('#selectGradoFiltro').val() || '';
+        const sede = $('#selectSedeFiltro').val() || '';
         const $sel = $('#selectProgramaFiltro');
         const elegido = $sel.val();
         $sel.empty().append($opcionesPrograma.filter(function() {
-            return !this.value || !grado || $(this).attr('data-grado') === grado;
+            return !this.value || ((!grado || $(this).attr('data-grado') === grado) &&
+                                   (!sede || $(this).attr('data-sede') === sede));
         }).clone());
-        // Si el programa elegido no es de ese grado, vuelve a "Todos"
+        // Si el programa elegido no es de esa sede o grado, vuelve a "Todos"
         $sel.val($sel.find('option[value="' + elegido + '"]').length ? elegido : '').trigger('change.select2');
     }
     $('#selectGradoFiltro').on('change', function() {
-        programasDelGrado($(this).val());
+        programasDelFiltro();
         window.refrescarTablaMatriculados();
     });
 
     // Evento al limpiar filtro
     $('#btnLimpiarFiltro').on('click', function() {
         $('#selectGradoFiltro').val('').trigger('change.select2');
-        programasDelGrado('');
+        $('#selectSedeFiltro').val('').trigger('change.select2');
+        programasDelFiltro();
         console.log('>>> Limpiando filtro');
         // trigger('change') en los tres: con Select2 un .val() plano no
         // actualiza el texto visible del combo.
@@ -1916,21 +1957,21 @@ $(document).ready(function() {
         window.refrescarTablaMatriculados();
     });
 
-    // "Más filtros": abre o pliega Sede, Grado, Requisitos y Titulación. El número dice
+    // "Más filtros": abre o pliega Requisitos y Titulación. El número dice
     // cuántos están en uso, así se nota un filtro activo aunque el panel esté plegado.
     function mostrarSecundarios(abrir) {
         $('.mt-filtros').toggleClass('con-secundarios', abrir);
         $('#btnMasFiltros').attr('aria-expanded', abrir ? 'true' : 'false');
     }
     function contarSecundarios() {
-        const enUso = ['#selectSedeFiltro', '#selectGradoFiltro', '#selectRequisitosFiltro', '#selectTitulacionFiltro']
+        const enUso = ['#selectRequisitosFiltro', '#selectTitulacionFiltro']
             .filter(function(id) { return !!$(id).val(); }).length;
         $('#mtFiltrosActivos').text(enUso).prop('hidden', !enUso);
     }
     $('#btnMasFiltros').on('click', function() {
         mostrarSecundarios($(this).attr('aria-expanded') !== 'true');
     });
-    $('#selectSedeFiltro, #selectGradoFiltro, #selectRequisitosFiltro, #selectTitulacionFiltro').on('change', contarSecundarios);
+    $('#selectRequisitosFiltro, #selectTitulacionFiltro').on('change', contarSecundarios);
     contarSecundarios();
 
     // Expuesto globalmente para que inscripcionmodulo.js pueda refrescar la tabla

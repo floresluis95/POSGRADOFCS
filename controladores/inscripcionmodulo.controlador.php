@@ -95,11 +95,11 @@ class InscripcionModuloControladores
             }
             // La modalidad pactada queda como dato pequeño
             $modalidad = !empty($estudiante['CargaMasiva']) ? 'Carga masiva' : ($pagoCompleto == 1 ? 'Contado' : 'Matrícula + cuotas');
-            $tipoPago = $estadoPago . '<br><small class="text-muted">' . $modalidad . '</small>';
-
-            // Plan Grupal: el grupo se arma en Pre-Registro; aquí solo se muestra
+            // En la fila solo va la etiqueta del estado (y el grupo si es Plan Grupal);
+            // modalidad y monto quedan al pasar el mouse y en "Detalles" (pedido de Luis, 2026-12-01)
+            $celdaPago = $estadoPago;
             if (!empty($estudiante['CodigoGrupo'])) {
-                $tipoPago .= '<br><span class="badge badge-light mt-1" style="font-size: 10px;" title="Plan grupal"><i class="fa fa-users"></i> '
+                $celdaPago .= '<br><span class="badge badge-light mt-1" style="font-size: 10px;" title="Plan grupal"><i class="fa fa-users"></i> '
                     . htmlspecialchars($estudiante['CodigoGrupo']) . '</span>';
             }
 
@@ -175,20 +175,17 @@ class InscripcionModuloControladores
                         <strong>' . $nombreCompleto . '</strong>' . $badgeEstadoInscripcion . '
                         <br><small class="text-muted"><i class="fa fa-id-card"></i> ' . htmlspecialchars($ciCompleto) . '</small>
                     </td>
-                    <td>
+                    <td data-search="' . htmlspecialchars($estudiante['NombrePrograma'] . ' ' . $estudiante['GradoAcademico'] . ' ' . $estudiante['CodigoPrograma'] . ' ' . ($estudiante['Version'] ?? ''), ENT_QUOTES) . '">
                         ' . $estudiante['NombrePrograma'] . '
-                        <br><span class="badge badge-info">' . $estudiante['GradoAcademico'] . '</span>
-                        <span class="badge badge-primary">' . $estudiante['CodigoPrograma'] . '</span>
+                        <span class="mt-version">' . htmlspecialchars(($estudiante['Version'] ?? '') ?: 'V-1') . '</span>
                     </td>
                     <td class="text-center">' . htmlspecialchars($estudiante['Sede'] ?? '') . '</td>
-                    <td class="text-center">' . $tipoPago . '
-                        <br><small><strong>' . $montoTexto . '</strong></small>
-                    </td>
+                    <td class="text-center" title="' . htmlspecialchars($modalidad . ' · ' . $montoTexto, ENT_QUOTES) . '">' . $celdaPago . '</td>
                     <td class="text-center" data-order="' . $reqEntregados . '">' . $celdaRequisitos . '</td>
                     <td class="text-center" data-order="' . date('Y-m-d', strtotime($estudiante['FechaInscripcion'])) . '">' . $fechaFormateada . '</td>
                     <td class="text-center">
                         <div class="btn-group" role="group">
-                            <button type="button" class="btn btn-success btn-sm btn-gestionar-pagos" title="Gestionar Pagos del Programa"
+                            <button type="button" class="btn btn-success btn-sm btn-gestionar-pagos" title="Generar la orden de pago (cuota o clínica) y registrar su voucher"
                                    data-estudiante-id="' . $estudiante['EstudianteID'] . '"
                                    data-estudiante-nombre="' . htmlspecialchars($nombreCompleto) . '"
                                    data-estudiante-ci="' . $estudiante['Ci'] . '"
@@ -198,11 +195,11 @@ class InscripcionModuloControladores
                                    data-version="' . htmlspecialchars($estudiante['Version'] ?? '') . '"
                                    data-numero-tramite="' . htmlspecialchars($estudiante['NumeroTramite'] ?? '') . '"
                                    data-idinscripcion="' . $estudiante['idInscripcion'] . '">
-                                <i class="fa fa-credit-card"></i> Pagos
+                                <i class="fa fa-file-invoice-dollar"></i> Orden de pago
                             </button>
-                            <a class="btn btn-sm mt-btn-ordenes" title="Órdenes de pago del estudiante en este programa"
+                            <a class="btn btn-sm mt-btn-ordenes" title="Ver las órdenes ya generadas (reimprimir)"
                                href="ordenespago?ci=' . urlencode($estudiante['Ci']) . '&programa=' . (int)$estudiante['ProgramaID'] . '">
-                                <i class="fa fa-receipt"></i> Órdenes
+                                <i class="fa fa-list"></i> Ver órdenes
                             </a>
                             <button type="button" class="btn btn-primary btn-sm dropdown-toggle btn-actions-dropdown"
                                     data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">

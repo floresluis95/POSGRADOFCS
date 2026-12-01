@@ -11,6 +11,17 @@ class ProgramasModelos
         $stmt =null;
     }
 
+    // Nombres de programas activos con su grado y sede (filtro "Programa" de la lista)
+    public static function ListarNombresProgramaModelo()
+    {
+        $stmt = Conexion::Conectar()->prepare(
+            "SELECT DISTINCT NombrePrograma, GradoAcademico, Sede FROM programa
+             WHERE Estado = 1 ORDER BY NombrePrograma ASC"
+        );
+        $stmt->execute();
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     // Listar sedes distintas registradas en programas activos
     public static function ListarSedesModelo()
     {
@@ -24,10 +35,16 @@ class ProgramasModelos
      * @param bool $ultimosPrimero true: el último programa registrado primero (Pre-Registro);
      *                             false: por fecha de inicio (lista de Programas)
      */
-    public static function BuscarProgramasConFiltros($grado = null, $fechaInicio = null, $fechaFin = null, $sede = null, $ultimosPrimero = false)
+    public static function BuscarProgramasConFiltros($grado = null, $fechaInicio = null, $fechaFin = null, $sede = null, $ultimosPrimero = false, $nombre = null)
     {
         $sql = "SELECT * FROM programa WHERE Estado = 1";
         $params = array();
+
+        // Filtro por nombre del programa (todas sus versiones)
+        if ($nombre !== null && $nombre !== '') {
+            $sql .= " AND NombrePrograma = :nombre";
+            $params[':nombre'] = $nombre;
+        }
 
         // Filtro por grado académico
         if ($grado !== null && $grado !== '') {

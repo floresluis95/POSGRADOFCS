@@ -176,8 +176,7 @@ $(document).ready(function() {
         if (!r.tienePlan) {
             $('#resumenPagoPrograma').html(
                 '<div class="gp-aviso"><i class="fa fa-exclamation-triangle"></i> ' +
-                'Sin plan de pago del programa. El plan se define en Pre-Registro y queda ' +
-                'registrado al validar el voucher de matrícula.</div>'
+                'Sin plan de pago: se define en Pre-Registro.</div>'
             );
             return;
         }
@@ -305,7 +304,7 @@ $(document).ready(function() {
                     '<div class="vc-orden-monto">' + formatoBs(orden.MontoTotal) + '</div>' +
                 '</div>' +
                 (despues.length
-                    ? '<div class="vc-orden-despues"><i class="fa fa-info-circle"></i> Se valida en orden: primero esta cuota; después ' +
+                    ? '<div class="vc-orden-despues"><i class="fa fa-info-circle"></i> Después: ' +
                           despues.map(function(s) {
                               return '<strong>Cuota ' + escHtml(s.NumeroCuota) + '</strong>' + (s.ModulosCubiertos ? ' (' + escHtml(s.ModulosCubiertos) + ')' : '');
                           }).join(', ') + '.</div>'
@@ -350,8 +349,7 @@ $(document).ready(function() {
         }).join('');
         $('#cuotasExtraviadas').html(
             '<div class="vx-lista">' +
-                '<div class="vx-lista-titulo"><i class="fa fa-search-dollar"></i> Órdenes con voucher por validar ' +
-                    '<span class="font-weight-normal">(no cuentan como cobrado hasta registrar su voucher)</span></div>' +
+                '<div class="vx-lista-titulo"><i class="fa fa-search-dollar"></i> Órdenes con voucher por validar</div>' +
                 items +
             '</div>'
         );

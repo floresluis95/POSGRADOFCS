@@ -313,6 +313,7 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
   }
   .pg-filtro { flex: 0 1 180px; min-width: 150px; }
   .pg-filtro-fecha { flex-basis: 150px; }
+  .pg-filtro-programa { flex: 2 1 280px; min-width: 220px; }
   .pg-filtro label { display: block; font-size: 11.5px; font-weight: 600; color: var(--pg-texto-2); margin-bottom: 4px; }
   .pg .form-control { height: 38px; border: 1px solid var(--pg-borde); border-radius: 8px; font-size: 13px; }
   .pg-filtro-botones { display: flex; gap: 4px; }
@@ -755,7 +756,8 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
               $fechaInicio = !empty($_GET['fechaInicio']) ? $_GET['fechaInicio'] : null;
               $fechaFin = !empty($_GET['fechaFin']) ? $_GET['fechaFin'] : null;
               $sede = !empty($_GET['sede']) ? $_GET['sede'] : null;
-              $hayFiltros = $grado || $fechaInicio || $fechaFin || $sede;
+              $nombreFiltro = !empty($_GET['programa']) ? $_GET['programa'] : null;
+              $hayFiltros = $grado || $fechaInicio || $fechaFin || $sede || $nombreFiltro;
               $resumenProgramas = ProgramasControladores::ResumenEstadosProgramasControlador();
             ?>
             <div class="kt-container pg">
@@ -813,6 +815,14 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
                       <?php endforeach; ?>
                     </select>
                   </div>
+                  <!-- Programa: se llena según el grado y la sede elegidos (ver script de filtros) -->
+                  <div class="pg-filtro pg-filtro-programa">
+                    <label for="filtroPrograma">Programa</label>
+                    <select class="form-control select2-uniforme" id="filtroPrograma" name="programa"
+                            data-programas="<?php echo htmlspecialchars(json_encode(ProgramasModelos::ListarNombresProgramaModelo(), JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>">
+                      <option value="">Todos los programas</option>
+                    </select>
+                  </div>
                   <div class="pg-filtro pg-filtro-fecha">
                     <label for="filtroFechaInicio">Inicio desde</label>
                     <input type="date" class="form-control" id="filtroFechaInicio" name="fechaInicio">
@@ -852,7 +862,7 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
                     <tbody id="tablaProgramasBody">
                       <?php
                         $listaprogramas = new ProgramasControladores();
-                        $listaprogramas->ListaProgramaControlador($grado, $fechaInicio, $fechaFin, $sede);
+                        $listaprogramas->ListaProgramaControlador($grado, $fechaInicio, $fechaFin, $sede, $nombreFiltro);
                       ?>
                     </tbody>
                   </table>
@@ -1288,11 +1298,15 @@ $(document).ready(function() {
         var sede = $('#filtroSede').val();
         var fechaInicio = $('#filtroFechaInicio').val();
         var fechaFin = $('#filtroFechaFin').val();
+        var programa = $('#filtroPrograma').val();
 
         // Construir URL con parámetros - USAR index.php?action=
         var url = 'index.php?action=programas';
         var params = [];
 
+        if (programa) {
+            params.push('programa=' + encodeURIComponent(programa));
+        }
         if (grado && grado !== '') {
             params.push('grado=' + encodeURIComponent(grado));
         }
@@ -1334,9 +1348,32 @@ $(document).ready(function() {
     $('#btnLimpiar').click(function() {
         $('#filtroGrado').val('');
         $('#filtroSede').val('');
+        $('#filtroPrograma').val('');
         $('#filtroFechaInicio').val('');
         $('#filtroFechaFin').val('');
         window.location.href = 'index.php?action=programas';
+    });
+
+    // Select "Programa": solo los nombres del grado y la sede elegidos (cada nombre
+    // una vez; al filtrar se ven todas sus versiones). Al elegirlo se filtra directo.
+    var listaNombresProgramas = $('#filtroPrograma').data('programas') || [];
+    function llenarFiltroPrograma(seleccionar) {
+        var grado = $('#filtroGrado').val() || '';
+        var sede = $('#filtroSede').val() || '';
+        var vistos = {};
+        var $sel = $('#filtroPrograma').empty().append($('<option>').val('').text('Todos los programas'));
+        listaNombresProgramas.forEach(function (p) {
+            if ((grado && p.GradoAcademico !== grado) || (sede && p.Sede !== sede) || vistos[p.NombrePrograma]) return;
+            vistos[p.NombrePrograma] = true;
+            $sel.append($('<option>').val(p.NombrePrograma).text(p.NombrePrograma));
+        });
+        $sel.val(vistos[seleccionar] ? seleccionar : '').trigger('change.select2');
+    }
+    $('#filtroGrado, #filtroSede').on('change', function () {
+        llenarFiltroPrograma($('#filtroPrograma').val());
+    });
+    $('#filtroPrograma').on('select2:select', function () {
+        $('#btnBuscar').click();
     });
 
     // Mantener valores de filtros después de búsqueda
@@ -1354,6 +1391,7 @@ $(document).ready(function() {
     if (urlParams.has('fechaFin')) {
         $('#filtroFechaFin').val(urlParams.get('fechaFin'));
     }
+    llenarFiltroPrograma(urlParams.get('programa') || '');
 
     // Si la página se recargó después de una acción dentro de un modal (ej: registrar/dar de baja
     // una cuenta), reabrir ese mismo modal en vez de dejar al usuario en la lista principal

@@ -200,7 +200,10 @@
    ======================================================== */
 .select2-container--default .select2-selection--single,
 .select2-container--bootstrap .select2-selection--single {
-    height: calc(1.5em + .75rem + 2px) !important;
+    /* Alto mínimo igual a .form-control; con un texto largo la caja crece
+       (ver "SELECTS CON TEXTO LARGO" más abajo) en vez de cortarlo */
+    min-height: calc(1.5em + .75rem + 2px) !important;
+    height: auto !important;
     /* display:flex + align-items:center centra el texto verticalmente sin
        depender de calcular a mano un line-height que combine con el alto de
        la caja: antes se sumaba el padding vertical dos veces (una en el
@@ -240,7 +243,46 @@
 /* Los selects marcados form-control-sm (filtros compactos) usan un select2 mas bajo */
 .form-control-sm + .select2-container .select2-selection--single,
 select.select2-hidden-accessible.form-control-sm ~ .select2-container .select2-selection--single {
-    height: calc(1.5em + .5rem + 2px) !important;
+    min-height: calc(1.5em + .5rem + 2px) !important;
+}
+
+/* ========================================================
+   SELECTS CON TEXTO LARGO (nombres de programa, cuentas...)
+   - Select2: select-texto-largo.js marca con .s2-largo la caja cuyo
+     texto no cabe; solo esa crece y el texto baja a otra línea (las
+     demás conservan el alto que les da cada pantalla). Las opciones
+     de la lista también se ven completas.
+     ":not(#_)" solo sube la prioridad de la regla, para ganarle a los
+     estilos propios de cada pantalla (algunos con #id e !important).
+   - Select nativo: no puede partir el texto en líneas; se corta
+     con "..." y el texto completo aparece al pasar el mouse
+     (title, lo pone select-texto-largo.js).
+   ======================================================== */
+.select2-container.s2-largo:not(#_):not(#_) .select2-selection--single {
+    height: auto !important;
+    padding-top: 5px !important;
+    padding-bottom: 5px !important;
+}
+.select2-container.s2-largo:not(#_):not(#_) .select2-selection--single .select2-selection__rendered {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere;
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 1.3 !important;
+}
+.select2-results__option {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+}
+/* La lista desplegable nunca más angosta que la caja ni que una opción razonable */
+.select2-container--open .select2-dropdown {
+    min-width: 260px;
+}
+select.form-control {
+    text-overflow: ellipsis;
 }
 
 /* ========================================================

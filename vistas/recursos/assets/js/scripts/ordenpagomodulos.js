@@ -90,8 +90,8 @@ $(document).ready(function() {
         const notaEspera = montoEnEspera > 0
             ? '<div class="gp-nota is-neutra mb-2"><i class="fa fa-search-dollar"></i><span>' +
                   (parseInt(r.cuotasEnEspera, 10) === 1 ? '1 orden' : r.cuotasEnEspera + ' órdenes') +
-                  ' con <strong>voucher por validar</strong> (' + window.formatoBs(montoEnEspera) + '): ya se pagó y no se vuelve a pedir. ' +
-                  'Registre su voucher en <a href="#" class="btn-ir-cuotas-programa">Cuotas del programa</a> cuando Tesoro dé el código.</span></div>'
+                  ' con voucher por validar (' + window.formatoBs(montoEnEspera) + '). ' +
+                  '<a href="#" class="btn-ir-cuotas-programa">Registrar voucher</a></span></div>'
             : '';
         // Total de cuotas del plan (definido en Pre-Registro), para mostrar "1/12"
         opContexto.numeroCuotasPlan = parseInt(r.numeroCuotasPlan, 10) || 0;
@@ -105,7 +105,7 @@ $(document).ready(function() {
         if (!r.tienePlan) {
             // Normalmente Plan Grupal en Pre-Registro: se arma con el botón "Plan Grupal" de la barra superior
             $('#ordenPagoContenido').html(nota('is-alerta', 'fa-exclamation-triangle',
-                'Sin plan de pago del programa. Use <strong>Plan Grupal</strong> en la barra superior para armarlo.'));
+                'Sin plan de pago: se define en Pre-Registro.'));
             return;
         }
 
@@ -155,7 +155,7 @@ $(document).ready(function() {
         const saldoPendiente = parseFloat(r.disponibleOrden != null ? r.disponibleOrden : r.saldoPendiente) || 0;
         if (saldoPendiente <= 0) {
             $('#ordenPagoContenido').html(notaEspera + nota('is-neutra', 'fa-info-circle',
-                'Todo el saldo del programa está en órdenes con voucher por validar: no hay otra cuota que generar.'));
+                'No hay otra cuota que generar.'));
             return;
         }
 
@@ -215,19 +215,6 @@ $(document).ready(function() {
                                 '<option value="">Cargando cuentas...</option>' +
                             '</select>' +
                         '</div>' +
-                        // Fecha de la orden: hoy y bloqueada; con la casilla se puede cambiar
-                        '<div class="col-md-6 form-group">' +
-                            '<label class="gp-label" for="opFechaOrden">Fecha de la orden</label>' +
-                            '<input type="date" class="form-control" id="opFechaOrden" value="' + fechaHoy() + '" max="' + fechaHoy() + '" readonly>' +
-                            '<div class="custom-control custom-checkbox mt-1">' +
-                                '<input type="checkbox" class="custom-control-input" id="opChkModificarFecha">' +
-                                '<label class="custom-control-label small" for="opChkModificarFecha">Modificar fecha</label>' +
-                            '</div>' +
-                        '</div>' +
-                        '<div class="col-md-6 form-group">' +
-                            '<label class="gp-label" for="opFechaVencimiento">Fecha límite</label>' +
-                            '<input type="date" class="form-control" id="opFechaVencimiento" value="' + fechaPorDefectoVencimiento() + '">' +
-                        '</div>' +
                         '<div class="col-md-6 form-group">' +
                             '<label class="gp-label" for="opFirma">Responsable de la firma <span class="gp-req">*</span></label>' +
                             '<div class="input-group">' +
@@ -253,7 +240,23 @@ $(document).ready(function() {
                         '</div>' +
                     '</div>' +
 
-                    // Factura y módulos ya vienen llenos; solo se abren para cambiarlos
+                    // Fechas, factura y módulos ya vienen llenos; solo se abren para cambiarlos
+                    plegable('Fechas', 'opFechasResumen', resumenFechas(fechaHoy(), fechaPorDefectoVencimiento()), 'opFechasCuerpo',
+                        '<div class="row">' +
+                            // Fecha de la orden: hoy y bloqueada; con la casilla se puede cambiar
+                            '<div class="col-md-6 form-group mb-md-0">' +
+                                '<label class="gp-label" for="opFechaOrden">Fecha de la orden</label>' +
+                                '<input type="date" class="form-control" id="opFechaOrden" value="' + fechaHoy() + '" max="' + fechaHoy() + '" readonly>' +
+                                '<div class="custom-control custom-checkbox mt-1">' +
+                                    '<input type="checkbox" class="custom-control-input" id="opChkModificarFecha">' +
+                                    '<label class="custom-control-label small" for="opChkModificarFecha">Modificar fecha</label>' +
+                                '</div>' +
+                            '</div>' +
+                            '<div class="col-md-6 form-group mb-0">' +
+                                '<label class="gp-label" for="opFechaVencimiento">Fecha límite</label>' +
+                                '<input type="date" class="form-control" id="opFechaVencimiento" value="' + fechaPorDefectoVencimiento() + '">' +
+                            '</div>' +
+                        '</div>') +
                     plegable('Factura', 'opFacturaResumen',
                         esc(opContexto.estudianteNombre || '') + ' &middot; ' + esc(opContexto.estudianteCi || ''), 'opFacturaCuerpo',
                         '<div class="row">' +
@@ -308,6 +311,15 @@ $(document).ready(function() {
         const $cab = $(this);
         $($cab.data('target')).slideToggle(150);
         $cab.toggleClass('is-abierto');
+    });
+
+    // "hoy · vence 06/12/2026": resumen de la línea plegable de fechas
+    function resumenFechas(fechaOrden, fechaVence) {
+        const dmy = function(f) { return String(f || '').split('-').reverse().join('/'); };
+        return (fechaOrden === fechaHoy() ? 'hoy' : dmy(fechaOrden)) + (fechaVence ? ' &middot; vence ' + dmy(fechaVence) : '');
+    }
+    $(document).on('change input', '#opFechaOrden, #opFechaVencimiento', function() {
+        $('#opFechasResumen').html(resumenFechas($('#opFechaOrden').val(), $('#opFechaVencimiento').val()));
     });
 
     // El resumen de la factura sigue lo que se escribe
@@ -486,7 +498,7 @@ $(document).ready(function() {
         if (this.checked) {
             $('#opFechaOrden').trigger('focus');
         } else {
-            $('#opFechaOrden').val(fechaHoy());
+            $('#opFechaOrden').val(fechaHoy()).trigger('change');
         }
     });
 
