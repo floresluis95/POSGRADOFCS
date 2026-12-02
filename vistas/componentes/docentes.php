@@ -269,20 +269,20 @@ $csrf_token = bin2hex(random_bytes(32));
                             <div class="form-group">
                                 <label for="inputNombres"><i class="fas fa-user text-primary"></i> Nombre(s) *</label>
                                 <input type="text" id="inputNombres" name="Nombre" class="form-control"
-                                       required pattern="[A-Za-zñÑáéíóúÁÉÍÓÚ\s]{2,50}" placeholder="Juan Carlos">
+                                       required pattern="[A-Za-zñÑáéíóúÁÉÍÓÚ\s]{2,100}" maxlength="100" placeholder="Juan Carlos">
                                 <div class="invalid-feedback">Ingrese un nombre válido.</div>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="form-group">
                                 <label for="apaterno"><i class="fas fa-user text-primary"></i> Apellido Paterno *</label>
-                                <input type="text" id="apaterno" name="Apaterno" class="form-control" required placeholder="García">
+                                <input type="text" id="apaterno" name="Apaterno" class="form-control" required maxlength="50" placeholder="García">
                             </div>
                         </div>
                         <div class="col-md-3">
                             <div class="form-group">
                                 <label for="amaterno"><i class="fas fa-user text-primary"></i> Apellido Materno</label>
-                                <input type="text" id="amaterno" name="Amaterno" class="form-control" placeholder="López">
+                                <input type="text" id="amaterno" name="Amaterno" class="form-control" maxlength="50" placeholder="López">
                             </div>
                         </div>
                     </div>

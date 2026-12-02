@@ -2,6 +2,9 @@
   require_once __DIR__ . '/../core/conexion.modelo.php';
   //docentes
   class DocentesModelo{
+    /** Mensaje del último error al guardar (lo muestra el controlador). */
+    public static $UltimoError = '';
+
     /* LISTAR TODOS LOS DOCENTES */
     public static function ListaDocenteModelo()
     {
@@ -110,13 +113,19 @@
                 $stmt->bindParam(":Pais",              $DatosDocentes['Pais'],              PDO::PARAM_STR);
                 $stmt->bindParam(":Region",            $DatosDocentes['Region'],            PDO::PARAM_STR);
 
-        if ($stmt->execute()) {
-            return 'exitoso';
-        } else {
-
-        error_log("Error SQL: " . print_r($stmt->errorInfo(), true));
-            return 'error';
+        // Con MySQL estricto (servidor) un campo largo o una fecha vacía lanzan excepción:
+        // se guarda el motivo para que el controlador lo muestre
+        self::$UltimoError = '';
+        try {
+            if ($stmt->execute()) {
+                return 'exitoso';
+            }
+            self::$UltimoError = (string)($stmt->errorInfo()[2] ?? '');
+        } catch (PDOException $e) {
+            self::$UltimoError = $e->getMessage();
         }
+        error_log("Error SQL al registrar docente: " . self::$UltimoError);
+        return 'error';
     }
     public static function BuscarDocenteModelo($Ci)
     {

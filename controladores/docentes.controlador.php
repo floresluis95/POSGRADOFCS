@@ -222,7 +222,8 @@ private function ConstruirFilaDocente($Docente, $numero)
             "Nombre"            => strtoupper(htmlspecialchars(trim($_POST['Nombre']))),
             "Apaterno"          => strtoupper(htmlspecialchars(trim($_POST['Apaterno']))),
             "Amaterno"          => strtoupper(htmlspecialchars(trim($_POST['Amaterno']))),
-            "FechaNacimiento"   => htmlspecialchars(trim($_POST['FechaNacimiento'])),
+            // Opcional: vacía se guarda como NULL (MySQL estricto rechaza '' en una fecha)
+            "FechaNacimiento"   => trim($_POST['FechaNacimiento'] ?? '') !== '' ? htmlspecialchars(trim($_POST['FechaNacimiento'])) : null,
             // Ya no es obligatoria; se guarda como NULL si queda vacía (tiene indice
             // UNICO en la BD, y NULL si permite repetirse entre varios docentes,
             // a diferencia de un texto vacio que chocaria con el segundo registro).
@@ -261,10 +262,32 @@ private function ConstruirFilaDocente($Docente, $numero)
                     : 'Se registro al Docente';
                 self::AvisoRegistroDocente('EXITOSO!', $mensaje, 'success', $volverModulos, $programaVolver, true);
             } else {
-                self::AvisoRegistroDocente('ERROR!', 'No se registro al Docente', 'error', $volverModulos, $programaVolver, false);
+                self::AvisoRegistroDocente('ERROR!', 'No se registro al Docente. ' . self::MotivoErrorDocente(), 'error', $volverModulos, $programaVolver, false);
             }
         }
     }
+    }
+
+    /**
+     * Motivo entendible del último error al guardar un docente (antes solo decía
+     * "No se registro al Docente" y no se sabía qué campo fallaba).
+     */
+    private static function MotivoErrorDocente()
+    {
+        $error = DocentesModelo::$UltimoError;
+        $campos = ['Correo' => 'el correo', 'Direccion' => 'la dirección', 'Nombre' => 'el nombre', 'Apaterno' => 'el apellido paterno',
+                   'Amaterno' => 'el apellido materno', 'Tel' => 'el teléfono', 'Cel' => 'el celular', 'Ci' => 'el C.I.',
+                   'CedulaProfesional' => 'la cédula profesional', 'MatriculaNacional' => 'la matrícula nacional', 'Region' => 'la región'];
+        if (preg_match("/Data too long for column '(\w+)'/", $error, $m)) {
+            return 'El campo ' . ($campos[$m[1]] ?? $m[1]) . ' es demasiado largo: acórtelo e intente de nuevo.';
+        }
+        if (stripos($error, 'Duplicate entry') !== false && stripos($error, 'CedulaProfesional') !== false) {
+            return 'La cédula profesional ya pertenece a otro docente.';
+        }
+        if (stripos($error, 'FechaNacimiento') !== false) {
+            return 'Revise la fecha de nacimiento (si no la conoce, falta ejecutar en el servidor mantenimiento/docente_campos_largos.sql).';
+        }
+        return 'Revise los datos e intente de nuevo.';
     }
 
     /**
@@ -306,7 +329,7 @@ private function ConstruirFilaDocente($Docente, $numero)
                 "Nombre"            => strtoupper(htmlspecialchars(trim($_POST['editNombre']))),
                 "Apaterno"          => strtoupper(htmlspecialchars(trim($_POST['editApaterno']))),
                 "Amaterno"          => strtoupper(htmlspecialchars(trim($_POST['editAmaterno']))),
-                "FechaNacimiento"   => htmlspecialchars(trim($_POST['editFechaNacimiento'])),
+                "FechaNacimiento"   => trim($_POST['editFechaNacimiento'] ?? '') !== '' ? htmlspecialchars(trim($_POST['editFechaNacimiento'])) : null,
                 "CedulaProfesional" => !empty(trim($_POST['editCedulaProfesional'] ?? '')) ? strtoupper(htmlspecialchars(trim($_POST['editCedulaProfesional']))) : null,
                 "MatriculaNacional" => !empty(trim($_POST['editMatriculaNacional'] ?? '')) ? strtoupper(htmlspecialchars(trim($_POST['editMatriculaNacional']))) : null,
                 "Especialidad"      => strtoupper(htmlspecialchars(trim($_POST['editEspecialidad']))),
