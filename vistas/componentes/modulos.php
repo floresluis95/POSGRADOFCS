@@ -921,7 +921,13 @@ $(document).ready(function() {
         $('#selectPrograma option').each(function() {
             const id = String($(this).val() || '');
             if (!id || id === destinoID) return;
-            $origen.append($(this).clone().prop('selected', false));
+            // Opción nueva, no .clone(): la copia arrastra el data-select2-id del
+            // select principal y Select2 confundía las dos listas (el clic no elegía)
+            $('<option>').val(id).text($(this).text().trim())
+                .attr('data-codigo', $(this).attr('data-codigo') || '')
+                .attr('data-grado', $(this).attr('data-grado') || '')
+                .attr('data-sede', $(this).attr('data-sede') || '')
+                .appendTo($origen);
             // Se sugiere la versión más reciente del mismo programa (la lista viene
             // de la más nueva a la más antigua), primero en la misma sede
             if ($(this).data('nombre') === $destino.data('nombre')) {
