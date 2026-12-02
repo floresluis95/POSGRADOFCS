@@ -266,7 +266,7 @@
             $stmt = Conexion::Conectar()->prepare("SELECT
                     d.DocenteID, d.Ci, d.Nombre, d.Apaterno, d.Amaterno, d.Especialidad, d.Estado AS EstadoDocente,
                     m.Idmodulo, m.codigomodulo, m.nombremodulo, m.estadomodulo, m.FechaInicio, m.FechaFinal,
-                    p.ProgramaID, p.NombrePrograma, p.GradoAcademico, p.Sede,
+                    p.ProgramaID, p.NombrePrograma, p.GradoAcademico, p.Sede, p.Version, p.Estado AS EstadoPrograma,
                     YEAR(COALESCE(m.FechaInicio, p.FechaInicio)) AS Anio
                 FROM modulos m
                 INNER JOIN docente d ON d.DocenteID = m.DocenteID

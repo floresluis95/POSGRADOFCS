@@ -176,7 +176,7 @@ class PagosModelo
     public static function ProgramasFiltro()
     {
         $stmt = Conexion::Conectar()->prepare(
-            "SELECT ProgramaID, NombrePrograma, Codigo, Sede FROM programa ORDER BY FechaInicio DESC, NombrePrograma"
+            "SELECT ProgramaID, NombrePrograma, Version, Estado, Codigo, Sede FROM programa ORDER BY FechaInicio DESC, NombrePrograma"
         );
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);

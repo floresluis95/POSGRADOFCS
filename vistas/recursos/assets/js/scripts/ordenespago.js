@@ -269,8 +269,10 @@
         programas.sort(function (a, b) { return a.nombrePrograma.localeCompare(b.nombrePrograma); });
 
         $select.find('option:not(:first)').remove();
-        programas.forEach(function (o) {
-            $select.append('<option value="' + o.programaID + '">' + esc(o.nombrePrograma + ' (' + o.codigoPrograma + ')') + '</option>');
+        // Nombre · versión, con 🟢 activo / ⚪ inactivo (etiqueta-programa.js)
+        var filas = programas.map(function (o) { return { NombrePrograma: o.nombrePrograma, Version: o.versionPrograma, Estado: o.estadoPrograma, Sede: o.sede }; });
+        programas.forEach(function (o, i) {
+            $select.append($('<option>').val(o.programaID).text(window.etiquetaPrograma ? etiquetaPrograma(filas[i], filas) : o.nombrePrograma));
         });
         if (actual && vistos[actual]) $select.val(actual);
     }

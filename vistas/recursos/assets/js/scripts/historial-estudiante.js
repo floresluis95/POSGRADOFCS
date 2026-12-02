@@ -92,7 +92,7 @@ function cargarProgramasSelect(programas) {
         if (programa.Bloqueado) {
             $select.append(
                 `<option value="${programa.ProgramaID}" disabled>
-                    🔒 ${programa.NombrePrograma} - ${programa.GradoAcademico} (bloqueado por pago vencido)
+                    🔒 ${etiquetaPrograma({ NombrePrograma: programa.NombrePrograma, Version: programa.Version })} (bloqueado por pago vencido)
                 </option>`
             );
             return;
@@ -104,7 +104,7 @@ function cargarProgramasSelect(programas) {
 
         $select.append(
             `<option value="${programa.ProgramaID}">
-                ${programa.NombrePrograma} - ${programa.GradoAcademico}${notasInfo}
+                ${etiquetaPrograma(programa, programas)}${notasInfo}
             </option>`
         );
     });

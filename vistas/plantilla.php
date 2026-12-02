@@ -17,6 +17,8 @@ ob_start();
   <title>SISTEMA - POSGRADOFCS</title>
   <!-- Corte de internet: envíos sin duplicar, aviso y franja "sin conexión". En el <head>, antes que cualquier vista -->
   <script src="vistas/recursos/assets/js/scripts/control-envio.js?v=<?php echo filemtime(__DIR__ . '/recursos/assets/js/scripts/control-envio.js'); ?>" type="text/javascript"></script>
+  <!-- Texto de los programas en los select (nombre · versión, 🟢 activo / ⚪ inactivo) -->
+  <script src="vistas/recursos/assets/js/scripts/etiqueta-programa.js?v=<?php echo filemtime(__DIR__ . '/recursos/assets/js/scripts/etiqueta-programa.js'); ?>" type="text/javascript"></script>
   <meta name="description" content="Latest updates and statistic charts">
   <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
   <meta name="author" content="ING. EN SISTEMAS LUIS HERIBERTO UÑO FLORES - Contacto: 63650134">

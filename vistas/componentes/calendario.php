@@ -104,7 +104,7 @@ if ($tipoSesion === 'EST') {
                                             <option value=""><?php echo $tipoSesion === 'EST' ? 'Todos mis programas' : 'Todos los programas'; ?></option>
                                             <?php foreach ($programasDisponibles as $p): ?>
                                                 <option value="<?php echo (int)$p['ProgramaID']; ?>" data-sede="<?php echo htmlspecialchars($p['Sede'], ENT_QUOTES); ?>">
-                                                    <?php echo htmlspecialchars($p['NombrePrograma'] . ' - ' . $p['GradoAcademico'] . ' (' . $p['Codigo'] . ')'); ?>
+                                                    <?php echo htmlspecialchars(EtiquetaPrograma($p, $programasDisponibles)); ?>
                                                 </option>
                                             <?php endforeach; ?>
                                         </select>
@@ -199,7 +199,7 @@ if ($tipoSesion === 'EST') {
                                 <option value="">Seleccione un programa...</option>
                                 <?php foreach ($programasDisponibles as $p): ?>
                                     <option value="<?php echo (int)$p['ProgramaID']; ?>">
-                                        <?php echo htmlspecialchars($p['NombrePrograma'] . ' - ' . $p['GradoAcademico'] . ' (' . $p['Codigo'] . ') - ' . $p['Sede']); ?>
+                                        <?php echo htmlspecialchars(EtiquetaPrograma($p, $programasDisponibles)); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -339,7 +339,7 @@ if ($tipoSesion === 'EST') {
                                 <option value="">Seleccione un programa...</option>
                                 <?php foreach ($programasDisponibles as $p): ?>
                                     <option value="<?php echo (int)$p['ProgramaID']; ?>">
-                                        <?php echo htmlspecialchars($p['NombrePrograma'] . ' - ' . $p['GradoAcademico'] . ' (' . $p['Codigo'] . ') - ' . $p['Sede']); ?>
+                                        <?php echo htmlspecialchars(EtiquetaPrograma($p, $programasDisponibles)); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>

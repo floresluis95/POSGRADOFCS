@@ -487,8 +487,7 @@
             let sigue = false;
             programasFiltro.forEach(function(p) {
                 if ((sede && p.Sede !== sede) || (grado && p.GradoAcademico !== grado)) return;
-                const version = p.Version && String(p.Version).toUpperCase() !== 'V-1' ? ' (' + p.Version + ')' : '';
-                $sel.append($('<option>').val(p.ProgramaID).text(p.NombrePrograma + version));
+                $sel.append($('<option>').val(p.ProgramaID).text(etiquetaPrograma(p, programasFiltro)));
                 if (String(p.ProgramaID) === elegido) sigue = true;
             });
             // Si el programa elegido ya no está en la lista, vuelve a "Todos"

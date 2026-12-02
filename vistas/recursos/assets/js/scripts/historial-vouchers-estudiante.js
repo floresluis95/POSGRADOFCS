@@ -51,9 +51,8 @@ function cargarProgramasEstudiante() {
 
                 if (programas && programas.length > 0) {
                     programas.forEach(function(programa) {
-                        const grado = programa.GradoAcademico || '';
-                        const nombre = programa.NombrePrograma || '';
-                        opciones += `<option value="${programa.ProgramaID}">${grado} - ${nombre}</option>`;
+                        const texto = $('<div>').text(etiquetaPrograma(programa, programas)).html();
+                        opciones += `<option value="${programa.ProgramaID}">${texto}</option>`;
                     });
 
                     // Obtener nombre del estudiante si está disponible

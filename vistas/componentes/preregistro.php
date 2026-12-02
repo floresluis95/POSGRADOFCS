@@ -1403,7 +1403,7 @@ function iniciarPreregistro() {
                 response.forEach(function(p) {
                     $('<option></option>')
                         .val(p.ProgramaID)
-                        .text(p.NombrePrograma)
+                        .text(etiquetaPrograma(p, response))
                         .attr('data-detalle', [p.Codigo, p.Version, p.Sede, 'Inicio ' + mesAnio(p.FechaInicio)].filter(Boolean).join(' · '))
                         .attr('data-estado', p.EstadoClave || '')
                         .attr('data-estado-texto', p.EstadoEtiqueta || '')
@@ -2134,12 +2134,16 @@ function iniciarPreregistro() {
         const vistos = {};
         let opciones = '<option value="">Todos los programas</option>';
 
+        const unicos = [];
         preregistrosData.forEach(function(pr) {
             const clave = pr.ProgramaID || (pr.NombrePrograma + '|' + pr.CodigoPrograma);
             if (vistos[clave]) return;
             vistos[clave] = true;
-            const etiqueta = (pr.NombrePrograma || '') + ' (' + (pr.CodigoPrograma || '') + ')';
-            opciones += '<option value="' + clave + '">' + etiqueta + '</option>';
+            unicos.push({ clave: clave, NombrePrograma: pr.NombrePrograma, Version: pr.VersionPrograma, Estado: pr.EstadoPrograma, Sede: pr.Sede });
+        });
+        unicos.forEach(function(u) {
+            const etiqueta = $('<div>').text(etiquetaPrograma(u, unicos)).html();
+            opciones += '<option value="' + $('<div>').text(u.clave).html() + '">' + etiqueta + '</option>';
         });
 
         // trigger('change') es necesario para que Select2 actualice el texto

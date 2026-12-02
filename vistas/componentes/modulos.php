@@ -112,7 +112,7 @@ $sedes = ProgramasModelos::ListarSedesModelo();
                     <label for="selectPrograma">Programa</label>
                     <select class="form-control select2-programa" id="selectPrograma" style="width: 100%;">
                         <option value="">Buscar programa...</option>
-                        <?php foreach (ProgramasModelos::ListaProgramaModelo() as $prog): ?>
+                        <?php $programasModulos = ProgramasModelos::ListaProgramaModelo(); foreach ($programasModulos as $prog): ?>
                             <?php
                                 $h = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES); };
                             ?>
@@ -125,7 +125,7 @@ $sedes = ProgramasModelos::ListarSedesModelo();
                                 data-sede="<?php echo $h($prog['Sede'] ?? ''); ?>"
                                 data-fechainicio="<?php echo $h($prog['FechaInicio'] ?? ''); ?>">
                                 <?php // Se ve nombre y versión; código, grado y sede van pequeños debajo (select2) ?>
-                                <?php echo $h($prog['NombrePrograma'] ?? '') . ' · ' . $h(($prog['Version'] ?? '') ?: 'V-1'); ?>
+                                <?php echo $h(EtiquetaPrograma($prog, $programasModulos)); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>

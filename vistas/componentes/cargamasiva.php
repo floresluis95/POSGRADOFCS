@@ -66,7 +66,7 @@ $cm_programas = CargaMasivaModelo::ProgramasModelo();
             <option value="">Elija el programa...</option>
             <?php foreach ($cm_programas as $p): ?>
                 <option value="<?php echo (int) $p['ProgramaID']; ?>" data-modulos="<?php echo (int) $p['TotalModulos']; ?>" data-inscritos="<?php echo (int) $p['Inscritos']; ?>">
-                    <?php echo $cm_e($p['NombrePrograma'] . ($p['Version'] ? ' (' . $p['Version'] . ')' : '') . ($p['Sede'] ? ' · ' . $p['Sede'] : '')); ?>
+                    <?php echo $cm_e(EtiquetaPrograma($p, $cm_programas)); ?>
                 </option>
             <?php endforeach; ?>
         </select>

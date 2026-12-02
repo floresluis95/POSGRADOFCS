@@ -43,7 +43,7 @@ function rpCampoPrograma($id, $programas, $programaObligatorio = false)
         $gestion = !empty($p['FechaInicio']) ? (int)substr($p['FechaInicio'], 0, 4) : '';
         $html .= '<option value="' . (int)$p['ProgramaID'] . '" data-sede="' . htmlspecialchars($p['Sede'])
             . '" data-grado="' . htmlspecialchars($p['GradoAcademico']) . '" data-gestion="' . $gestion . '">'
-            . htmlspecialchars($p['NombrePrograma']) . ' (' . htmlspecialchars($p['Sede']) . ($gestion ? ' · ' . $gestion : '') . ')</option>';
+            . htmlspecialchars(EtiquetaPrograma($p, $programas)) . '</option>';
     }
     return $html . '</select></div>';
 }

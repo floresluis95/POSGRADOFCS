@@ -924,7 +924,7 @@ class CertificadoModelo
     /* Programas para el filtro del reporte de pagos (también los ya cerrados: sus egresados piden certificados) */
     public static function ProgramasFiltroModelo()
     {
-        $stmt = Conexion::Conectar()->prepare("SELECT ProgramaID, NombrePrograma, Codigo, Sede, GradoAcademico FROM programa ORDER BY FechaInicio DESC, NombrePrograma");
+        $stmt = Conexion::Conectar()->prepare("SELECT ProgramaID, NombrePrograma, Version, Estado, Codigo, Sede, GradoAcademico FROM programa ORDER BY FechaInicio DESC, NombrePrograma");
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }

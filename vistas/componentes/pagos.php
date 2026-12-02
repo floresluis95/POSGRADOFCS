@@ -197,7 +197,7 @@ sort($pgSedes);
                         <option value="">Todos los programas</option>
                         <?php foreach ($pgProgramas as $prog): ?>
                         <option value="<?php echo (int)$prog['ProgramaID']; ?>" data-sede="<?php echo htmlspecialchars($prog['Sede'] ?? ''); ?>">
-                          <?php echo htmlspecialchars(($prog['Codigo'] ? $prog['Codigo'] . ' · ' : '') . $prog['NombrePrograma']); ?>
+                          <?php echo htmlspecialchars(EtiquetaPrograma($prog, $pgProgramas)); ?>
                         </option>
                         <?php endforeach; ?>
                       </select>

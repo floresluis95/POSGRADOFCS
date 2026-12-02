@@ -43,7 +43,7 @@ class ReporteModulosModelo
     {
         try {
             $stmt = Conexion::Conectar()->prepare(
-                "SELECT ProgramaID, NombrePrograma, Version, Sede, GradoAcademico
+                "SELECT ProgramaID, NombrePrograma, Version, Sede, GradoAcademico, Estado
                  FROM programa
                  WHERE Estado = 1
                  ORDER BY NombrePrograma ASC, Version ASC"

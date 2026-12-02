@@ -521,7 +521,7 @@ document.addEventListener('DOMContentLoaded', function () {
         listaProgramas.filter(function (p) {
             return (!sede || (p.Sede || '') === sede) && (!grado || (p.GradoAcademico || '') === grado);
         }).forEach(function (p) {
-            $('<option>').val(p.ProgramaID).text(p.NombrePrograma + ' · ' + (p.Version || 'V-1'))
+            $('<option>').val(p.ProgramaID).text(etiquetaPrograma($.extend({ Estado: 1 }, p), listaProgramas)) // solo salen programas activos
                 .attr({ 'data-codigo': p.Codigo || '', 'data-sede': p.Sede || '', 'data-estudiantes': p.Estudiantes, 'data-calendario': textoCalendario(p) })
                 .appendTo($s);
         });

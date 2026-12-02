@@ -541,7 +541,7 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                                                 <select class="form-control rd-select-buscador" id="filtro-programa">
                                                     <option value="">Todos</option>
                                                     <?php foreach ($programasFiltro as $prog): ?>
-                                                    <option value="<?php echo (int)$prog['ProgramaID']; ?>" data-sede="<?php echo htmlspecialchars($prog['Sede'] ?? ''); ?>" data-grado="<?php echo htmlspecialchars($prog['GradoAcademico'] ?? ''); ?>"><?php echo htmlspecialchars($prog['NombrePrograma'] . ($prog['Codigo'] ? ' · ' . $prog['Codigo'] : '')); ?></option>
+                                                    <option value="<?php echo (int)$prog['ProgramaID']; ?>" data-sede="<?php echo htmlspecialchars($prog['Sede'] ?? ''); ?>" data-grado="<?php echo htmlspecialchars($prog['GradoAcademico'] ?? ''); ?>"><?php echo htmlspecialchars(EtiquetaPrograma($prog, $programasFiltro)); ?></option>
                                                     <?php endforeach; ?>
                                                 </select>
                                             </div>

@@ -62,14 +62,15 @@
         var programas = {};
         var tipos = {};
         ordenes.forEach(function (o) {
-            programas[o.programaID] = o.nombrePrograma;
+            programas[o.programaID] = { NombrePrograma: o.nombrePrograma, Version: o.versionPrograma, Estado: o.estadoPrograma, Sede: o.sede };
             if (o.tipo !== 'MATRICULA') tipos[o.tipo] = true; // la matrícula va en su sección
         });
 
         var $programa = $('#filtro_programa');
         $programa.find('option:not(:first)').remove();
+        var filas = Object.keys(programas).map(function (id) { return programas[id]; });
         Object.keys(programas).forEach(function (id) {
-            $programa.append($('<option></option>').val(id).text(programas[id]));
+            $programa.append($('<option></option>').val(id).text(etiquetaPrograma(programas[id], filas)));
         });
 
         var $tipo = $('#filtro_tipo');

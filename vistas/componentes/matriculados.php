@@ -1357,7 +1357,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
 
                                 // Se ve el nombre y la versión; el código va pequeño en la lista (select2)
                                 echo '<option value="' . $programaID . '" data-grado="' . $grado . '" data-sede="' . $sedePrograma . '" data-codigo="' . $codigo . '">';
-                                echo $nombrePrograma . ' · ' . $versionPrograma;
+                                echo htmlspecialchars(EtiquetaPrograma($prog, $programas), ENT_QUOTES);
                                 echo '</option>';
                             }
                             ?>

@@ -826,7 +826,9 @@ class OrdenPagoModelos
                     p.NombrePrograma,
                     p.GradoAcademico,
                     p.Codigo as CodigoPrograma,
-                    p.Sede
+                    p.Sede,
+                    p.Version AS VersionPrograma,
+                    p.Estado AS EstadoPrograma
                 FROM ordenpago op
                 INNER JOIN estudiante e ON op.EstudianteID = e.EstudianteID
                 INNER JOIN programa p ON op.ProgramaID = p.ProgramaID
@@ -1171,7 +1173,7 @@ class OrdenPagoModelos
                     (SELECT pp.NumeroCuotas FROM pagoprograma pp
                      WHERE pp.idInscripcion = op.idinscripcion AND pp.Estado <> 'ANULADO'
                      ORDER BY pp.IdPagoPrograma DESC LIMIT 1) AS CuotasPlan,
-                    p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede
+                    p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede, p.Version AS VersionPrograma, p.Estado AS EstadoPrograma
                  FROM ordenpago op
                  INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
                  WHERE op.EstudianteID = :estudianteID
@@ -1237,7 +1239,7 @@ class OrdenPagoModelos
                          WHERE pp.idInscripcion = op.idinscripcion AND pp.Estado <> 'ANULADO'
                          ORDER BY pp.IdPagoPrograma DESC LIMIT 1) AS CuotasPlan,
                         op.idinscripcion, e.EstudianteID, e.Nombre, e.Apaterno, e.Amaterno, e.Ci, e.Complemento, e.Exp,
-                        p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede
+                        p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede, p.Version AS VersionPrograma, p.Estado AS EstadoPrograma
                     FROM ordenpago op
                     INNER JOIN estudiante e ON e.EstudianteID = op.EstudianteID
                     INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
@@ -1268,7 +1270,7 @@ class OrdenPagoModelos
             $sql = "SELECT
                         op.IdOrdenPago, op.NumeroOrden, op.MontoTotal, op.FechaVencimiento, op.ProgramaID,
                         e.EstudianteID, e.Nombre, e.Apaterno, e.Amaterno, e.Celular,
-                        p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede
+                        p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede, p.Version AS VersionPrograma, p.Estado AS EstadoPrograma
                     FROM ordenpago op
                     INNER JOIN estudiante e ON e.EstudianteID = op.EstudianteID
                     INNER JOIN programa p ON p.ProgramaID = op.ProgramaID

@@ -1912,6 +1912,8 @@ function datosOrdenParaLista($o)
         'programaID' => (int)$o['ProgramaID'],
         'nombrePrograma' => $o['NombrePrograma'],
         'codigoPrograma' => $o['CodigoPrograma'],
+        'versionPrograma' => $o['VersionPrograma'] ?? null,
+        'estadoPrograma' => $o['EstadoPrograma'] ?? null,
         'gradoAcademico' => $o['GradoAcademico'],
         'sede' => $o['Sede'],
         'tipo' => $tipo,

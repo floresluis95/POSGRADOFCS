@@ -32,7 +32,7 @@ class CargaMasivaModelo
     public static function ProgramasModelo()
     {
         return Conexion::Conectar()->query("
-            SELECT p.ProgramaID, p.NombrePrograma, p.GradoAcademico, p.Version, p.Sede, p.FechaInicio,
+            SELECT p.ProgramaID, p.NombrePrograma, p.GradoAcademico, p.Version, p.Sede, p.Estado, p.FechaInicio,
                    (SELECT COUNT(*) FROM modulos m WHERE m.ProgramaId = p.ProgramaID) AS TotalModulos,
                    (SELECT COUNT(*) FROM estudianteprograma ep WHERE ep.ProgramaID = p.ProgramaID AND ep.Estado = 'ACTIVO') AS Inscritos
             FROM programa p

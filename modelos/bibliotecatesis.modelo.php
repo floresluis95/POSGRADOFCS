@@ -173,7 +173,7 @@ class BibliotecaTesisModelo
     public static function ProgramasConTesis($soloAprobadas = false)
     {
         $stmt = Conexion::Conectar()->query("
-            SELECT DISTINCT p.ProgramaID, p.NombrePrograma, p.Version
+            SELECT DISTINCT p.ProgramaID, p.NombrePrograma, p.Version, p.Sede, p.Estado
             FROM trabajogrado tg
             INNER JOIN programa p ON p.ProgramaID = tg.ProgramaID
             WHERE TRIM(tg.TituloTrabajo) <> ''" . ($soloAprobadas ? " AND tg.FechaAprobacion IS NOT NULL" : "") . "

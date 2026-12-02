@@ -32,6 +32,7 @@
     require_once 'modelos/usuario.modelo.php';
     require_once 'modelos/heredado.modelo.php';
     require_once 'modelos/programa.modelo.php';
+    require_once 'modelos/etiqueta-programa.php'; // texto de los programas en los select
     require_once 'modelos/estudiantes.modelo.php';
     require_once 'modelos/universidad.modelo.php';
     require_once 'modelos/historialpagos.modelo.php';

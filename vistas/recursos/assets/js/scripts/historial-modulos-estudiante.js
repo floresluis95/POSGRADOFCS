@@ -71,7 +71,7 @@ function cargarProgramasEstudiante() {
 
             let opciones = '<option value="">-- Seleccione un programa --</option>';
             programas.forEach(function(programa) {
-                opciones += '<option value="' + programa.ProgramaID + '">' + escapar(programa.NombrePrograma || '') + '</option>';
+                opciones += '<option value="' + programa.ProgramaID + '">' + escapar(etiquetaPrograma(programa, programas)) + '</option>';
             });
             $select.html(opciones).prop('disabled', false);
 

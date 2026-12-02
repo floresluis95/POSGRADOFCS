@@ -274,7 +274,7 @@ $bt_hoy = date('Y-m-d');
                     <option value="0">Todos los programas</option>
                     <?php foreach ($bt_programas as $p): ?>
                         <option value="<?php echo (int) $p['ProgramaID']; ?>" <?php echo $bt_f['programa'] === (int) $p['ProgramaID'] ? 'selected' : ''; ?>>
-                            <?php echo $bt_e($p['NombrePrograma'] . ($p['Version'] ? ' (' . $p['Version'] . ')' : '')); ?>
+                            <?php echo $bt_e(EtiquetaPrograma($p, $bt_programas)); ?>
                         </option>
                     <?php endforeach; ?>
                 </select>

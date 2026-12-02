@@ -576,7 +576,7 @@
                 <option value="">Sin especificar</option>
                 <?php foreach ($programasParaDefensa as $p): ?>
                   <option value="<?php echo (int)$p['ProgramaID']; ?>">
-                    <?php echo htmlspecialchars($p['NombrePrograma'] . ' - ' . $p['GradoAcademico']); ?>
+                    <?php echo htmlspecialchars(EtiquetaPrograma($p, $programasParaDefensa)); ?>
                   </option>
                 <?php endforeach; ?>
               </select>
@@ -677,7 +677,7 @@
                 <option value="">Seleccione un programa...</option>
                 <?php foreach ($programasParaDefensa as $p): ?>
                   <option value="<?php echo (int)$p['ProgramaID']; ?>">
-                    <?php echo htmlspecialchars($p['NombrePrograma'] . ' - ' . $p['GradoAcademico']); ?>
+                    <?php echo htmlspecialchars(EtiquetaPrograma($p, $programasParaDefensa)); ?>
                   </option>
                 <?php endforeach; ?>
               </select>

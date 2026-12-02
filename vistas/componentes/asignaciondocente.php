@@ -227,6 +227,8 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                                     p.GradoAcademico,
                                     p.Codigo as CodigoPrograma,
                                     p.Sede,
+                                    p.Version,
+                                    p.Estado AS EstadoPrograma,
                                     CONCAT(d.Nombre, ' ', d.Apaterno, ' ', IFNULL(d.Amaterno, '')) as NombreDocente,
                                     (SELECT COUNT(DISTINCT ep.EstudianteID)
                                      FROM estudianteprograma ep
@@ -259,13 +261,14 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                             // Sedes y programas para los filtros
                             $sedes = [];
                             $programas = [];
+                            $filasPrograma = array_map(function ($mods) { return $mods[0]; }, $porPrograma);
                             foreach ($porPrograma as $programaId => $mods) {
                                 $p = $mods[0];
                                 if ($p['Sede'] !== '' && $p['Sede'] !== null) $sedes[$p['Sede']] = true;
-                                $programas[] = ['id' => $programaId, 'sede' => $p['Sede'], 'texto' => $p['GradoAcademico'] . ' - ' . $p['NombrePrograma']];
+                                $programas[] = ['id' => $programaId, 'sede' => $p['Sede'], 'texto' => EtiquetaPrograma($p, $filasPrograma), 'orden' => $p['NombrePrograma'] . ' ' . ($p['Version'] ?? '')];
                             }
                             ksort($sedes);
-                            usort($programas, function ($a, $b) { return strcmp($a['texto'], $b['texto']); });
+                            usort($programas, function ($a, $b) { return strcmp($a['orden'], $b['orden']); });
 
                             // ===== Carga docente: cuántos módulos tiene cada docente (vigentes y
                             // concluidos), filtrable por docente, año, grado, programa y estado =====
@@ -281,13 +284,16 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                                 $cdDocentes[$c['DocenteID']] = trim($c['Apaterno'] . ' ' . ($c['Amaterno'] ?? '') . ' ' . $c['Nombre']);
                                 if (!empty($c['Anio'])) $cdAnios[$c['Anio']] = true;
                                 if ($c['GradoAcademico'] !== '') $cdGrados[$c['GradoAcademico']] = true;
-                                $cdProgramas[$c['ProgramaID']] = ['grado' => $c['GradoAcademico'], 'texto' => $c['GradoAcademico'] . ' - ' . $c['NombrePrograma'] . ($c['Sede'] ? ' (' . $c['Sede'] . ')' : '')];
+                                $cdProgramas[$c['ProgramaID']] = ['grado' => $c['GradoAcademico'], 'fila' => $c, 'orden' => $c['NombrePrograma'] . ' ' . ($c['Version'] ?? '')];
                                 $cdEstados[$c['estadomodulo']] = true;
                             }
                             asort($cdDocentes);
                             krsort($cdAnios);
                             ksort($cdGrados);
-                            uasort($cdProgramas, function ($a, $b) { return strcmp($a['texto'], $b['texto']); });
+                            $cdFilas = array_column($cdProgramas, 'fila');
+                            foreach ($cdProgramas as &$cdP) { $cdP['texto'] = EtiquetaPrograma($cdP['fila'], $cdFilas); }
+                            unset($cdP);
+                            uasort($cdProgramas, function ($a, $b) { return strcmp($a['orden'], $b['orden']); });
                             ksort($cdEstados);
                             ?>
 
@@ -737,7 +743,7 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
             if (hayFiltro) {
                 let detalle = 'Resultados filtrados';
                 if (sede) detalle += ' · Sede: ' + sede;
-                if (programaId) detalle += ' · ' + $('#filtro-programa option:selected').text();
+                if (programaId) detalle += ' · ' + programaSinMarca($('#filtro-programa option:selected').text());
                 $('#stat-detalle-filtro').text(detalle);
             } else {
                 $('#stat-detalle-filtro').text('');
@@ -962,7 +968,7 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
             if (filtro.docente) partes.push($('#cd-docente option:selected').text().trim());
             if (filtro.anio) partes.push('Año ' + filtro.anio);
             if (filtro.grado) partes.push(filtro.grado);
-            if (filtro.programa) partes.push($('#cd-programa option:selected').text().trim());
+            if (filtro.programa) partes.push(programaSinMarca($('#cd-programa option:selected').text()));
             if (filtro.estado) partes.push('Módulos ' + $('#cd-estado option:selected').text().trim().toLowerCase());
             const sufijo = partes.length ? ' - ' + partes.join(' · ') : '';
             $('#cd-detalle-filtro').html(partes.length ? 'Filtrado por: <b>' + escaparHtml(partes.join(' · ')) + '</b>' : '');

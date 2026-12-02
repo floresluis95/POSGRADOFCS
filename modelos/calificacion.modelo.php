@@ -342,7 +342,7 @@ class CalificacionModelo
     public static function ObtenerProgramasConAsignacionesModelo($sede = '')
     {
         try {
-            $sql = "SELECT DISTINCT p.ProgramaID, p.NombrePrograma, p.GradoAcademico, p.Codigo as CodigoPrograma
+            $sql = "SELECT DISTINCT p.ProgramaID, p.NombrePrograma, p.GradoAcademico, p.Codigo as CodigoPrograma, p.Version, p.Estado, p.Sede
                     FROM modulos m
                     INNER JOIN programa p ON m.ProgramaId = p.ProgramaID";
             $parametros = [];
@@ -897,6 +897,8 @@ class CalificacionModelo
                     p.NombrePrograma,
                     p.Codigo,
                     p.GradoAcademico,
+                    p.Version,
+                    p.Estado AS EstadoPrograma,
                     ep.FechaInscripcion,
                     ep.Estado,
                     (SELECT COUNT(*)

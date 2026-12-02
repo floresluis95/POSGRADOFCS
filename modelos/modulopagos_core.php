@@ -429,6 +429,9 @@ class PagoModuloModelo
                     p.NombrePrograma,
                     p.GradoAcademico,
                     p.CostoMatricula,
+                    p.Version,
+                    p.Estado AS EstadoPrograma,
+                    p.Sede,
                     ep.FechaInscripcion,
                     ep.Estado as EstadoInscripcion
                 FROM estudianteprograma ep

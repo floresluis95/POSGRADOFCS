@@ -191,7 +191,7 @@ function cargarProgramasFiltroDocente(sede, actualizarDocentes) {
             programasFiltroDocente = response.status === 'success' ? response.data : [];
             programasFiltroDocente.forEach(function(p) {
                 opciones += '<option value="' + p.ProgramaID + '">' +
-                    escaparHtml(p.NombrePrograma) + ' (' + escaparHtml(p.GradoAcademico) + ')</option>';
+                    escaparHtml(etiquetaPrograma(p, programasFiltroDocente)) + '</option>';
             });
 
             $programa.html(opciones).val('');
