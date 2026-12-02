@@ -19,7 +19,8 @@ switch ($accion) {
     case 'registrar':
         header('Content-Type: application/json; charset=utf-8');
 
-        $nombre = htmlspecialchars(trim($_POST['Nombre'] ?? ''));
+        // Siempre en MAYÚSCULAS, también las letras con tilde (mb_strtoupper), y sin espacios de más
+        $nombre = htmlspecialchars(mb_strtoupper(trim(preg_replace('/\s+/u', ' ', (string)($_POST['Nombre'] ?? ''))), 'UTF-8'));
 
         if ($nombre === '') {
             echo json_encode(['estado' => 'error', 'mensaje' => 'Debe indicar el nombre de la especialidad']);

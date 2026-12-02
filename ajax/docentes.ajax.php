@@ -13,6 +13,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 require_once __DIR__ . '/../modelos/docentes.modelo.php';
 require_once __DIR__ . '/../controladores/docentes.controlador.php';
+require_once __DIR__ . '/../controladores/usuario.controlador.php'; // las filas preguntan si se puede asignar cuenta
 
 header('Content-Type: application/json; charset=utf-8');
 

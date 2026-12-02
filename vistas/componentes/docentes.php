@@ -927,7 +927,7 @@ $csrf_token = bin2hex(random_bytes(32));
 
 <!-- Modal Gestionar Especialidades -->
 <div class="modal fade" id="ModalGestionarEspecialidades" tabindex="-1" role="dialog" aria-labelledby="ModalGestionarEspecialidadesLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="ModalGestionarEspecialidadesLabel">Administrar especialidades</h5>
@@ -936,16 +936,28 @@ $csrf_token = bin2hex(random_bytes(32));
                 </button>
             </div>
             <div class="modal-body">
-                <form id="formRegistrarEspecialidad" method="post" class="form-inline mb-3">
-                    <input type="text" class="form-control mr-2 mb-2" id="inputNombreEspecialidad" name="Nombre" placeholder="Nombre de la especialidad" required>
-                    <button type="submit" class="btn btn-success mb-2"><i class="fa fa-plus"></i> Agregar especialidad</button>
+                <form id="formRegistrarEspecialidad" method="post" class="mb-3">
+                    <label for="inputNombreEspecialidad" class="font-weight-bold mb-1">Nueva especialidad</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control text-uppercase" id="inputNombreEspecialidad" name="Nombre"
+                               placeholder="Ej: ESPECIALISTA EN ORTODONCIA Y ORTOPEDIA DENTOMAXILOFACIAL" maxlength="100" required autocomplete="off">
+                        <div class="input-group-append">
+                            <button type="submit" class="btn btn-success"><i class="fa fa-plus"></i> Agregar especialidad</button>
+                        </div>
+                    </div>
+                    <small class="text-muted">Se guarda en MAYÚSCULAS. Al escribir, la lista de abajo muestra las parecidas.</small>
                 </form>
-                <table class="table table-bordered table-sm">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <small class="font-weight-bold">Especialidades registradas</small>
+                    <small class="text-muted" id="conteoEspecialidades"></small>
+                </div>
+                <div style="max-height: 300px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 4px;">
+                <table class="table table-sm table-hover mb-0" style="font-size: .85rem;">
                     <thead>
                         <tr>
-                            <th>Especialidad</th>
-                            <th class="text-center">Estado</th>
-                            <th class="text-center">Acción</th>
+                            <th style="position: sticky; top: 0; background: #f8f9fa; z-index: 1;">Especialidad</th>
+                            <th class="text-center" style="position: sticky; top: 0; background: #f8f9fa; z-index: 1; width: 90px;">Estado</th>
+                            <th class="text-center" style="position: sticky; top: 0; background: #f8f9fa; z-index: 1; width: 110px;">Acción</th>
                         </tr>
                     </thead>
                     <tbody id="tablaEspecialidadesBody">
@@ -955,6 +967,7 @@ $csrf_token = bin2hex(random_bytes(32));
                         ?>
                     </tbody>
                 </table>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Cerrar</button>
@@ -984,21 +997,30 @@ $csrf_token = bin2hex(random_bytes(32));
 // Buscador de texto libre sobre la tabla de docentes (filtra por cualquier patrón, en cualquier columna)
 // Buscador de docentes: consulta TODA la base de datos vía AJAX (no solo lo cargado en la vista)
 var timeoutBuscadorDocentes = null;
-jQuery(document).on('keyup', '#buscadorTablaDocentes', function() {
+var busquedaDocentesN = 0;
+// 'input' (no 'keyup'): también reacciona al borrar con el mouse, cortar o pegar
+jQuery(document).on('input', '#buscadorTablaDocentes', function() {
     var patron = jQuery(this).val().trim();
 
     clearTimeout(timeoutBuscadorDocentes);
     timeoutBuscadorDocentes = setTimeout(function() {
+        var n = ++busquedaDocentesN;
         jQuery.ajax({
             url: 'ajax/docentes.ajax.php',
             method: 'POST',
             data: { buscarPatron: patron },
             dataType: 'json',
             success: function(respuesta) {
-                if (!respuesta.success) {
-                    return;
+                if (n !== busquedaDocentesN || !respuesta.success) {
+                    return; // respuesta de una búsqueda anterior que llegó tarde
                 }
-                jQuery('#tablaDocentesBody').html(respuesta.html);
+                jQuery('#tablaDocentesBody').html(respuesta.html || (
+                    '<tr><td colspan="6" class="text-center text-muted py-3">Ningún docente coincide con «' +
+                    jQuery('<div>').text(patron).html() + '»</td></tr>'));
+            },
+            error: function() {
+                if (n !== busquedaDocentesN) return;
+                jQuery('#tablaDocentesBody').html('<tr><td colspan="6" class="text-center text-danger py-3">No se pudo buscar. Recargue la página.</td></tr>');
             }
         });
     }, 300);
@@ -1069,6 +1091,7 @@ function refrescarTablaEspecialidades() {
         data: { accion: 'listarHtml' },
         success: function(html) {
             jQuery('#tablaEspecialidadesBody').html(html);
+            filtrarListaEspecialidades();
         }
     });
 }
@@ -1082,16 +1105,62 @@ function refrescarSelectsEspecialidad() {
             ['#especialidad', '#editEspecialidad'].forEach(function(selector) {
                 var valorActual = jQuery(selector).val();
                 jQuery(selector).html('<option value="" disabled>Seleccione una especialidad</option>' + html);
-                jQuery(selector).val(valorActual);
+                jQuery(selector).val(valorActual).trigger('change.select2');
             });
         }
     });
 }
 
+// Lista de "Administrar especialidades": muestra solo las que se parecen a lo escrito
+// (sin distinguir tildes) y el conteo, para no registrar una repetida
+function filtrarListaEspecialidades() {
+    var quitar = function (t) { return (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); };
+    var texto = quitar(jQuery('#inputNombreEspecialidad').val());
+    var filas = jQuery('#tablaEspecialidadesBody tr'), visibles = 0;
+    filas.each(function () {
+        var ver = texto === '' || quitar(jQuery(this).find('td:first').text()).indexOf(texto) !== -1;
+        jQuery(this).toggle(ver);
+        if (ver) visibles++;
+    });
+    jQuery('#conteoEspecialidades').text(texto === '' ? filas.length + ' en total' : visibles + ' de ' + filas.length + ' coinciden');
+}
+
+// El menú del buscador se ubica respecto a su campo y no se recorta en el borde de la ventana
+jQuery('head').append('<style>' +
+    '#ModalInsertarDocente .form-group, #ModalEditarDocente .form-group { position: relative; }' +
+    '#ModalInsertarDocente .modal-content, #ModalEditarDocente .modal-content { overflow: visible !important; }' +
+    '#ModalInsertarDocente .modal-header, #ModalEditarDocente .modal-header { border-radius: 15px 15px 0 0; }' +
+    '#ModalInsertarDocente .modal-footer, #ModalEditarDocente .modal-footer { border-radius: 0 0 15px 15px; }' +
+    '#ModalInsertarDocente .select2-dropdown, #ModalEditarDocente .select2-dropdown { z-index: 1060; }' +
+    '</style>');
+// Especialidad con buscador (Select2) en Nuevo y en Editar docente
+function iniciarBuscadorEspecialidad(selector, ventana) {
+    var $s = jQuery(selector);
+    if (!$s.length || !jQuery.fn.select2 || $s.hasClass('select2-hidden-accessible')) return;
+    $s.select2({
+        width: '100%',
+        placeholder: 'Seleccione o escriba para buscar…',
+        dropdownParent: $s.parent(), // el menú sigue al campo aunque la ventana esté desplazada
+        language: { noResults: function () { return 'No está en la lista: agréguela con el ícono ⚙'; } }
+    }).on('change', function () {
+        // la validación del formulario marca el select oculto; se refleja en el visible
+        jQuery(this).next('.select2').find('.select2-selection').toggleClass('is-invalid', !this.checkValidity() && jQuery(this).closest('form').hasClass('was-validated'));
+    });
+}
 jQuery(document).ready(function() {
+    iniciarBuscadorEspecialidad('#especialidad', '#ModalInsertarDocente');
+    iniciarBuscadorEspecialidad('#editEspecialidad', '#ModalEditarDocente');
+    jQuery(document).on('input', '#inputNombreEspecialidad', function () {
+        var pos = this.selectionStart;
+        this.value = this.value.toUpperCase();
+        try { this.setSelectionRange(pos, pos); } catch (e) {}
+        filtrarListaEspecialidades();
+    });
+    jQuery('#ModalGestionarEspecialidades').on('shown.bs.modal', filtrarListaEspecialidades);
     jQuery('#formRegistrarEspecialidad').on('submit', function(e) {
         e.preventDefault();
-        var nombre = jQuery('#inputNombreEspecialidad').val();
+        var nombre = jQuery.trim(jQuery('#inputNombreEspecialidad').val()).replace(/\s+/g, ' ').toUpperCase();
+        jQuery('#inputNombreEspecialidad').val(nombre);
 
         jQuery.ajax({
             url: 'ajax/especialidad.ajax.php',
@@ -1239,7 +1308,7 @@ jQuery(document).on('click', '.btnEditarDocente', function() {
     if (especialidad && $selectEspecialidad.find('option[value="' + especialidad.replace(/"/g, '\\"') + '"]').length === 0) {
         $selectEspecialidad.append(jQuery('<option>', { value: especialidad, text: especialidad }));
     }
-    $selectEspecialidad.val(especialidad);
+    $selectEspecialidad.val(especialidad).trigger('change.select2');
     cargarMencionesEnFormulario('#contenedorMencionesEditar', 'editMenciones[]', menciones);
     jQuery('#editDireccion').val(direccion);
     jQuery('#editCorreo').val(correo);

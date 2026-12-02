@@ -217,27 +217,27 @@ private function ConstruirFilaDocente($Docente, $numero)
         // **IMPORTANTE:** Se unifican las claves del array $DatosEstudiante con los 'name' del formulario.
         $DatosDocente = array(
             "Ci"                => htmlspecialchars(trim($_POST['Ci'])),
-            "Complemento"       => strtoupper(htmlspecialchars(trim($_POST['Complemento']))),
-            "Exp"               => strtoupper(htmlspecialchars(trim($_POST['Exp'] ?? ''))),
-            "Nombre"            => strtoupper(htmlspecialchars(trim($_POST['Nombre']))),
-            "Apaterno"          => strtoupper(htmlspecialchars(trim($_POST['Apaterno']))),
-            "Amaterno"          => strtoupper(htmlspecialchars(trim($_POST['Amaterno']))),
+            "Complemento"       => mb_strtoupper(htmlspecialchars(trim($_POST['Complemento'])), 'UTF-8'),
+            "Exp"               => mb_strtoupper(htmlspecialchars(trim($_POST['Exp'] ?? '')), 'UTF-8'),
+            "Nombre"            => mb_strtoupper(htmlspecialchars(trim($_POST['Nombre'])), 'UTF-8'),
+            "Apaterno"          => mb_strtoupper(htmlspecialchars(trim($_POST['Apaterno'])), 'UTF-8'),
+            "Amaterno"          => mb_strtoupper(htmlspecialchars(trim($_POST['Amaterno'])), 'UTF-8'),
             // Opcional: vacía se guarda como NULL (MySQL estricto rechaza '' en una fecha)
             "FechaNacimiento"   => trim($_POST['FechaNacimiento'] ?? '') !== '' ? htmlspecialchars(trim($_POST['FechaNacimiento'])) : null,
             // Ya no es obligatoria; se guarda como NULL si queda vacía (tiene indice
             // UNICO en la BD, y NULL si permite repetirse entre varios docentes,
             // a diferencia de un texto vacio que chocaria con el segundo registro).
-            "CedulaProfesional" => !empty(trim($_POST['CedulaProfesional'] ?? '')) ? strtoupper(htmlspecialchars(trim($_POST['CedulaProfesional']))) : null,
-            "MatriculaNacional" => !empty(trim($_POST['MatriculaNacional'] ?? '')) ? strtoupper(htmlspecialchars(trim($_POST['MatriculaNacional']))) : null,
-            "Especialidad"      => strtoupper(htmlspecialchars(trim($_POST['Especialidad']))),
+            "CedulaProfesional" => !empty(trim($_POST['CedulaProfesional'] ?? '')) ? mb_strtoupper(htmlspecialchars(trim($_POST['CedulaProfesional'])), 'UTF-8') : null,
+            "MatriculaNacional" => !empty(trim($_POST['MatriculaNacional'] ?? '')) ? mb_strtoupper(htmlspecialchars(trim($_POST['MatriculaNacional'])), 'UTF-8') : null,
+            "Especialidad"      => mb_strtoupper(htmlspecialchars(trim($_POST['Especialidad'])), 'UTF-8'),
             "Menciones"         => self::ProcesarMencionesControlador($_POST['Menciones'] ?? []),
-            "Direccion"         => strtoupper(htmlspecialchars(trim($_POST['Direccion']))),
+            "Direccion"         => mb_strtoupper(htmlspecialchars(trim($_POST['Direccion'])), 'UTF-8'),
             "Correo"            => htmlspecialchars(trim($_POST['Correo'])), // Correo en minúsculas
             "Tel"               => htmlspecialchars(trim($_POST['Tel'])),
             "Cel"               => htmlspecialchars(trim($_POST['Cel'])),
             "EsExtranjero"      => isset($_POST['EsExtranjero']) && $_POST['EsExtranjero'] == '1' ? 1 : 0,
-            "Pais"              => isset($_POST['Pais']) ? strtoupper(htmlspecialchars(trim($_POST['Pais']))) : null,
-            "Region"            => isset($_POST['Region']) ? strtoupper(htmlspecialchars(trim($_POST['Region']))) : null,
+            "Pais"              => isset($_POST['Pais']) ? mb_strtoupper(htmlspecialchars(trim($_POST['Pais'])), 'UTF-8') : null,
+            "Region"            => isset($_POST['Region']) ? mb_strtoupper(htmlspecialchars(trim($_POST['Region'])), 'UTF-8') : null,
         );
         
         
@@ -334,23 +334,23 @@ private function ConstruirFilaDocente($Docente, $numero)
         if (isset($_POST["editarDocente"])) {
             $DatosDocente = array(
                 "Ci"                => htmlspecialchars(trim($_POST['editCi'])),
-                "Complemento"       => strtoupper(htmlspecialchars(trim($_POST['editComplemento']))),
-                "Exp"               => strtoupper(htmlspecialchars(trim($_POST['editExp'] ?? ''))),
-                "Nombre"            => strtoupper(htmlspecialchars(trim($_POST['editNombre']))),
-                "Apaterno"          => strtoupper(htmlspecialchars(trim($_POST['editApaterno']))),
-                "Amaterno"          => strtoupper(htmlspecialchars(trim($_POST['editAmaterno']))),
+                "Complemento"       => mb_strtoupper(htmlspecialchars(trim($_POST['editComplemento'])), 'UTF-8'),
+                "Exp"               => mb_strtoupper(htmlspecialchars(trim($_POST['editExp'] ?? '')), 'UTF-8'),
+                "Nombre"            => mb_strtoupper(htmlspecialchars(trim($_POST['editNombre'])), 'UTF-8'),
+                "Apaterno"          => mb_strtoupper(htmlspecialchars(trim($_POST['editApaterno'])), 'UTF-8'),
+                "Amaterno"          => mb_strtoupper(htmlspecialchars(trim($_POST['editAmaterno'])), 'UTF-8'),
                 "FechaNacimiento"   => trim($_POST['editFechaNacimiento'] ?? '') !== '' ? htmlspecialchars(trim($_POST['editFechaNacimiento'])) : null,
-                "CedulaProfesional" => !empty(trim($_POST['editCedulaProfesional'] ?? '')) ? strtoupper(htmlspecialchars(trim($_POST['editCedulaProfesional']))) : null,
-                "MatriculaNacional" => !empty(trim($_POST['editMatriculaNacional'] ?? '')) ? strtoupper(htmlspecialchars(trim($_POST['editMatriculaNacional']))) : null,
-                "Especialidad"      => strtoupper(htmlspecialchars(trim($_POST['editEspecialidad']))),
+                "CedulaProfesional" => !empty(trim($_POST['editCedulaProfesional'] ?? '')) ? mb_strtoupper(htmlspecialchars(trim($_POST['editCedulaProfesional'])), 'UTF-8') : null,
+                "MatriculaNacional" => !empty(trim($_POST['editMatriculaNacional'] ?? '')) ? mb_strtoupper(htmlspecialchars(trim($_POST['editMatriculaNacional'])), 'UTF-8') : null,
+                "Especialidad"      => mb_strtoupper(htmlspecialchars(trim($_POST['editEspecialidad'])), 'UTF-8'),
                 "Menciones"         => self::ProcesarMencionesControlador($_POST['editMenciones'] ?? []),
-                "Direccion"         => strtoupper(htmlspecialchars(trim($_POST['editDireccion']))),
+                "Direccion"         => mb_strtoupper(htmlspecialchars(trim($_POST['editDireccion'])), 'UTF-8'),
                 "Correo"            => htmlspecialchars(trim($_POST['editCorreo'])), // Correo en minúsculas
                 "Tel"               => htmlspecialchars(trim($_POST['editTel'])),
                 "Cel"               => htmlspecialchars(trim($_POST['editCel'])),
                 "EsExtranjero"      => isset($_POST['editEsExtranjero']) && $_POST['editEsExtranjero'] == '1' ? 1 : 0,
-                "Pais"              => isset($_POST['editPais']) ? strtoupper(htmlspecialchars(trim($_POST['editPais']))) : null,
-                "Region"            => isset($_POST['editRegion']) ? strtoupper(htmlspecialchars(trim($_POST['editRegion']))) : null
+                "Pais"              => isset($_POST['editPais']) ? mb_strtoupper(htmlspecialchars(trim($_POST['editPais'])), 'UTF-8') : null,
+                "Region"            => isset($_POST['editRegion']) ? mb_strtoupper(htmlspecialchars(trim($_POST['editRegion'])), 'UTF-8') : null
             );
 
             try {
