@@ -287,6 +287,10 @@ private function ConstruirFilaDocente($Docente, $numero)
         if (preg_match("/Data too long for column '(\w+)'/", $error, $m)) {
             return 'El campo ' . ($campos[$m[1]] ?? $m[1]) . ' es demasiado largo: acórtelo e intente de nuevo.';
         }
+        if (preg_match("/Out of range value for column '(\w+)'/", $error, $m)) {
+            return 'El campo ' . ($campos[$m[1]] ?? $m[1]) . ' tiene demasiados dígitos'
+                . ($m[1] === 'Cel' ? ' (falta ejecutar en el servidor mantenimiento/docente_celular_extranjero.sql)' : '') . '.';
+        }
         if (stripos($error, 'Duplicate entry') !== false && stripos($error, 'CedulaProfesional') !== false) {
             return 'La cédula profesional ya pertenece a otro docente.';
         }
