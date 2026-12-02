@@ -24,6 +24,8 @@ if (in_array($_SESSION["Tipo"] ?? '', ['ADM', 'SEC', 'AUX'], true)) {
             // Historial de pagos (corregir un pago) ya no tiene opción propia: se abre desde
             // Matriculados, en el menú de cada estudiante y en su ventana Pagos
             ['ordenespago', 'flaticon2-printer', 'Órdenes de pago', $todos],
+            // Plan de pagos con fechas (inicio o final de cada módulo) que se entrega al estudiante
+            ['planpagos', 'flaticon2-calendar-2', 'Plan de pagos', ['ADM', 'SEC']],
         ]],
         ['CALIFICACIONES', 'flaticon2-chart2', '#a9b4bd', [
             ['rnotasestudiante', 'flaticon2-edit', 'Registrar notas', ['ADM', 'AUX']],

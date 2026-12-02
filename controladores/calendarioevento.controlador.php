@@ -13,6 +13,7 @@ require_once __DIR__ . '/../modelos/modulo.modelo.php';
 require_once __DIR__ . '/../modelos/ordenpagoprincipal.modelo.php';
 require_once __DIR__ . '/../modelos/plazocuotaprograma.modelo.php';
 require_once __DIR__ . '/../modelos/modulopagos_core.php';
+require_once __DIR__ . '/../modelos/planpagos.modelo.php'; // calendario de pagos de cada programa
 
 class CalendarioEventoControlador
 {
@@ -216,6 +217,53 @@ class CalendarioEventoControlador
                     'vencido' => $vencido,
                 ]
             ];
+        }
+
+        // Calendario de pagos de la página Plan de pagos (programas activos con calendario):
+        //  - ADM/SEC/AUX: una marca por fecha y programa (no una por estudiante).
+        //  - EST: sus propias cuotas aún sin pagar y sin orden (las que ya tienen orden
+        //    salen arriba con la fecha de la orden, para que no aparezcan dos veces).
+        //  - DOC: nada.
+        if (in_array($tipo, ['ADM', 'SEC', 'AUX', 'EST'], true)) {
+            $esEst = $tipo === 'EST';
+            $fechasPlan = $esEst
+                ? PlanPagosModelo::CuotasCalendarioEstudiante(
+                    array_intersect_key($inscripcionesEstudiante, array_flip($filtros['programaIDs'])), $filtros['desde'], $filtros['hasta'])
+                : PlanPagosModelo::FechasCalendarioProgramas($filtros['desde'], $filtros['hasta'], $filtros['programaID'], $filtros['sede']);
+            foreach ($fechasPlan as $k => $fp) {
+                $vencido = $fp['Fecha'] < $hoy;
+                $titulo = $esEst
+                    ? '💳 Cuota ' . $fp['Numero'] . ' de ' . $fp['Total'] . ' de tu plan: Bs. ' . number_format((float)$fp['Monto'], 2) . ($fp['Ampliado'] ? ' (plazo ampliado)' : '')
+                    : '💳 ' . $fp['Texto'] . ': ' . $fp['NombrePrograma'];
+                $resultado[] = [
+                    'id' => 'plan-' . $fp['ProgramaID'] . '-' . $k,
+                    'title' => $titulo,
+                    'start' => $fp['Fecha'],
+                    'allDay' => true,
+                    'color' => $vencido ? '#64748b' : '#0e7490',
+                    'textColor' => '#ffffff',
+                    'editable' => false,
+                    'extendedProps' => [
+                        'tipoEvento' => 'PLANPAGO',
+                        'descripcion' => $esEst
+                            ? 'Fecha límite de la cuota ' . $fp['Numero'] . ' según tu plan de pagos. La orden de pago de esta cuota saldrá con esta fecha.'
+                            : 'Calendario de pagos del programa: las cuotas vencen ' . $fp['Vence'] . '.',
+                        'alcance' => $esEst
+                            ? 'Tu plan de pagos (página Plan de pagos de Coordinación)'
+                            : 'Calendario de pagos del programa: aplica a sus estudiantes según el N° de cuotas de cada uno (y sus plazos ampliados)',
+                        'accionSugerida' => $esEst ? 'Paga esta cuota hasta esa fecha con su orden de pago.' : 'Las órdenes de cuota toman esta fecha.',
+                        'programaID' => $fp['ProgramaID'],
+                        'nombrePrograma' => $fp['NombrePrograma'],
+                        'codigoPrograma' => $fp['CodigoPrograma'],
+                        'gradoAcademico' => $fp['GradoAcademico'],
+                        'sede' => $fp['Sede'],
+                        'docenteID' => null,
+                        'nombreDocente' => null,
+                        'editable' => false,
+                        'vencido' => $vencido,
+                    ]
+                ];
+            }
         }
 
         echo json_encode($resultado);

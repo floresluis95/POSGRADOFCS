@@ -272,7 +272,7 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
 
       <div class="rp-tabs" role="tablist">
         <button type="button" class="rp-tab activo" data-panel="rp-estudiantes" role="tab"><i class="fas fa-user-graduate"></i> Por estudiante <span class="rp-n">3</span></button>
-        <button type="button" class="rp-tab" data-panel="rp-programas" role="tab"><i class="fas fa-graduation-cap"></i> Por programa <span class="rp-n">5</span></button>
+        <button type="button" class="rp-tab" data-panel="rp-programas" role="tab"><i class="fas fa-graduation-cap"></i> Por programa <span class="rp-n">6</span></button>
         <button type="button" class="rp-tab" data-panel="rp-cuentas" role="tab"><i class="fas fa-university"></i> Por cuenta <span class="rp-n">4</span></button>
         <button type="button" class="rp-tab" data-panel="rp-personalizado" role="tab"><i class="fas fa-sliders-h"></i> Personalizado</button>
       </div>
@@ -301,7 +301,7 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
 
       <!-- POR PROGRAMA -->
       <section class="rp-panel" id="rp-programas" role="tabpanel">
-        <p class="rp-panel-desc">Cobranza, avance académico y notas de cada programa.</p>
+        <p class="rp-panel-desc">Cobranza, plan de pagos, avance académico y notas de cada programa.</p>
         <div class="rp-grid">
           <?php
           echo rpTarjeta('saldos', 'fa-balance-scale', 'Saldos por estudiante',
@@ -319,6 +319,12 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
               . '<div class="rp-campo"><label for="grado_abandonos">Grado</label><select name="grado" id="grado_abandonos" class="form-control"><option value="">Todos</option>' . $opcionesGrado . '</select></div>'
               . '<div class="rp-campo"><label for="ci_abandonos">C.I. del estudiante</label><input type="text" name="ci" id="ci_abandonos" class="form-control" placeholder="Opcional" inputmode="numeric"></div>'
               . '</div>');
+          echo rpTarjeta('plan_pagos', 'fa-calendar-check', 'Plan de pagos',
+              'Calendario de cuotas de un programa según las fechas de sus módulos (una cuota por módulo y en 2 cuotas) y, por estudiante, según su propio plan, qué cuotas pagó, cuáles vencieron y cuáles faltan.',
+              rpFiltroSedePrograma('plan_pagos', $sedesDisponibles, $programas, true)
+              . '<div class="rp-campos"><div class="rp-campo"><label for="vence_plan_pagos">Cada cuota vence</label>'
+              . '<select name="vence" id="vence_plan_pagos" class="form-control">'
+              . '<option value="inicio">Al inicio del módulo</option><option value="final">Al final del módulo</option></select></div></div>');
           echo rpTarjeta('notas_programa', 'fa-table', 'Consolidado de notas',
               'Notas de todos los estudiantes en todos los módulos de un programa, con promedio y módulos aprobados.',
               rpFiltroSedePrograma('notas', $sedesDisponibles, $programas, true));

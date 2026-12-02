@@ -131,6 +131,11 @@ if (isset($_POST['tipo_reporte'])) {
             ReportesControladores::GenerarReporteNotasPrograma($programaID);
             break;
 
+        case 'plan_pagos':
+            // Plan de pagos de un programa: calendario de cuotas por módulo y estado de cada estudiante
+            ReportesControladores::GenerarReportePlanPagos($programaID, ($_POST['vence'] ?? '') === 'final' ? 'final' : 'inicio');
+            break;
+
         case 'movimientos':
             // Cada pago recibido, con estudiante, voucher y cuenta
             ReportesControladores::GenerarReporteMovimientos($filtrosCuenta);

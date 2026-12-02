@@ -20,7 +20,7 @@
         const PAGINAS_POR_ROL = [
             'SEC' => [
                 'programas', 'modulos', 'reportemodulos', 'preregistro', 'inscripcion', 'matriculados',
-                'historialpagos', 'pagos', 'ordenespago', 'solicitudesinscripcion', 'reportenotas',
+                'historialpagos', 'pagos', 'planpagos', 'ordenespago', 'solicitudesinscripcion', 'reportenotas',
                 'bnotaestudiante', 'asignaciondocente',
                 'estudiantes', 'docentes', 'reportes',
                 'orden-generada', 'bibliotecatesis',

@@ -53,6 +53,8 @@ Ejecutar en este orden, **con respaldo previo de la base de datos**:
 37. `calificacion_99_99_a_100.sql`: asegura `calificacion.Nota` DECIMAL(5,2) (como el paso 32) y pasa a 100 las notas guardadas como 99.99. Termina con una consulta de notas con decimales que debe salir vacía. Ya ejecutado en la BD local y en la VM (2026-12-01).
 38. `programa_nombre_version_sede.sql`: cambia el índice único de `programa` de solo `NombrePrograma` a `NombrePrograma + Version + Sede`. Sin esto no se puede crear el mismo programa con otra versión ni en otra sede (la página quedaba en blanco al guardar). Ya ejecutado en la BD local.
 
+39. `programa_calendario_pagos.sql`: calendario de pagos por programa. Columnas `programa.VencimientoCuota` (INICIO/FINAL/PERIODICO), `VencimientoDefinidoPor`, `VencimientoDefinidoEn` y, para el pago periódico, `PagoCadaMeses`, `PagoDia` y `PagoDesde` (cada N meses un día fijo; sábado o domingo pasa al lunes); `modulos.FechaLimitePago` (fecha límite fijada a mano por módulo); tabla `planpagofecha` (plazo ampliado de una cuota de un estudiante: solo fecha posterior al calendario, con `Motivo`); `pagoprograma.CuotasFijas` y tabla `pagoprogramacambio` (cambio del N° de cuotas de un estudiante, con motivo). Las usa la página Plan de pagos (ADM y SEC) y, con el calendario definido, las órdenes de cuota toman de ahí su fecha límite y sus módulos. Mientras no exista, la página avisa y no deja guardar; las órdenes y los reportes funcionan como antes. Ya ejecutado en la BD local.
+
 ## Configuración del servidor de producción
 
 En el `php.ini` del servidor (Ubuntu: `/etc/php/8.3/apache2/php.ini`), además de la zona horaria:

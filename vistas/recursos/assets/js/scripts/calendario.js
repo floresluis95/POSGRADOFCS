@@ -12,11 +12,11 @@
     var abrirModalEdicionPlazoCuota = null;
 
     function etiquetaTipo(tipo) {
-        return { CLASE: 'Clase', ACTIVIDAD: 'Actividad', CLINICA: 'Clínica', PAGO: 'Vencimiento de pago (individual)', PLAZOCUOTA: 'Plazo de cuota (todo el programa)' }[tipo] || tipo;
+        return { CLASE: 'Clase', ACTIVIDAD: 'Actividad', CLINICA: 'Clínica', PAGO: 'Vencimiento de pago (individual)', PLAZOCUOTA: 'Plazo de cuota (todo el programa)', PLANPAGO: 'Calendario de pagos (plan)' }[tipo] || tipo;
     }
 
     function colorTipo(tipo) {
-        return { CLASE: 'badge-primary', ACTIVIDAD: 'badge-info', CLINICA: 'badge-dark', PAGO: 'badge-warning', PLAZOCUOTA: 'badge-danger' }[tipo] || 'badge-secondary';
+        return { CLASE: 'badge-primary', ACTIVIDAD: 'badge-info', CLINICA: 'badge-dark', PAGO: 'badge-warning', PLAZOCUOTA: 'badge-danger', PLANPAGO: 'badge-info' }[tipo] || 'badge-secondary';
     }
 
     function formatoFechaHora(iso) {
@@ -458,13 +458,14 @@
             var props = evento.extendedProps;
             var esPago = props.tipoEvento === 'PAGO';
             var esPlazoCuota = props.tipoEvento === 'PLAZOCUOTA';
+            var esPlanPago = props.tipoEvento === 'PLANPAGO';
 
             $('#detalleEventoTipoBadge').text(etiquetaTipo(props.tipoEvento)).attr('class', 'badge mb-2 ' + colorTipo(props.tipoEvento));
             $('#detalleEventoTitulo').text(evento.title);
             $('#detalleEventoPrograma').text((props.nombrePrograma || '') + ' - ' + (props.gradoAcademico || '') + ' (' + (props.codigoPrograma || '') + ')');
             $('#detalleEventoSede').text(props.sede || '-');
-            $('#detalleEventoDocente').text(esPago ? ('Estudiante: ' + (props.nombreEstudiante || '-')) : (esPlazoCuota ? 'Plazo general del programa' : (props.nombreDocente || 'Sin asignar')));
-            $('#detalleEventoHorario').text((esPago || esPlazoCuota) ? ('Fecha límite: ' + formatoFechaHora(evento.startStr)) : (formatoFechaHora(evento.startStr) + '  a  ' + formatoFechaHora(evento.endStr)));
+            $('#detalleEventoDocente').text(esPago ? ('Estudiante: ' + (props.nombreEstudiante || '-')) : (esPlazoCuota ? 'Plazo general del programa' : (esPlanPago ? 'Calendario de pagos del programa' : (props.nombreDocente || 'Sin asignar'))));
+            $('#detalleEventoHorario').text((esPago || esPlazoCuota || esPlanPago) ? ('Fecha límite: ' + formatoFechaHora(evento.startStr)) : (formatoFechaHora(evento.startStr) + '  a  ' + formatoFechaHora(evento.endStr)));
 
             if (props.descripcion) {
                 $('#detalleEventoDescripcion').text(props.descripcion);
@@ -480,7 +481,7 @@
             if (props.alcance) {
                 $('#detalleEventoAlcance').text(props.alcance);
                 $('#detalleEventoAccion').text(props.accionSugerida || '');
-                $('#detalleEventoAlcanceWrap').css('border-left-color', esPago ? '#b45309' : '#6d28d9').show();
+                $('#detalleEventoAlcanceWrap').css('border-left-color', esPago ? '#b45309' : (esPlanPago ? '#0e7490' : '#6d28d9')).show();
             } else {
                 $('#detalleEventoAlcanceWrap').hide();
             }

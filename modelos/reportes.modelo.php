@@ -578,6 +578,32 @@ class ReportesModelos
         return ['programa' => $programa, 'modulos' => $modulos, 'estudiantes' => $estudiantes];
     }
 
+    /**
+     * Plan de pagos de un programa: el programa, sus módulos con fechas (para fechar
+     * las cuotas) y sus estudiantes con plan, monto de cuota y lo pagado (por apellido,
+     * los abandonos al final). Solo lectura.
+     * @return array ['programa' => ?array, 'modulos' => [...], 'estudiantes' => [...]]
+     */
+    public static function PlanPagosPrograma($programaID)
+    {
+        $pdo = Conexion::Conectar();
+        $stmt = $pdo->prepare("SELECT * FROM programa WHERE ProgramaID = :id");
+        $stmt->execute([':id' => $programaID]);
+        $programa = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        if (!$programa) {
+            return ['programa' => null, 'modulos' => [], 'estudiantes' => []];
+        }
+
+        // Módulos con su fecha límite de pago fijada a mano (calendario del programa)
+        require_once __DIR__ . '/planpagos.modelo.php';
+
+        return [
+            'programa' => $programa,
+            'modulos' => PlanPagosModelo::ModulosPrograma($programaID),
+            'estudiantes' => ReporteModulosModelo::ObtenerReportePagosPorEstudianteModelo($programaID),
+        ];
+    }
+
     // Estado de cuenta de un estudiante por C.I.: el mismo armado que Historial de Pagos
     public static function EstadoCuentaEstudiante($ci)
     {

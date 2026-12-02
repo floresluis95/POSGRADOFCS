@@ -127,6 +127,7 @@ if ($tipoSesion === 'EST') {
                                     <span title="Vencimiento de la solicitud de pago de un estudiante en particular"><i class="calendario-punto" style="background:#b45309;"></i> Vence cuota (individual)</span>
                                     <span title="Vencimiento de la solicitud de pago de un estudiante en particular"><i class="calendario-punto" style="background:#b91c1c;"></i> Cuota vencida (individual)</span>
                                     <span title="Fecha límite general del programa: aplica a todos los estudiantes de Plan Regular con cuota pendiente"><i class="calendario-punto" style="background:#6d28d9;"></i> Plazo de cuota (<?php echo $tipoSesion === 'EST' ? 'general de tu programa' : 'todo el programa'; ?>)</span>
+                                    <span title="Fechas del calendario de pagos (página Plan de pagos)"><i class="calendario-punto" style="background:#0e7490;"></i> <?php echo $tipoSesion === 'EST' ? 'Cuota de tu plan de pagos' : 'Calendario de pagos del programa'; ?></span>
                                     <?php endif; ?>
                                 </div>
 

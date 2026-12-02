@@ -28,6 +28,7 @@
                 $enlace == 'misordenespago'||
                 $enlace == 'historialpagos'||
                 $enlace == 'pagos'||
+                $enlace == 'planpagos'||
                 $enlace == 'ordenespago'||
                 $enlace == 'orden-generada'||
                 $enlace == 'asignaciondocente'||

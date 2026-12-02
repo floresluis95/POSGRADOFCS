@@ -39,6 +39,7 @@ class InscripcionModuloControladores
             }));
         }
         $puedeVerDocumentos = EnlacesControladores::PuedeVerPagina($_SESSION['Tipo'] ?? '', 'registrodocumentos');
+        $puedeVerPlanPagos = EnlacesControladores::PuedeVerPagina($_SESSION['Tipo'] ?? '', 'planpagos'); // ADM y SEC
 
         if (empty($estudiantes)) {
             echo '<tr>
@@ -221,7 +222,11 @@ class InscripcionModuloControladores
                                 <div class="dropdown-divider"></div>
                                 <a class="dropdown-item" href="vistas/componentes/recibo-pago-modulos.php?idinscripcion=' . $estudiante['idInscripcion'] . '" target="_blank">
                                     <i class="fa fa-file-invoice-dollar"></i> Recibo de pagos
-                                </a>
+                                </a>' . ($puedeVerPlanPagos ? '
+                                <a class="dropdown-item" href="vistas/componentes/plan-pagos-estudiante.php?idinscripcion=' . $estudiante['idInscripcion'] . '" target="_blank"
+                                   title="Cronograma de cuotas con sus fechas límite, para imprimir o guardar en PDF y firmar">
+                                    <i class="fa fa-calendar-alt"></i> Plan de pagos
+                                </a>' : '') . '
                                 <a class="dropdown-item" href="historialpagos?estudiante=' . (int)$estudiante['EstudianteID'] . '">
                                     <i class="fa fa-history"></i> Historial y corrección de pagos
                                 </a>

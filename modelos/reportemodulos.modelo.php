@@ -358,6 +358,7 @@ class ReporteModulosModelo
                         ep.Estado AS EstadoInscripcion,
                         pp.TipoPlan,
                         pp.NumeroCuotas,
+                        pp.MontoCuota,
                         pp.PorcentajeDescuento,
                         (COALESCE(ep.montoDescuento, 0) + COALESCE(pp.MontoDescuento, 0)) AS MontoDescuentoTotal,
                         COALESCE(ep.costomatricula, 0) AS CostoMatricula,

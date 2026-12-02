@@ -197,6 +197,23 @@ class PlazoCuotaProgramaModelo
         }
     }
 
+    // Días de gracia para pagar una orden de cuota antes de bloquear las calificaciones
+    const DIAS_GRACIA = 5;
+
+    // ¿Existe programa.VencimientoCuota (migración 39, calendario de pagos)?
+    private static function ConCalendarioPagos()
+    {
+        static $hay = null;
+        if ($hay === null) {
+            try {
+                $hay = (bool)Conexion::Conectar()->query("SHOW COLUMNS FROM programa LIKE 'VencimientoCuota'")->fetch();
+            } catch (Exception $e) {
+                $hay = false;
+            }
+        }
+        return $hay;
+    }
+
     /**
      * Programas del estudiante con una cuota vencida y sin cancelar. Se usa
      * para el aviso al ingresar al sistema y para bloquear la consulta de
@@ -210,12 +227,28 @@ class PlazoCuotaProgramaModelo
      *  - La fecha límite propia de cada orden de cuota (`ordenpago.FechaVencimiento`,
      *    la que el administrador pone en "Fecha límite de pago" al generarla).
      * Si un programa aparece por ambas fuentes, se queda con la más vencida.
+     *
+     * Reglas con el calendario de pagos (página Plan de pagos):
+     *  - Días de gracia: una orden bloquea recién cuando pasa su fecha límite Y pasaron
+     *    DIAS_GRACIA días desde que se generó (lo que llegue después). Así una orden que
+     *    sale con fecha ya vencida da tiempo para pagarla.
+     *  - En un programa CON calendario de pagos el "Plazo de cuota" del programa es una
+     *    prórroga general: nadie de ese programa se bloquea antes de esa fecha, y ese
+     *    plazo ya no bloquea por sí solo (manda la fecha de cada orden).
+     *  - Sin calendario de pagos, el plazo del programa bloquea como siempre.
      * @param int $estudianteID
      * @return array<int, array{ProgramaID:int, NombrePrograma:string, FechaPlazo:string, DiasVencido:int}>
      */
     public static function ObtenerAvisoEstudianteModelo($estudianteID)
     {
         try {
+            $conCalendario = self::ConCalendarioPagos();
+            $gracia = (int)self::DIAS_GRACIA;
+            // Prórroga general del programa (solo con calendario de pagos): su plazo más lejano
+            $prorroga = $conCalendario
+                ? "CASE WHEN p2.VencimientoCuota IS NOT NULL THEN COALESCE((SELECT MAX(pcx.FechaPlazo) FROM plazocuotaprograma pcx
+                       WHERE pcx.ProgramaID = op.ProgramaID AND pcx.Estado = 'ACTIVO'), op.FechaVencimiento) ELSE op.FechaVencimiento END"
+                : "op.FechaVencimiento";
             $stmt = Conexion::Conectar()->prepare(
                 "SELECT
                     p.ProgramaID, p.NombrePrograma, pc.FechaPlazo,
@@ -225,7 +258,8 @@ class PlazoCuotaProgramaModelo
                  INNER JOIN plazocuotaprograma pc ON pc.ProgramaID = ep.ProgramaID AND pc.Estado = 'ACTIVO'
                  WHERE ep.EstudianteID = :estudianteID1
                  AND ep.Estado = 'ACTIVO'
-                 AND pc.FechaPlazo < CURDATE()
+                 AND pc.FechaPlazo < CURDATE()"
+                 . ($conCalendario ? " AND p.VencimientoCuota IS NULL" : "") . "
                  AND EXISTS (
                      SELECT 1 FROM ordenpago op
                      WHERE op.EstudianteID = ep.EstudianteID
@@ -235,15 +269,22 @@ class PlazoCuotaProgramaModelo
                  )
                  UNION
                  SELECT
-                    p.ProgramaID, p.NombrePrograma, op.FechaVencimiento AS FechaPlazo,
-                    DATEDIFF(CURDATE(), op.FechaVencimiento) AS DiasVencido
-                 FROM ordenpago op
-                 INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
-                 WHERE op.EstudianteID = :estudianteID2
-                 AND op.Estado = 'PENDIENTE'
-                 AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
-                 AND op.FechaVencimiento IS NOT NULL
-                 AND op.FechaVencimiento < CURDATE()"
+                    p.ProgramaID, p.NombrePrograma, t.Efectiva AS FechaPlazo,
+                    DATEDIFF(CURDATE(), t.Efectiva) AS DiasVencido
+                 FROM (
+                    SELECT op.ProgramaID,
+                           GREATEST(op.FechaVencimiento,
+                                    COALESCE(DATE(op.FechaGeneracion) + INTERVAL $gracia DAY, op.FechaVencimiento),
+                                    $prorroga) AS Efectiva
+                    FROM ordenpago op
+                    INNER JOIN programa p2 ON p2.ProgramaID = op.ProgramaID
+                    WHERE op.EstudianteID = :estudianteID2
+                    AND op.Estado = 'PENDIENTE'
+                    AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+                    AND op.FechaVencimiento IS NOT NULL
+                 ) t
+                 INNER JOIN programa p ON p.ProgramaID = t.ProgramaID
+                 WHERE t.Efectiva < CURDATE()"
             );
             $stmt->bindParam(":estudianteID1", $estudianteID, PDO::PARAM_INT);
             $stmt->bindParam(":estudianteID2", $estudianteID, PDO::PARAM_INT);

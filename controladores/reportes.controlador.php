@@ -9,6 +9,7 @@ require_once __DIR__ . '/../vendor/tecnickcom/tcpdf/tcpdf.php';
 require_once __DIR__ . '/../modelos/reportes.modelo.php';
 require_once __DIR__ . '/../modelos/institucion.modelo.php'; // datos y logos de la institución (encabezado)
 require_once __DIR__ . '/../modelos/matricula.modelo.php'; // reporte de abandonos
+require_once __DIR__ . '/../modelos/planpagos.modelo.php'; // plan de pagos con fechas de módulos
 
 // El servidor tiene configurada otra zona horaria (Europe/Berlin) en php.ini;
 // sin esto, la fecha/hora impresa en los reportes no corresponde a Bolivia.
@@ -1385,6 +1386,208 @@ class ReportesControladores extends TCPDF
         $pdf->Cell(0, 4, '"-" = módulo sin nota registrada. Las notas en rojo están por debajo de la nota mínima. El promedio es de los módulos calificados.', 0, 1, 'L');
 
         $pdf->Output('Consolidado_Notas_' . date('Ymd_His') . '.pdf', 'I');
+    }
+
+    // ---------------------------------------------------------------------
+    // PLAN DE PAGOS DEL PROGRAMA (solo lectura: no cambia lo que se cobra)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Plan de pagos de un programa: primero el calendario general (una cuota por
+     * módulo, 2 cuotas y los demás planes que tengan los estudiantes), con montos del
+     * costo regular; después cada estudiante con su propio plan y qué cuotas tiene
+     * pagadas, vencidas o por vencer.
+     * @param string $vence 'inicio' o 'final' del módulo con el que vence cada cuota
+     */
+    public static function GenerarReportePlanPagos($programaID, $vence = 'inicio')
+    {
+        $vence = $vence === 'final' ? 'final' : 'inicio';
+        $pdf = self::NuevoPdf('Plan de Pagos', 'L');
+        $datos = $programaID ? ReportesModelos::PlanPagosPrograma($programaID) : ['programa' => null];
+        $prog = $datos['programa'];
+        if (!$prog) {
+            self::Titulo($pdf, 'PLAN DE PAGOS DEL PROGRAMA');
+            self::SinDatos($pdf, 'Seleccione un programa', 'Plan_Pagos');
+            return;
+        }
+        $modulos = $datos['modulos'];
+        $estudiantes = $datos['estudiantes'];
+        $costo = (float)$prog['Costo'];
+        // Si el programa ya tiene su calendario de pagos (página Plan de pagos), vale ese
+        $conCalendario = PlanPagosModelo::VencimientoPrograma($programaID);
+        if ($conCalendario) $vence = $conCalendario;
+        $periodo = $vence === 'periodico' ? PlanPagosModelo::PeriodoPrograma($programaID) : null;
+        if ($vence === 'periodico' && !$periodo) $vence = 'inicio';
+        $textoVence = PlanPagosModelo::TextoVencimiento($vence, $periodo) . ($conCalendario ? ' (calendario del programa)' : '');
+
+        self::Titulo($pdf, 'PLAN DE PAGOS DEL PROGRAMA',
+            mb_strtoupper($prog['NombrePrograma']) . (!empty($prog['Version']) ? ' · ' . $prog['Version'] : '')
+            . '  (' . mb_strtoupper($prog['Sede']) . ' - ' . $prog['GradoAcademico'] . ')'
+            . (!empty($prog['Codigo']) ? '  |  ' . $prog['Codigo'] : '')
+            . '  |  Costo del programa: Bs. ' . self::Bs($costo) . ' (sin matrícula)'
+            . '  |  Cada cuota vence ' . $textoVence);
+
+        if (empty($modulos)) {
+            self::SinDatos($pdf, 'El programa no tiene módulos registrados: sin módulos no se pueden fechar las cuotas', 'Plan_Pagos');
+            return;
+        }
+        $sinFecha = $periodo ? 0 : count(array_filter($modulos, function ($m) use ($vence) {
+            return !PlanPagosModelo::FechaLimiteModulo($m, $vence);
+        }));
+
+        // Calendario general: una cuota por módulo y 2 cuotas (los demás planes se ven
+        // en la fila de cada estudiante)
+        $planes = [count($modulos) => true, 2 => true];
+        krsort($planes);
+
+        // 1) CALENDARIO GENERAL
+        $pdf->SetFont('helvetica', 'B', 10);
+        $pdf->Cell(0, 7, 'CALENDARIO DE CUOTAS (costo regular, sin descuentos)', 0, 1, 'L');
+        foreach (array_keys($planes) as $n) {
+            $cuotas = PlanPagosModelo::Calendario($modulos, $n, $costo, 0, $vence, [], $periodo);
+            // La tabla entera en una página (título 8 + cabecera 8 + filas + total), si cabe en una
+            if ($pdf->GetY() + 27 + 6 * $n > 185 && 27 + 6 * $n < 145) $pdf->AddPage('L');
+            $pdf->SetFont('helvetica', 'B', 9);
+            $pdf->SetFillColor(42, 82, 152);
+            $pdf->SetTextColor(255);
+            $titulo = $n === 1 ? 'AL CONTADO (1 pago)' : ($n === count($modulos) ? 'UNA CUOTA POR MÓDULO' : 'EN ' . $n . ' CUOTAS');
+            $pdf->Cell(0, 7, $titulo . '  ·  ' . $n . ' cuota' . ($n === 1 ? '' : 's'), 0, 1, 'L', true);
+            $pdf->Ln(1);
+            $col = [[14, 'Cuota', 'C'], [48, 'Módulo(s) que cubre', 'C'], [105, 'Nombre del módulo con el que vence', 'L'],
+                    [24, 'Inicio', 'C'], [24, 'Final', 'C'], [28, 'Vence', 'C'], [34, 'Monto (Bs.)', 'R']];
+            self::CabeceraTabla($pdf, $col);
+            foreach ($cuotas as $i => $c) {
+                $mod = $modulos[$c['desde']];
+                self::Rayado($pdf, $i % 2 === 1);
+                $pdf->SetFont('helvetica', '', 7);
+                self::FilaTabla($pdf, [
+                    [14, $c['numero'], 'C'], [48, PlanPagosModelo::TextoModulos($modulos, $c), 'C'], [105, mb_strtoupper($mod['NombreModulo']), 'L'],
+                    [24, self::Fecha($mod['FechaInicio']), 'C'], [24, self::Fecha($mod['FechaFinal']), 'C'],
+                    [28, $c['vence'] ? self::Fecha($c['vence']) : 'SIN FECHA', 'C'], [34, self::Bs($c['monto']), 'R'],
+                ], true);
+            }
+            self::TotalTabla($pdf, [[243, 'TOTAL:', 'R'], [34, self::Bs($costo), 'R']]);
+            $pdf->Ln(4);
+        }
+
+        // 2) ESTUDIANTES: su plan y el estado de cada cuota
+        $pdf->AddPage('L');
+        $pdf->SetFont('helvetica', 'B', 10);
+        $pdf->Cell(0, 7, 'ESTUDIANTES Y SUS CUOTAS (por apellido)', 0, 1, 'L');
+        if (empty($estudiantes)) {
+            $pdf->SetFont('helvetica', '', 9);
+            $pdf->Cell(0, 7, 'El programa no tiene estudiantes inscritos.', 0, 1, 'L');
+        } else {
+            $hoy = date('Y-m-d');
+            $anchoCuotas = 96;
+            $col = [[8, 'Nº', 'C'], [60, 'Estudiante', 'L'], [20, 'C.I.', 'C'], [26, 'Plan', 'C'], [$anchoCuotas, 'Cuotas (por número)', 'C'],
+                    [22, 'Pagado (Bs.)', 'R'], [22, 'Saldo (Bs.)', 'R'], [23, 'Estado', 'C']];
+            self::CabeceraTabla($pdf, $col);
+            $atrasados = 0;
+            $conPropio = 0;
+            $fechasEditadas = PlanPagosModelo::FechasEditadas($programaID);
+            $cuotasFijas = PlanPagosModelo::CuotasFijasPrograma($programaID);
+            foreach ($estudiantes as $i => $e) {
+                if ($pdf->GetY() > 180) {
+                    $pdf->AddPage('L');
+                    self::CabeceraTabla($pdf, $col);
+                }
+                $abandono = $e['EstadoInscripcion'] === 'ABANDONO';
+                $tienePlan = $e['TipoPlan'] !== null;
+                $n = max(1, (int)$e['NumeroCuotas']);
+                $pagado = (float)$e['CuotasCobrado'];
+                // Si en la página Plan de pagos ya se le definió inicio/final, vale eso
+                // Excepciones del estudiante: N° de cuotas cambiado (las ya generadas quedan fijas) y fechas propias
+                $idInsc = (int)$e['idInscripcion'];
+                $fijos = !empty($cuotasFijas[$idInsc]) ? PlanPagosModelo::MontosFijos($idInsc, $cuotasFijas[$idInsc]) : [];
+                if ($fijos || !empty($fechasEditadas[$idInsc])) $conPropio++;
+                $cuotas = $tienePlan ? PlanPagosModelo::Calendario($modulos, $n, $e['CostoPrograma'], $e['MontoCuota'], $vence, $fijos, $periodo) : [];
+                if ($cuotas) $cuotas = PlanPagosModelo::AplicarFechas($cuotas, $fechasEditadas[(int)$e['idInscripcion']] ?? []);
+
+                // Estado de cada cuota: lo pagado cubre las cuotas en orden
+                list($cuotas, $vencidas) = PlanPagosModelo::EstadoCuotas($cuotas, $pagado, $hoy);
+
+                if ($abandono) {
+                    $estado = 'ABANDONO';
+                } elseif (!$tienePlan) {
+                    $estado = 'SIN PLAN';
+                } elseif ((float)$e['SaldoPendiente'] <= 0.009) {
+                    $estado = 'PAGADO';
+                } elseif ($vencidas > 0) {
+                    $estado = 'ATRASADO (' . $vencidas . ')';
+                    $atrasados++;
+                } else {
+                    $estado = 'AL DÍA';
+                }
+
+                $plan = !$tienePlan ? '-' : ($n === 1 ? 'Contado' : $n . ' × ' . self::Bs($cuotas[0]['monto']));
+                self::Rayado($pdf, $i % 2 === 1);
+                $pdf->SetTextColor($abandono ? 150 : 51);
+                $pdf->SetFont('helvetica', '', 7);
+                foreach ([[8, $i + 1, 'C'], [60, mb_strtoupper($e['NombreLista']), 'L'], [20, $e['Ci'], 'C'], [26, $plan, 'C']] as $c) {
+                    $pdf->Cell($c[0], 7, (string)$c[1], 1, 0, $c[2], true, '', 1);
+                }
+
+                // Una casilla por cuota: verde pagada, verde claro parcial, rojo vencida, blanco por vencer
+                $x = $pdf->GetX();
+                $y = $pdf->GetY();
+                $pdf->Cell($anchoCuotas, 7, $cuotas ? '' : 'SIN PLAN DE PAGO', 1, 0, 'C', true);
+                if ($cuotas && !$abandono) {
+                    $ancho = min(8, ($anchoCuotas - 2) / count($cuotas));
+                    $pdf->SetFont('helvetica', 'B', $ancho < 5 ? 5 : 6.5);
+                    foreach ($cuotas as $k => $c) {
+                        $colores = [
+                            'PAGADA' => [[34, 139, 84], 255], 'PARCIAL' => [[187, 230, 200], 51],
+                            'PARCIAL_VENCIDA' => [[220, 53, 69], 255], 'PENDIENTE_VENCIDA' => [[220, 53, 69], 255],
+                            'PENDIENTE' => [[255, 255, 255], 120],
+                        ][$c['estado']];
+                        $pdf->SetFillColor($colores[0][0], $colores[0][1], $colores[0][2]);
+                        $pdf->SetTextColor($colores[1]);
+                        $pdf->SetXY($x + 1 + $k * $ancho, $y + 1.2);
+                        $pdf->Cell($ancho - 0.6, 4.6, $c['numero'], 1, 0, 'C', true);
+                    }
+                    $pdf->SetFont('helvetica', '', 7);
+                } elseif ($cuotas && $abandono) {
+                    $pdf->SetXY($x, $y);
+                    $pdf->Cell($anchoCuotas, 7, 'Abandonó: sus cuotas restantes no se cobran', 0, 0, 'C');
+                }
+                $pdf->SetXY($x + $anchoCuotas, $y);
+                self::Rayado($pdf, $i % 2 === 1);
+                $pdf->SetTextColor($abandono ? 150 : 51);
+                $pdf->Cell(22, 7, self::Bs($pagado), 1, 0, 'R', true);
+                $pdf->Cell(22, 7, $abandono ? '-' : self::Bs($e['SaldoPendiente']), 1, 0, 'R', true);
+                if (strpos($estado, 'ATRASADO') === 0) $pdf->SetTextColor(200, 30, 30);
+                elseif ($estado === 'PAGADO' || $estado === 'AL DÍA') $pdf->SetTextColor(34, 120, 70);
+                $pdf->SetFont('helvetica', 'B', 7);
+                $pdf->Cell(23, 7, $estado, 1, 1, 'C', true, '', 1);
+                $pdf->SetFont('helvetica', '', 7);
+                $pdf->SetTextColor(51);
+            }
+
+            // Leyenda
+            $pdf->Ln(3);
+            $pdf->SetFont('helvetica', '', 7);
+            foreach ([[[34, 139, 84], 'Pagada'], [[187, 230, 200], 'Pagada en parte'], [[220, 53, 69], 'Vencida sin pagar'], [[255, 255, 255], 'Por vencer']] as $l) {
+                $pdf->SetFillColor($l[0][0], $l[0][1], $l[0][2]);
+                $pdf->Cell(5, 4, '', 1, 0, 'C', true);
+                $pdf->Cell(32, 4, ' ' . $l[1], 0, 0, 'L');
+            }
+            $pdf->Cell(0, 4, 'Estudiantes atrasados: ' . $atrasados, 0, 1, 'R');
+            if ($conPropio) {
+                $pdf->SetFont('helvetica', 'I', 7);
+                $pdf->Cell(0, 4, $conPropio . ' estudiante(s) tienen excepciones definidas en la página Plan de pagos (fechas propias o N° de cuotas cambiado): sus cuotas siguen lo definido para cada uno.', 0, 1, 'L');
+            }
+        }
+
+        $pdf->Ln(3);
+        $pdf->SetFont('helvetica', 'I', 7);
+        $pdf->MultiCell(0, 4, 'Las cuotas se reparten sobre los módulos en bloques seguidos (con 2 cuotas: la primera mitad de los módulos y la segunda) '
+            . 'y cada una vence ' . $textoVence . '. El calendario general usa el costo regular; cada estudiante, '
+            . 'el monto de su plan (con descuento si lo tiene) y la última cuota lleva lo que falta. Lo pagado cubre las cuotas en orden. '
+            . 'Montos de cuotas del programa: sin matrícula ni clínica.'
+            . ($sinFecha ? ' Atención: ' . $sinFecha . ' módulo(s) no tienen fecha ' . ($vence === 'final' ? 'final' : 'de inicio') . ' ni fecha límite fijada; sus cuotas salen "SIN FECHA" y no se marcan como vencidas.' : ''), 0, 'L');
+
+        $pdf->Output('Plan_Pagos_' . date('Ymd_His') . '.pdf', 'I');
     }
 
     // ---------------------------------------------------------------------

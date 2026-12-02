@@ -16,6 +16,7 @@ require_once __DIR__ . '/../controladores/usuario.controlador.php';
 require_once __DIR__ . '/../modelos/modulopagos_core.php';
 require_once __DIR__ . '/../modelos/ordenpagoprincipal.modelo.php';
 require_once __DIR__ . '/../modelos/planpago.modelo.php';
+require_once __DIR__ . '/../modelos/planpagos.modelo.php'; // calendario de pagos: fecha límite y módulos de cada cuota
 require_once __DIR__ . '/../modelos/texto-orden-pago.php'; // texto del programa en la orden de matrícula
 require_once __DIR__ . '/../modelos/firmante.modelo.php';
 
@@ -967,7 +968,19 @@ function modulosParaCuota()
              ORDER BY m.Idmodulo"
         );
         $stmt->execute([':idinscripcion' => $idinscripcion, ':programaID' => $programaID]);
-        echo json_encode(['success' => true, 'modulos' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+        // Con calendario de pagos del programa: fecha límite y módulos de esta cuota
+        // (el formulario los propone; el personal los puede cambiar)
+        $numeroCuota = (int)($_POST['numeroCuota'] ?? 0);
+        if ($numeroCuota <= 0) {
+            $stmtN = Conexion::Conectar()->prepare("SELECT COUNT(*) FROM ordenpago WHERE idinscripcion = :id AND Observaciones = 'CUOTA PROGRAMA' AND Estado <> 'ANULADO'");
+            $stmtN->execute([':id' => $idinscripcion]);
+            $numeroCuota = (int)$stmtN->fetchColumn() + 1;
+        }
+        echo json_encode([
+            'success' => true,
+            'modulos' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'segunPlan' => PlanPagosModelo::CuotaParaOrden($idinscripcion, $numeroCuota),
+        ]);
     } catch (Exception $e) {
         error_log("Error en modulosParaCuota: " . $e->getMessage());
         echo json_encode(['success' => false, 'mensaje' => 'No se pudieron cargar los módulos']);
@@ -1796,7 +1809,23 @@ function miCuota($generar)
         $stmt->execute([':p' => $programaID, ':id' => $idInscripcion]);
         $modulosLibres = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
+        // Con calendario de pagos del programa (página Plan de pagos), cada cuota lleva la
+        // fecha límite y los módulos del calendario, aunque la fecha ya haya pasado (la
+        // orden sale vencida). Sin calendario, como antes: 5 días y el siguiente módulo libre.
         $fechaVencimiento = date('Y-m-d', strtotime('+5 days'));
+        foreach ([&$posibles, &$cuotas] as &$lista) {
+            foreach ($lista as $i => &$c) {
+                $segunPlan = PlanPagosModelo::CuotaParaOrden($idInscripcion, $c['numeroCuota']);
+                $c['fechaVencimiento'] = $segunPlan && $segunPlan['vence'] ? $segunPlan['vence'] : $fechaVencimiento;
+                // (sin repetir un módulo que ya tiene otra orden vigente)
+                $c['modulos'] = $segunPlan
+                    ? array_values(array_intersect($segunPlan['modulos'], array_map('intval', $modulosLibres)))
+                    : (!empty($modulosLibres[$i]) ? [(int)$modulosLibres[$i]] : []);
+            }
+            unset($c);
+        }
+        unset($lista);
+        $fechaVencimiento = $cuotas[0]['fechaVencimiento'];
         $calculo = [
             'cuotas' => $cuotas,
             'posibles' => $posibles,
@@ -1839,12 +1868,12 @@ function miCuota($generar)
                 'ORD-' . str_pad($estudianteID, 4, '0', STR_PAD_LEFT) . '-' . str_pad($programaID, 3, '0', STR_PAD_LEFT) . '-' . date('YmdHis'));
             $stmtOrden->execute([
                 ':est' => $estudianteID, ':id' => $idInscripcion, ':p' => $programaID, ':cuenta' => $programaCuentaID,
-                ':monto' => $cuota['monto'], ':vence' => $fechaVencimiento, ':responsable' => OrdenPagoModelos::ResponsableSesion(),
+                ':monto' => $cuota['monto'], ':vence' => $cuota['fechaVencimiento'], ':responsable' => OrdenPagoModelos::ResponsableSesion(),
                 ':firma' => $firma, ':nombre' => $nombreFactura, ':nit' => $nitCi, ':numero' => $numeroOrden,
             ]);
             $idOrdenPago = (int)$pdo->lastInsertId();
-            if (!empty($modulosLibres[$i])) {
-                $stmtModulo->execute([':o' => $idOrdenPago, ':m' => (int)$modulosLibres[$i]]);
+            foreach ($cuota['modulos'] as $idModulo) {
+                $stmtModulo->execute([':o' => $idOrdenPago, ':m' => $idModulo]);
             }
             $generadas[] = ['idOrdenPago' => $idOrdenPago, 'numeroOrden' => $numeroOrden] + $cuota;
         }

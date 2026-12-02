@@ -347,7 +347,7 @@ $(document).ready(function() {
             url: 'ajax/ordenpago.ajax.php',
             method: 'POST',
             dataType: 'json',
-            data: { accion: 'modulosParaCuota', idinscripcion: opContexto.idInscripcion, programaID: opContexto.programaID },
+            data: { accion: 'modulosParaCuota', idinscripcion: opContexto.idInscripcion, programaID: opContexto.programaID, numeroCuota: opContexto.numeroCuotaActual },
             success: function(resp) {
                 const $cont = $('#opModulosCuota');
                 if (!resp || !resp.success || !resp.modulos.length) {
@@ -356,11 +356,24 @@ $(document).ready(function() {
                     return;
                 }
                 const esc = function(t) { return $('<div>').text(t == null ? '' : String(t)).html(); };
-                let sugeridoUno = false;
+                // Con calendario de pagos del programa (página Plan de pagos): se proponen sus
+                // módulos y su fecha límite, aunque ya haya pasado (la orden sale vencida)
+                const segunPlan = resp.segunPlan || null;
+                if (segunPlan && segunPlan.vence) {
+                    $('#opFechaVencimiento').val(segunPlan.vence).trigger('change');
+                    if (!$('#opAvisoCalendario').length) {
+                        $('#opFechaVencimiento').after('<small id="opAvisoCalendario" class="form-text text-muted">Según el calendario de pagos del programa</small>');
+                    }
+                }
+                let sugeridoUno = !!segunPlan;
                 let html = '';
+                const vistos = {};
                 resp.modulos.forEach(function(m) {
+                    // Un módulo con varias órdenes llega repetido: se muestra una vez
+                    if (vistos[m.Idmodulo]) return;
+                    vistos[m.Idmodulo] = true;
                     const cubierto = !!m.NumeroOrden;
-                    let marcar = cubierto;
+                    let marcar = cubierto || (segunPlan && segunPlan.modulos.indexOf(parseInt(m.Idmodulo, 10)) >= 0);
                     if (!cubierto && !sugeridoUno) {
                         marcar = true;
                         sugeridoUno = true;
