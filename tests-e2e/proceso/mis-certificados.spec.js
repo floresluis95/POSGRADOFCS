@@ -28,12 +28,12 @@ test('el estudiante ve sus pagos de certificados y el último pagado, sin imprim
   await ingresar(est, 'est');
   await est.goto('miscertificados');
 
-  // El último pagado arriba, con su voucher; en la tabla, los dos pagos con su monto
+  // El último pagado arriba, con su voucher; en la tabla, los dos pagos SIN monto (el estudiante no ve importes)
   await expect(est.locator('#mc-ultimo')).toContainText('Certificado de Revisión');
   await expect(est.locator('#mc-ultimo')).toContainText(voucher2);
   const tabla = est.locator(`#mis-certificados .mc-programa-grupo[data-programa="${PROGRAMA_ID}"]`);
   await expect(tabla).toContainText(voucher1);
-  await expect(tabla).toContainText('Bs. 42,00');
+  await expect(est.locator('#mis-certificados')).not.toContainText('Bs.');
   await expect(tabla).toContainText(voucher2);
   await expect(tabla.locator('tbody tr').first()).toContainText('Último');
 

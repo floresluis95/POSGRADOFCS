@@ -9,8 +9,7 @@
     $tiposCertificado = CertificadoModelo::TiposParaListado();
     $pagosCertificados = CertificadoModelo::PagosCertificadosEstudianteModelo((int)($_SESSION['EstudianteID'] ?? 0));
 
-    $tieneMonto = function ($pago) { return $pago['Monto'] !== null && $pago['Monto'] !== ''; };
-    $totalCertificados = array_sum(array_map(function ($pago) use ($tieneMonto) { return $tieneMonto($pago) ? (float)$pago['Monto'] : 0; }, $pagosCertificados));
+    // Sin montos: el estudiante ve qué certificados pagó, no cuánto (eso lo ve Secretaría)
     $ultimoPago = $pagosCertificados[0] ?? null;
     // Nombre que se muestra: el del certificado sin documento (ej. PRO BIBLIOTECA), o el del tipo
     $nombreCertificado = function ($pago) use ($tiposCertificado) {
@@ -18,7 +17,7 @@
     };
 
     // Separados por programa: si el estudiante está en dos programas a la vez (por
-    // ejemplo dos maestrías), cada uno con sus certificados y su total
+    // ejemplo dos maestrías), cada uno con sus certificados
     $porPrograma = [];
     foreach ($pagosCertificados as $pago) {
         $clave = (int)$pago['ProgramaID'];
@@ -28,14 +27,11 @@
                 'grado' => $pago['GradoAcademico'] ? CertificadoModelo::GradoLegible($pago['GradoAcademico']) : '',
                 'codigo' => $pago['Codigo'] ?? '',
                 'pagos' => [],
-                'total' => 0,
             ];
         }
         $porPrograma[$clave]['pagos'][] = $pago;
-        $porPrograma[$clave]['total'] += $tieneMonto($pago) ? (float)$pago['Monto'] : 0;
     }
 
-    function BsMisCertificados($monto) { return 'Bs. ' . number_format((float)$monto, 2, ',', '.'); }
     function FechaMisCertificados($valor) { return $valor ? date('d/m/Y', strtotime($valor)) : '-'; }
 ?>
 
@@ -95,7 +91,7 @@
                             </div>
                             <?php else: ?>
 
-                            <!-- Resumen: último certificado pagado, cantidad y total -->
+                            <!-- Resumen: último certificado pagado y cantidad -->
                             <div class="mc-resumen">
                                 <div class="mc-tarjeta mc-ultimo" id="mc-ultimo">
                                     <span class="mc-etq">Último certificado pagado</span>
@@ -106,17 +102,13 @@
                                         <?php echo htmlspecialchars($ultimoPago['NombrePrograma'] ?: ''); ?><br>
                                         <?php echo FechaMisCertificados($ultimoPago['FechaEmision']); ?>
                                         · Voucher <?php echo htmlspecialchars($ultimoPago['NumeroVaucher'] ?: '-'); ?>
-                                        <?php if ($tieneMonto($ultimoPago)): ?>· <?php echo BsMisCertificados($ultimoPago['Monto']); ?><?php endif; ?>
                                     </span>
                                 </div>
                                 <div class="mc-tarjeta mc-cifra">
                                     <span class="mc-etq">Certificados pagados</span>
                                     <strong id="mc-cantidad"><?php echo count($pagosCertificados); ?></strong>
                                 </div>
-                                <div class="mc-tarjeta mc-cifra">
-                                    <span class="mc-etq">Total pagado</span>
-                                    <strong id="mc-total"><?php echo BsMisCertificados($totalCertificados); ?></strong>
-                                </div>
+
                             </div>
 
                             <!-- Detalle por programa (solo lectura) -->
@@ -134,7 +126,6 @@
                                                 <th>F. pago</th>
                                                 <th>F. registro</th>
                                                 <th>N° voucher</th>
-                                                <th class="text-right">Monto</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -145,16 +136,10 @@
                                                 <td class="text-nowrap" data-etq="F. pago"><?php echo FechaMisCertificados($pago['FechaPago']); ?></td>
                                                 <td class="text-nowrap" data-etq="F. registro"><?php echo FechaMisCertificados($pago['FechaEmision']); ?></td>
                                                 <td class="text-nowrap" data-etq="N° voucher"><?php echo htmlspecialchars($pago['NumeroVaucher'] ?: '-'); ?></td>
-                                                <td class="text-right text-nowrap mc-monto" data-etq="Monto"><?php echo $tieneMonto($pago) ? BsMisCertificados($pago['Monto']) : '<span class="text-muted">-</span>'; ?></td>
                                             </tr>
                                             <?php endforeach; ?>
                                         </tbody>
-                                        <tfoot>
-                                            <tr>
-                                                <td colspan="4">Total del programa</td>
-                                                <td class="text-right text-nowrap"><?php echo BsMisCertificados($grupo['total']); ?></td>
-                                            </tr>
-                                        </tfoot>
+
                                     </table>
                                 </div>
                             </div>
@@ -184,7 +169,7 @@
 .mc-etq { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--mc-texto-2); }
 
 /* Resumen */
-.mc-resumen { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; }
+.mc-resumen { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
 .mc-resumen .mc-tarjeta { padding: 18px 22px; margin-bottom: 16px; }
 .mc-ultimo { border-left: 4px solid var(--mc-primario); }
 .mc-tipo-grande { display: block; margin-top: 6px; font-size: 17px; font-weight: 700; color: var(--mc-tipo-color, var(--mc-primario)); }
