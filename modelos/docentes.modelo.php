@@ -127,6 +127,47 @@
         error_log("Error SQL al registrar docente: " . self::$UltimoError);
         return 'error';
     }
+    /**
+     * Al escribir el C.I. en "Nuevo docente": ¿ya es docente? ¿fue estudiante?
+     * Si fue estudiante devuelve sus datos para autocompletar el formulario (la persona
+     * queda registrada además como docente; su cuenta de estudiante no cambia).
+     * @return array{tipo:string, docente?:array, estudiante?:array, programas?:array}
+     */
+    public static function DatosPorCiModelo($ci)
+    {
+        $ci = trim((string)$ci);
+        if ($ci === '') return ['tipo' => 'nuevo'];
+        $db = Conexion::Conectar();
+
+        $stmt = $db->prepare("SELECT DocenteID, Nombre, Apaterno, Amaterno, Estado FROM docente WHERE Ci = :ci LIMIT 1");
+        $stmt->execute([':ci' => $ci]);
+        if ($docente = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            return ['tipo' => 'docente', 'docente' => $docente];
+        }
+
+        // estudiante.Ci es numérico: se compara como texto para no confundir "0123" con "123"
+        $stmt = $db->prepare(
+            "SELECT EstudianteID, Ci, Complemento, Exp, Nombre, Apaterno, Amaterno, FechaNacimiento,
+                    Correo, Direccion, Telefono, Celular
+             FROM estudiante WHERE CAST(Ci AS CHAR) = :ci ORDER BY EstudianteID DESC LIMIT 1"
+        );
+        $stmt->execute([':ci' => $ci]);
+        $est = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$est) return ['tipo' => 'nuevo'];
+
+        $stmt = $db->prepare(
+            "SELECT p.NombrePrograma, p.Version, p.GradoAcademico
+             FROM estudianteprograma ep INNER JOIN programa p ON p.ProgramaID = ep.ProgramaID
+             WHERE ep.EstudianteID = :id ORDER BY ep.idInscripcion DESC"
+        );
+        $stmt->execute([':id' => (int)$est['EstudianteID']]);
+        $programas = array_map(function ($p) {
+            return trim($p['NombrePrograma'] . ($p['Version'] ? ' · ' . $p['Version'] : ''));
+        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+        return ['tipo' => 'estudiante', 'estudiante' => $est, 'programas' => $programas];
+    }
+
     public static function BuscarDocenteModelo($Ci)
     {
         $stmt = Conexion::Conectar()->prepare("SELECT * FROM `docente` WHERE Ci = :Ci");
@@ -177,12 +218,17 @@
         $stmt->bindParam(":Pais", $DatosDocente['Pais'], PDO::PARAM_STR);
         $stmt->bindParam(":Region", $DatosDocente['Region'], PDO::PARAM_STR);
 
-        if ($stmt->execute()) {
-            return 'exitoso';
-        } else {
-            error_log("Error SQL: " . print_r($stmt->errorInfo(), true));
-            return 'error';
+        self::$UltimoError = '';
+        try {
+            if ($stmt->execute()) {
+                return 'exitoso';
+            }
+            self::$UltimoError = (string)($stmt->errorInfo()[2] ?? '');
+        } catch (PDOException $e) {
+            self::$UltimoError = $e->getMessage();
         }
+        error_log('Error SQL al editar docente: ' . self::$UltimoError);
+        return 'error';
     }
 
     /* CAMBIAR ESTADO DEL DOCENTE (ELIMINAR LÓGICO) */

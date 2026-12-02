@@ -36,6 +36,14 @@ if (isset($_POST['buscarPatron'])) {
     exit;
 }
 
+// "Nuevo docente": al escribir el C.I. se avisa si ya es docente o se traen los datos
+// de su registro como estudiante para autocompletar el formulario
+if (isset($_POST['buscarCi'])) {
+    $ci = preg_replace('/[^A-Za-z0-9-]/', '', (string)$_POST['buscarCi']);
+    echo json_encode(['success' => true] + DocentesModelo::DatosPorCiModelo($ci));
+    exit;
+}
+
 echo json_encode([
     'success' => false,
     'mensaje' => 'Acción no reconocida'

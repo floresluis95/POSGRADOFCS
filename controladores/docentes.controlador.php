@@ -253,8 +253,14 @@ private function ConstruirFilaDocente($Docente, $numero)
         if ($existe == true) {
             self::AvisoRegistroDocente('ERROR!', 'El Docente ya esta registrado en el sistema', 'error', $volverModulos, $programaVolver, false);
         } else {
-            // Llama a la función del modelo con el array de datos
-            $resultado = DocentesModelo::RegistrarDocenteModelo($DatosDocente);
+            // Llama a la función del modelo con el array de datos (si algo falla, igual se avisa)
+            try {
+                $resultado = DocentesModelo::RegistrarDocenteModelo($DatosDocente);
+            } catch (Throwable $e) {
+                DocentesModelo::$UltimoError = $e->getMessage();
+                error_log('Registrar docente: ' . $e->getMessage());
+                $resultado = 'error';
+            }
 
             if ($resultado == 'exitoso') {
                 $mensaje = $volverModulos
@@ -343,7 +349,13 @@ private function ConstruirFilaDocente($Docente, $numero)
                 "Region"            => isset($_POST['editRegion']) ? strtoupper(htmlspecialchars(trim($_POST['editRegion']))) : null
             );
 
-            $resultado = DocentesModelo::EditarDocenteModelo($DatosDocente);
+            try {
+                $resultado = DocentesModelo::EditarDocenteModelo($DatosDocente);
+            } catch (Throwable $e) {
+                DocentesModelo::$UltimoError = $e->getMessage();
+                error_log('Editar docente: ' . $e->getMessage());
+                $resultado = 'error';
+            }
 
             if ($resultado == 'exitoso') {
                 echo '<script src="vistas/recursos/sweetalert.min.js"></script>
@@ -356,7 +368,7 @@ private function ConstruirFilaDocente($Docente, $numero)
             } else {
                 echo '<script src="vistas/recursos/sweetalert.min.js"></script>
                       <script>
-                      swal("ERROR!", "No se pudo actualizar los datos del docente", "error")
+                      swal("ERROR!", ' . json_encode('No se pudo actualizar los datos del docente. ' . self::MotivoErrorDocente()) . ', "error")
                       .then(function () {
                           location.href="docentes";
                       });

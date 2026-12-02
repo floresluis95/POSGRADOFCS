@@ -228,8 +228,9 @@ $csrf_token = bin2hex(random_bytes(32));
                             <div class="form-group">
                                 <label for="inputCi"><i class="fas fa-id-card text-primary"></i> C.I. *</label>
                                 <input type="text" id="inputCi" name="Ci" class="form-control"
-                                       placeholder="1234567" required pattern="[0-9]{6,12}" maxlength="12">
+                                       placeholder="1234567" required pattern="[0-9]{6,12}" maxlength="12" autocomplete="off">
                                 <div class="invalid-feedback">Ingrese un CI válido.</div>
+                                <small class="text-muted d-block mt-1">Si ya está en el sistema como estudiante, sus datos se llenan solos.</small>
                             </div>
                         </div>
                         <div class="col-md-4">
@@ -262,6 +263,9 @@ $csrf_token = bin2hex(random_bytes(32));
                     <h4 class="form-section">
                         <i class="fas fa-user mr-2"></i> Datos Personales
                     </h4>
+
+                    <!-- Aviso al escribir el C.I.: ya es docente / fue estudiante (datos autollenados) -->
+                    <div id="avisoCiDocente" class="alert mb-3" style="display:none;"></div>
 
                     <!-- Nombre y fecha -->
                     <div class="row">
@@ -309,15 +313,15 @@ $csrf_token = bin2hex(random_bytes(32));
                                 <label for="cedulaProfesional"><i class="fas fa-certificate text-info"></i> Cédula Profesional</label>
                                 <input type="text" id="cedulaProfesional" name="CedulaProfesional" class="form-control"
                                        placeholder="Ej: CP-1234" maxlength="30">
+                                <small class="text-muted d-block mt-1">Opcional.</small>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="form-group">
-                                <label for="matriculaNacional"><i class="fas fa-id-badge text-danger"></i> Matrícula Nacional <span id="matriculaNacionalAsterisco">*</span></label>
+                                <label for="matriculaNacional"><i class="fas fa-id-badge text-info"></i> Matrícula Nacional</label>
                                 <input type="text" id="matriculaNacional" name="MatriculaNacional" class="form-control"
-                                       required placeholder="Ej: MN-1234" maxlength="30">
-                                <div class="invalid-feedback">Ingrese la matrícula nacional.</div>
-                                <small class="text-muted d-block mt-1">Distinta de la cédula profesional. Solo aplica a profesionales nacionales.</small>
+                                       placeholder="Ej: MN-1234" maxlength="30">
+                                <small class="text-muted d-block mt-1">Opcional. Distinta de la cédula profesional; solo para profesionales nacionales.</small>
                             </div>
                         </div>
                         <div class="col-md-4">
@@ -577,7 +581,8 @@ $csrf_token = bin2hex(random_bytes(32));
             .credenciales-policy-item strong {
               color: #33415c;
             }
-          </style>
+              #formNuevoDocente .pp-autollenado { background-color: #ecfdf5; border-color: #34d399; }
+</style>
 
           <input type="hidden" id="docente_id" name="docente_id">
           <input type="hidden" id="docente_ci" name="docente_ci">
@@ -819,9 +824,9 @@ $csrf_token = bin2hex(random_bytes(32));
                         </div>
                         <div class="col-md-4">
                             <div class="form-group">
-                                <label for="editMatriculaNacional"><i class="fas fa-id-badge text-danger"></i> Matrícula Nacional <span id="editMatriculaNacionalAsterisco">*</span></label>
+                                <label for="editMatriculaNacional"><i class="fas fa-id-badge text-info"></i> Matrícula Nacional <small class="text-muted">(opcional)</small></label>
                                 <input type="text" id="editMatriculaNacional" name="editMatriculaNacional" class="form-control"
-                                       required placeholder="Ej: MN-1234" maxlength="30">
+                                       placeholder="Ej: MN-1234" maxlength="30">
                                 <small class="text-muted d-block mt-1">Distinta de la cédula profesional. Solo aplica a profesionales nacionales.</small>
                             </div>
                         </div>
@@ -1551,17 +1556,136 @@ jQuery(document).ready(function() {
     jQuery('#ModalInsertarDocente').modal('show');
 });
 
+// Antes el navegador solo marcaba en rojo el campo (a veces fuera de la vista) y parecía
+// que "Guardar" no hacía nada: ahora se avisa qué falta y se lleva al primer campo.
+function avisarCamposInvalidos(form) {
+    var invalidos = Array.prototype.filter.call(form.querySelectorAll('input, select, textarea'), function (el) {
+        return !el.disabled && el.willValidate && !el.checkValidity();
+    });
+    if (!invalidos.length) return;
+    var nombres = invalidos.map(function (el) {
+        var label = el.id ? form.querySelector('label[for="' + el.id + '"]') : null;
+        var texto = label ? label.textContent.replace('*', '').trim() : (el.name || 'Campo');
+        var feedback = el.parentNode.querySelector('.invalid-feedback');
+        var motivo = el.validity.valueMissing ? 'falta llenarlo' : (feedback ? feedback.textContent.trim() : 'formato no válido');
+        return '<li><strong>' + jQuery('<div>').text(texto).html() + '</strong>: ' + jQuery('<div>').text(motivo).html() + '</li>';
+    });
+    var primero = invalidos[0];
+    var irAlPrimero = function () {
+        primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(function () { primero.focus(); }, 300);
+    };
+    if (window.Swal && Swal.fire) {
+        Swal.fire({
+            title: 'Revise estos datos',
+            html: '<ul style="text-align:left;margin:0;padding-left:20px;">' + nombres.join('') + '</ul>',
+            type: 'warning',
+            confirmButtonText: 'Corregir'
+        }).then(irAlPrimero);
+    } else if (typeof window.swal === 'function') {
+        // Esta página usa el sweetalert antiguo (swal con "content")
+        var lista = document.createElement('ul');
+        lista.style.cssText = 'text-align:left;margin:0;padding-left:20px;';
+        lista.innerHTML = nombres.join('');
+        swal({ title: 'Revise estos datos', content: lista, icon: 'warning', button: 'Corregir' }).then(irAlPrimero);
+    } else {
+        alert('Revise estos datos:\n' + nombres.map(function (n) { return '- ' + jQuery('<div>').html(n).text(); }).join('\n'));
+        irAlPrimero();
+    }
+}
+
+// ---------- Autocompletar por C.I. ----------
+// Si la persona ya es docente se avisa (no se puede registrar dos veces). Si fue estudiante,
+// se llenan sus datos (los puede corregir) y queda registrada también como docente.
+var ultimoCiConsultado = '';
+var camposAutollenados = [];
+function limpiarAutollenado() {
+    camposAutollenados.forEach(function (sel) { jQuery(sel).val('').removeClass('pp-autollenado'); });
+    camposAutollenados = [];
+}
+function avisoCi(html, clase) {
+    var $a = jQuery('#avisoCiDocente');
+    if (!html) { $a.hide().empty(); return; }
+    // Un solo bloque: el tema pone los .alert en flex y partía el texto en columnas
+    $a.attr('class', 'alert mb-3 ' + clase).html('<div>' + html + '</div>').show();
+}
+function consultarCiDocente() {
+    var ci = jQuery.trim(jQuery('#inputCi').val());
+    if (ci === ultimoCiConsultado) return;
+    ultimoCiConsultado = ci;
+    limpiarAutollenado();
+    avisoCi('');
+    if (ci.length < 4) return;
+    jQuery.post('ajax/docentes.ajax.php', { buscarCi: ci }, null, 'json').done(function (r) {
+        if (!r || !r.success || jQuery.trim(jQuery('#inputCi').val()) !== ci) return;
+        var esc = function (t) { return jQuery('<div>').text(t == null ? '' : t).html(); };
+        if (r.tipo === 'docente') {
+            var d = r.docente;
+            avisoCi('<i class="fas fa-exclamation-triangle mr-1"></i> Este C.I. ya está registrado como docente: <strong>'
+                + esc([d.Nombre, d.Apaterno, d.Amaterno].join(' ')) + '</strong>'
+                + (String(d.Estado) === '0' ? ' (dado de baja)' : '') + '. Búsquelo en la lista de docentes.', 'alert-danger');
+            return;
+        }
+        if (r.tipo !== 'estudiante') return;
+        var e = r.estudiante;
+        // Solo se llena lo que está vacío y cumple el formato del formulario
+        var poner = function (sel, valor) {
+            var $c = jQuery(sel);
+            valor = valor == null ? '' : String(valor).trim();
+            if (!$c.length || !valor || $c.val()) return;
+            $c.val(valor);
+            if ($c[0].checkValidity && !$c[0].checkValidity()) { $c.val(''); return; }
+            $c.addClass('pp-autollenado').trigger('change');
+            camposAutollenados.push(sel);
+        };
+        poner('#inputComplemento', e.Complemento);
+        if (e.Exp && jQuery('#selectExpedido option[value="' + e.Exp + '"]').length) poner('#selectExpedido', e.Exp);
+        poner('#inputNombres', e.Nombre);
+        poner('#apaterno', e.Apaterno);
+        poner('#amaterno', e.Amaterno);
+        poner('#fechaNacimiento', e.FechaNacimiento ? String(e.FechaNacimiento).substring(0, 10) : '');
+        poner('#emailInput', e.Correo);
+        poner('#direccionInput', e.Direccion);
+        poner('#inputTelefono', e.Telefono);
+        poner('#inputCelular', e.Celular);
+        var programas = (r.programas || []).slice(0, 3).map(esc).join('; ') + ((r.programas || []).length > 3 ? '…' : '');
+        avisoCi('<i class="fas fa-user-graduate mr-1"></i> <strong>' + esc([e.Nombre, e.Apaterno, e.Amaterno].join(' '))
+            + '</strong> ya está en el sistema como estudiante' + (programas ? ' (' + programas + ')' : '') + '. '
+            + 'Se llenaron sus datos (en verde): revíselos y complete la especialidad. Se registrará también como docente; su cuenta de estudiante no cambia.', 'alert-info');
+    });
+}
+jQuery(document).on('blur change', '#inputCi', consultarCiDocente);
+jQuery(document).on('input', '#inputCi', function () {
+    clearTimeout(window.esperaCiDocente);
+    window.esperaCiDocente = setTimeout(consultarCiDocente, 600);
+});
+// Si corrige a mano un dato autollenado, ya no se borra al cambiar el C.I.
+jQuery(document).on('input change', '.pp-autollenado', function (ev) {
+    if (!ev.isTrigger) {
+        var id = '#' + this.id;
+        camposAutollenados = camposAutollenados.filter(function (s) { return s !== id; });
+        jQuery(this).removeClass('pp-autollenado');
+    }
+});
+jQuery(document).on('hidden.bs.modal', '#ModalInsertarDocente', function () {
+    ultimoCiConsultado = '';
+    camposAutollenados = [];
+    jQuery('#formNuevoDocente .pp-autollenado').removeClass('pp-autollenado');
+    avisoCi('');
+});
+
 // Validación del formulario de nuevo docente
 jQuery(document).ready(function() {
     const form = document.getElementById('formNuevoDocente');
 
     if (form) {
         form.addEventListener('submit', function(event) {
+            form.classList.add('was-validated');
             if (!form.checkValidity()) {
                 event.preventDefault();
                 event.stopPropagation();
+                avisarCamposInvalidos(form);
             }
-            form.classList.add('was-validated');
         }, false);
 
         // Mayúsculas automáticas (todos los datos del docente, excepto correo y menciones)
@@ -1621,7 +1745,6 @@ jQuery(document).ready(function() {
 
             // La Matrícula Nacional solo aplica a profesionales nacionales
             jQuery('#matriculaNacional').prop('required', false).prop('disabled', true).val('').removeClass('is-invalid');
-            jQuery('#matriculaNacionalAsterisco').hide();
 
             // El carnet/documento de identidad extranjero puede incluir letras y caracteres especiales
             // (pasaportes, cédulas extranjeras, etc.), a diferencia del C.I. boliviano que es solo numérico.
@@ -1646,9 +1769,8 @@ jQuery(document).ready(function() {
             // Habilitar de nuevo el campo "Expedido"
             jQuery('#selectExpedido').prop('required', true).prop('disabled', false);
 
-            // Habilitar de nuevo la Matrícula Nacional (obligatoria para nacionales)
-            jQuery('#matriculaNacional').prop('required', true).prop('disabled', false);
-            jQuery('#matriculaNacionalAsterisco').show();
+            // Habilitar de nuevo la Matrícula Nacional (opcional)
+            jQuery('#matriculaNacional').prop('required', false).prop('disabled', false);
 
             // Restaurar la validación numérica del C.I. boliviano
             jQuery('#inputCi').attr('pattern', '[0-9]{6,12}')
@@ -1691,7 +1813,6 @@ jQuery(document).ready(function() {
 
             // La Matrícula Nacional solo aplica a profesionales nacionales
             jQuery('#editMatriculaNacional').prop('required', false).prop('disabled', true).val('');
-            jQuery('#editMatriculaNacionalAsterisco').hide();
 
             // El celular extranjero no sigue el formato boliviano (8 dígitos, empieza
             // con 6 o 7): se admite más dígitos (códigos de país incluidos) y sin
@@ -1707,8 +1828,7 @@ jQuery(document).ready(function() {
             jQuery('#editExp').prop('required', true).prop('disabled', false);
 
             // Habilitar de nuevo la Matrícula Nacional (obligatoria para nacionales)
-            jQuery('#editMatriculaNacional').prop('required', true).prop('disabled', false);
-            jQuery('#editMatriculaNacionalAsterisco').show();
+            jQuery('#editMatriculaNacional').prop('required', false).prop('disabled', false);
 
             // Restaurar la validación del celular boliviano
             jQuery('#editCel').attr('pattern', '[6-7][0-9]{7}')
