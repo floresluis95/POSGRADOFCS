@@ -2080,7 +2080,8 @@ $(document).ready(function() {
 
   /* ===== Selectores (select2): alto uniforme, flecha y "×" centradas, texto largo recortado ===== */
   .md .select2-container--default .select2-selection--single,
-  #modalEditarModulo .select2-container--default .select2-selection--single {
+  #modalEditarModulo .select2-container--default .select2-selection--single,
+  #modalCopiarModulos .select2-container--default .select2-selection--single {
     height: 38px !important;
     display: flex !important;
     align-items: center !important;
@@ -2091,7 +2092,8 @@ $(document).ready(function() {
     background: #fff !important;
   }
   .md .select2-container--default .select2-selection--single .select2-selection__rendered,
-  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__rendered {
+  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__rendered,
+  #modalCopiarModulos .select2-container--default .select2-selection--single .select2-selection__rendered {
     flex: 1;
     line-height: 36px !important;
     padding: 0 56px 0 12px !important;
@@ -2102,13 +2104,17 @@ $(document).ready(function() {
     text-overflow: ellipsis;
   }
   .md .select2-container--default .select2-selection--single .select2-selection__placeholder,
-  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__placeholder { color: #9aa3b2 !important; }
+  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__placeholder,
+  #modalCopiarModulos .select2-container--default .select2-selection--single .select2-selection__placeholder { color: #9aa3b2 !important; }
   .md .select2-container--default .select2-selection--single .select2-selection__arrow:before,
   #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__arrow:before,
+  #modalCopiarModulos .select2-container--default .select2-selection--single .select2-selection__arrow:before,
   .md .select2-container--default .select2-selection--single .select2-selection__arrow b,
-  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__arrow b { color: #6b7280 !important; border-top-color: #6b7280 !important; }
+  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__arrow b,
+  #modalCopiarModulos .select2-container--default .select2-selection--single .select2-selection__arrow b { color: #6b7280 !important; border-top-color: #6b7280 !important; }
   .md .select2-container--default .select2-selection--single .select2-selection__arrow,
-  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__arrow {
+  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__arrow,
+  #modalCopiarModulos .select2-container--default .select2-selection--single .select2-selection__arrow {
     position: absolute !important;
     top: 50% !important;
     right: 8px !important;
@@ -2122,7 +2128,8 @@ $(document).ready(function() {
     color: #6b7280;
   }
   .md .select2-container--default .select2-selection--single .select2-selection__clear,
-  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__clear {
+  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__clear,
+  #modalCopiarModulos .select2-container--default .select2-selection--single .select2-selection__clear {
     position: absolute !important;
     top: 50% !important;
     right: 30px !important;
@@ -2138,11 +2145,14 @@ $(document).ready(function() {
     z-index: 1;
   }
   .md .select2-container--default .select2-selection--single .select2-selection__clear:hover,
-  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__clear:hover { color: #991b1b; }
+  #modalEditarModulo .select2-container--default .select2-selection--single .select2-selection__clear:hover,
+  #modalCopiarModulos .select2-container--default .select2-selection--single .select2-selection__clear:hover { color: #991b1b; }
   .md .select2-container--focus .select2-selection--single,
   #modalEditarModulo .select2-container--focus .select2-selection--single,
+  #modalCopiarModulos .select2-container--focus .select2-selection--single,
   .md .select2-container--open .select2-selection--single,
-  #modalEditarModulo .select2-container--open .select2-selection--single {
+  #modalEditarModulo .select2-container--open .select2-selection--single,
+  #modalCopiarModulos .select2-container--open .select2-selection--single {
     border-color: #1e3c72 !important;
     box-shadow: 0 0 0 3px rgba(30, 60, 114, .12);
   }
