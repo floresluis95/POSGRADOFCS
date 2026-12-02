@@ -16,6 +16,20 @@ $csrf_token = bin2hex(random_bytes(32));
 
 <body class="kt-page--loading-enabled kt-page--loading kt-quick-panel--right kt-demo-panel--right kt-offcanvas-panel--right kt-header--fixed kt-header--minimize-menu kt-header-mobile--fixed kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left kt-aside--fixed kt-page--loading">
 <!-- Estilos compartidos de Estudiantes, Docentes y Usuarios (antes un <style> copiado en cada vista).     Van al inicio para que la página no se vea sin estilo al cargar. --><link rel="stylesheet" href="vistas/recursos/assets/css/gestion-registros.css?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/css/gestion-registros.css'); ?>">
+<style id="select2-estudiante-invalido">
+.was-validated select:invalid + .select2-container .select2-selection { border-color: #dc3545 !important; }
+.was-validated select:valid + .select2-container .select2-selection { border-color: #28a745 !important; }
+.was-validated select:invalid ~ .invalid-feedback { display: block; }
+/* buscador dentro de un grupo con el botón "+": el buscador ocupa el resto y el botón queda al lado */
+.input-group > select + .select2-container { flex: 1 1 auto; width: 1% !important; }
+/* el menú del buscador se ubica respecto a su campo y no se recorta en el borde de la ventana */
+#ModalInsertarEstudiante .form-group, #ModalEditarEstudiante .form-group { position: relative; }
+#ModalInsertarEstudiante .modal-content, #ModalEditarEstudiante .modal-content { overflow: visible !important; }
+#ModalInsertarEstudiante .modal-header, #ModalEditarEstudiante .modal-header { border-radius: 15px 15px 0 0; }
+#ModalInsertarEstudiante .modal-footer, #ModalEditarEstudiante .modal-footer { border-radius: 0 0 15px 15px; }
+#ModalInsertarEstudiante .select2-dropdown, #ModalEditarEstudiante .select2-dropdown { z-index: 1060; }
+.input-group > select + .select2-container .select2-selection { border-top-right-radius: 0; border-bottom-right-radius: 0; height: 100%; }
+</style>
   <div id="kt_header_mobile" class="kt-header-mobile  kt-header-mobile--fixed " >
     <div class="kt-header-mobile__logo">
       <a href="panel">
@@ -958,7 +972,29 @@ if (document.readyState === 'loading') {
 // NOTA: se usa window 'load' (en vez de jQuery(document).ready) porque jQuery
 // se imprime más abajo en el HTML final de la página; para cuando el evento
 // 'load' dispara, ya está disponible.
+// Select con buscador (Select2) en Nuevo y Editar estudiante. El menú se cuelga del
+// propio campo (no de la ventana): así se abre justo debajo aunque la ventana esté
+// desplazada, y el buscador recibe el teclado dentro del modal.
+function iniciarBuscadoresEstudiante() {
+    if (!jQuery.fn.select2) return;
+    [
+        ['#selectExpedido, #Lugarn, #IdProfesion, #IdUniversidad', '#ModalInsertarEstudiante'],
+        ['#selectExpedidoEditar, #LugarnEditar, #IdProfesionEditar, #IdUniversidadEditar', '#ModalEditarEstudiante']
+    ].forEach(function (par) {
+        jQuery(par[0]).each(function () {
+            if (jQuery(this).hasClass('select2-hidden-accessible')) return;
+            jQuery(this).select2({
+                width: '100%',
+                placeholder: 'Seleccione o escriba para buscar…',
+                dropdownParent: jQuery(this).parent(),
+                language: { noResults: function () { return 'No hay coincidencias'; } }
+            });
+        });
+    });
+}
+
 window.addEventListener('load', function() {
+    iniciarBuscadoresEstudiante();
     const form = document.getElementById('formNuevoEstudiante');
 
     if (form) {
@@ -1009,6 +1045,30 @@ window.addEventListener('load', function() {
     // ============================================
     const $btnGuardarEstudiante = jQuery('#formNuevoEstudiante button[type="submit"]');
 
+    // El C.I. es de un DOCENTE: se llenan sus datos personales (editables). Universidad,
+    // profesión, fecha de egreso, etc. no están en docente y se completan a mano.
+    function llenarDesdeDocente(d) {
+        var celular = String(d.Celular || '');
+        jQuery('#inputCi').val(d.Ci || '');
+        jQuery('#inputComplemento').val(d.Complemento || '');
+        if (d.Exp && jQuery('#selectExpedido option[value="' + d.Exp + '"]').length) jQuery('#selectExpedido').val(d.Exp).trigger('change.select2');
+        jQuery('#inputNombres').val(d.Nombre || '');
+        jQuery('#apaterno').val(d.Apaterno || '');
+        jQuery('#amaterno').val(d.Amaterno || '');
+        if (d.FechaNacimiento) jQuery('#fechaNacimiento').val(String(d.FechaNacimiento).substring(0, 10)).trigger('change');
+        jQuery('#emailInput').val(d.Correo || '');
+        jQuery('#inputTelefono').val(d.Telefono || '');
+        // el celular del estudiante es de Bolivia (8 dígitos): uno extranjero se deja para escribirlo
+        jQuery('#inputCelular').val(/^[67][0-9]{7}$/.test(celular) ? celular : '');
+        jQuery('#direccionInput').val(d.Direccion || '');
+    }
+    function avisoDocenteComoEstudiante(d) {
+        return 'Este C.I. es del docente ' + [d.Nombre, d.Apaterno, d.Amaterno].filter(Boolean).join(' ') +
+            '. Se llenaron sus datos personales: revíselos y complete universidad, profesión y fecha de egreso.' +
+            (d.EsExtranjero == '1' ? ' Es extranjero: revise el expedido y el celular.' : '') +
+            ' Su cuenta de estudiante será aparte de la de docente.';
+    }
+
     function verificarCiNuevoEstudiante() {
         const ci = jQuery('#buscarPorCiNuevoEstudiante').val().trim();
 
@@ -1038,6 +1098,11 @@ window.addEventListener('load', function() {
                     );
                     $btnGuardarEstudiante.prop('disabled', true);
                     Swal.fire({ type: 'error', title: 'Ya existe', text: 'Ese CI ya está registrado como ' + nombreExistente + '. No puede registrarlo de nuevo.' });
+                } else if (resp.docente) {
+                    llenarDesdeDocente(resp.docente);
+                    jQuery('#estadoBusquedaCiNuevoEstudiante').html('<span class="badge badge-info"><i class="fa fa-chalkboard-teacher"></i> Es docente: datos traídos</span>');
+                    $btnGuardarEstudiante.prop('disabled', false);
+                    Swal.fire({ type: 'info', title: 'Docente registrado', text: avisoDocenteComoEstudiante(resp.docente) });
                 } else {
                     jQuery('#estadoBusquedaCiNuevoEstudiante').html('<span class="badge badge-success"><i class="fa fa-check"></i> CI disponible</span>');
                     jQuery('#inputCi').val(ci);
@@ -1131,7 +1196,7 @@ window.addEventListener('load', function() {
                         jQuery('<option></option>').attr('value', prof.IdProfesion).text(prof.NombreProfesion)
                     );
                 }
-                $selectProfesionDestino.val(prof.IdProfesion);
+                $selectProfesionDestino.val(prof.IdProfesion).trigger('change');
 
                 jQuery('#ModalNuevaProfesionEstudiante').modal('hide');
                 if (resp.duplicado) {
@@ -1292,6 +1357,7 @@ window.addEventListener('load', function() {
                 actualizarTipoUniversidad(jQuery('#IdUniversidadEditar'), jQuery('#IdUniversidadTipoEditar'));
                 jQuery('#FechaEgresoEditar').val(est.FechaEgreso ? est.FechaEgreso.substring(0, 10) : '');
                 validarFechaEgreso(jQuery('#fechaNacimientoEditar'), jQuery('#FechaEgresoEditar'), jQuery('#FechaEgresoEditarMensaje'));
+                jQuery('#selectExpedidoEditar, #LugarnEditar, #IdProfesionEditar, #IdUniversidadEditar').trigger('change.select2');
 
                 jQuery('#ModalEditarEstudiante').modal('show');
             },

@@ -81,6 +81,22 @@ class EstudiantesModelos
     }
 
     /* BUSCAR POR CI */
+    /**
+     * Un docente que quiere cursar un programa: si el C.I. no es de un estudiante pero
+     * sí de un docente, se devuelven sus datos personales para llenar el formulario
+     * (no se copia nada solo: el estudiante se registra igual, con su propia cuenta).
+     */
+    public static function DocentePorCiParaEstudianteModelo($ci)
+    {
+        $stmt = Conexion::Conectar()->prepare(
+            "SELECT DocenteID, Ci, Complemento, Exp, Nombre, Apaterno, Amaterno, FechaNacimiento,
+                    Correo, Direccion, Tel AS Telefono, Cel AS Celular, EsExtranjero, Pais
+             FROM docente WHERE TRIM(Ci) = TRIM(:ci) LIMIT 1"
+        );
+        $stmt->execute([':ci' => trim((string)$ci)]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
     public static function BuscarEstudianteModelo($ciestudiante)
     {
         $stmt = Conexion::Conectar()->prepare("
