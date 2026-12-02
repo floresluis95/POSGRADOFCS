@@ -99,27 +99,44 @@ export async function registrarEstudiante(page, cambios = {}) {
  * Pre-registro (orden de pago de matrícula) tal como lo envía el formulario de la
  * página Pre-Registro. Devuelve el HTML de respuesta.
  */
+/** Total de la orden como lo calcula el Paso 3 (y el servidor, CalcularPlanPreregistro). */
+export function montoOrdenPreregistro(datos) {
+  const r2 = (m) => Math.round(m * 100) / 100;
+  const matricula = Number(datos.montoMatricula);
+  if (datos.tipoPagoCodigo !== 'CONTADO') return r2(matricula);
+  const base = r2(matricula + Number(datos.montoColegiatura));
+  return r2(base - r2(base * Number(datos.porcentajeContado || 0) / 100));
+}
+
+/**
+ * Pre-Registro por el formulario, con los campos del Paso 3 (plan de pago, 2026-12-02):
+ * matrícula y total del programa (los tres planes) y % (Al contado). El N° de cuotas
+ * sale de Plan de pagos y la cuota la calcula el servidor. Por defecto, los montos
+ * del programa: su matrícula y su costo.
+ * montoAPagar se calcula como en la pantalla, salvo que la prueba lo fije.
+ */
 export async function preregistrar(page, estudianteID, cambios = {}) {
   const matricula = Number(valor(`SELECT CostoMatricula FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`));
-  return enviarFormulario(page, 'preregistro', {
+  const costo = Number(valor(`SELECT Costo FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`));
+  // Al Contado la orden única cobra el programa (y la matrícula): cuenta de CUOTAS
+  const tipoCuenta = cambios.tipoPagoCodigo === 'CONTADO' ? 'CUOTAS' : 'MATRICULA';
+  const datos = {
     registrarOrdenPago: '1',
     paginaRedirect: 'preregistro',
     idcliente: String(estudianteID),
     programa: String(PROGRAMA_ID),
-    ProgramaCuentaID: valor(`SELECT ProgramaCuentaID FROM programacuenta WHERE ProgramaID = ${PROGRAMA_ID} AND TipoCuenta = 'MATRICULA' AND Estado = 1 LIMIT 1`),
-    montoAPagar: matricula.toFixed(2),
+    ProgramaCuentaID: valor(`SELECT ProgramaCuentaID FROM programacuenta WHERE ProgramaID = ${PROGRAMA_ID} AND TipoCuenta = '${tipoCuenta}' AND Estado = 1 ORDER BY Principal DESC LIMIT 1`),
     // Fecha local (no UTC): desde las 20:00 de Bolivia la UTC ya es "mañana" y el
     // servidor no acepta órdenes con fecha futura
     fechaInscripcion: new Date().toLocaleDateString('sv-SE'),
-    pagoCompleto: '0',
     tipoPagoCodigo: 'REGULAR',
-    tipoPago: 'PLAN REGULAR',
-    // Al Contado admite hasta 3 cuotas
-    numeroCuotas: cambios.tipoPagoCodigo === 'CONTADO' ? '3' : '10',
-    porcentajeDescuento: '0',
-    pagarMatricula: '1',
+    montoMatricula: matricula.toFixed(2),
+    montoColegiatura: costo.toFixed(2),
+    porcentajeContado: '0',
     ...cambios,
-  });
+  };
+  if (!('montoAPagar' in cambios)) datos.montoAPagar = montoOrdenPreregistro(datos).toFixed(2);
+  return enviarFormulario(page, 'preregistro', datos);
 }
 
 /** Orden de matrícula PENDIENTE más reciente del estudiante. */

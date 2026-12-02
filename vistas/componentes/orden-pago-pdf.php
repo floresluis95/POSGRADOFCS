@@ -33,7 +33,7 @@ try {
         SELECT
             e.EstudianteID, e.Nombre, e.Apaterno, e.Amaterno, e.Ci, e.Complemento, e.Exp, e.Correo, e.Celular,
             op.IdOrdenPago, op.NumeroOrden, op.ProgramaID, op.idinscripcion, op.FechaGeneracion,
-            op.MontoTotal, op.MontoFinal, op.MontoDescuento, op.PorcentajeDescuento, op.PagoCompleto,
+            op.MontoTotal, op.MontoFinal, op.MontoDescuento, op.PorcentajeDescuento, op.PagoCompleto, op.CostoMatricula,
             op.Observaciones, op.NombreFactura, op.NitCiFactura, op.Firma, op.ProgramaCuentaID, op.GeneradaPorEstudiante,
             p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Version, p.NumeroTramite
         FROM ordenpago op
@@ -74,7 +74,8 @@ try {
     // Cuenta bancaria a la que se debe depositar: la elegida al generar la orden
     // (ProgramaCuentaID) o, si no hay, la cuenta principal del programa para el tipo
     // que corresponda (CUOTAS o MATRICULA); por último, el N° de trámite del programa.
-    $tipoCuenta = $esClinica ? 'CLINICA' : ($esCuota ? 'CUOTAS' : 'MATRICULA');
+    // Al Contado sin matrícula (PagoCompleto) la orden cobra el programa: cuenta de CUOTAS
+    $tipoCuenta = $esClinica ? 'CLINICA' : (($esCuota || (int)($orden['PagoCompleto'] ?? 0) === 1) ? 'CUOTAS' : 'MATRICULA');
     $numeroCuentaDeposito = null;
 
     if (!empty($orden['ProgramaCuentaID'])) {
@@ -129,7 +130,8 @@ try {
         $programaTexto = $orden['NombrePrograma'] . "\n" . etiquetaCuotaOrdenPago($numeroCuota, $totalCuotas);
         $version = !empty($orden['Version']) ? $orden['Version'] : 'V-1';
     } else {
-        $programaTexto = textoProgramaOrdenPago($orden['GradoAcademico'], $orden['NombrePrograma'], $orden['Version'], (int)$orden['PagoCompleto'] === 1);
+        $programaTexto = textoProgramaOrdenPago($orden['GradoAcademico'], $orden['NombrePrograma'], $orden['Version'], (int)$orden['PagoCompleto'] === 1,
+            (int)$orden['PagoCompleto'] === 1 && floatval($orden['CostoMatricula'] ?? 0) > 0);
         $version = $orden['Version'] ?: '';
     }
 

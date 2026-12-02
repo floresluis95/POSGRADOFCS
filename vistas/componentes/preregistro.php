@@ -139,11 +139,11 @@ kt-aside--fixed kt-page--loading">
                   <div class="pr-inicio">
                     <div class="pr-inicio-texto">
                       <div class="pr-inicio-titulo">Pre-Registro de matrícula</div>
-                      <p>Registre al estudiante y genere su orden de pago de matrícula en cuatro pasos.</p>
+                      <p>Registre al estudiante, elija su plan de pago y genere la orden en cuatro pasos.</p>
                       <ol class="pr-inicio-pasos">
                         <li><span>1</span> Estudiante</li>
                         <li><span>2</span> Programa</li>
-                        <li><span>3</span> Orden de pago</li>
+                        <li><span>3</span> Plan de pago</li>
                         <li><span>4</span> Confirmar</li>
                       </ol>
                     </div>
@@ -555,7 +555,7 @@ kt-aside--fixed kt-page--loading">
                         <div class="modal-header wizard-modal-header">
                           <div>
                             <div class="wizard-paso-texto">Pre-Registro · Paso 3 de 4</div>
-                            <h5 class="modal-title text-white">Orden de Pago de Matrícula</h5>
+                            <h5 class="modal-title text-white">Plan de Pago</h5>
                           </div>
                           <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
                         </div>
@@ -567,150 +567,122 @@ kt-aside--fixed kt-page--loading">
                                  1) plan, 2) matrícula, 3) programa, 4) cuotas y 5) dónde depositar.
                                  Cada bloque muestra el costo de lista, lo que se cambia y el resultado. -->
 
-                            <!-- 1. Plan de pago (Plan Grupal: el grupo se arma aquí, con estudiantes del
-                                 mismo programa; cada integrante tiene su propia orden y sus descuentos) -->
+                            <!-- 1. Plan de pago: tres tarjetas grandes. Al elegir una aparecen solo sus campos,
+                                 con los montos por defecto del programa (todos editables). -->
                             <div class="orden-subseccion">
-                              <div class="orden-subseccion-titulo"><span class="orden-paso-num">1</span> Plan de pago</div>
-                              <div class="row align-items-end">
-                                <div class="col-md-5 form-group mb-2 mb-md-0">
-                                  <label for="tipoPagoCodigo">Plan</label>
-                                  <select class="form-control form-control-sm" id="tipoPagoCodigo" name="tipoPagoCodigo" form="formPreregistro">
-                                    <option value="REGULAR">REGULAR (EN CUOTAS)</option>
-                                    <option value="CONTADO">AL CONTADO</option>
-                                    <option value="GRUPAL">GRUPAL</option>
-                                  </select>
-                                </div>
-                                <div class="col-md-7 form-group mb-0" id="grupoCodigoGrupoPreregistro" style="display:none;">
-                                  <label for="codigoGrupo">Grupo</label>
-                                  <select class="form-control form-control-sm" id="codigoGrupo" name="codigoGrupo" form="formPreregistro">
-                                    <option value="">NUEVO GRUPO</option>
-                                  </select>
-                                  <div class="small text-muted mt-1">Elija un grupo ya armado de este programa o cree uno nuevo con este estudiante.</div>
-                                </div>
+                              <div class="orden-subseccion-titulo"><span class="orden-paso-num">1</span> Elija el plan de pago</div>
+                              <input type="hidden" id="tipoPagoCodigo" name="tipoPagoCodigo" form="formPreregistro" value="">
+                              <div class="planes-pago" role="radiogroup" aria-label="Plan de pago">
+                                <button type="button" class="plan-tarjeta" data-plan="REGULAR" role="radio" aria-checked="false">
+                                  <span class="plan-tarjeta-marca"><i class="fas fa-check-circle"></i></span>
+                                  <i class="fas fa-calendar-alt plan-tarjeta-icono"></i>
+                                  <span class="plan-tarjeta-titulo">A cuotas</span>
+                                  <span class="plan-tarjeta-texto">Paga la matrícula y después el programa en cuotas</span>
+                                </button>
+                                <button type="button" class="plan-tarjeta" data-plan="CONTADO" role="radio" aria-checked="false">
+                                  <span class="plan-tarjeta-marca"><i class="fas fa-check-circle"></i></span>
+                                  <i class="fas fa-money-bill-wave plan-tarjeta-icono"></i>
+                                  <span class="plan-tarjeta-titulo">Al contado</span>
+                                  <span class="plan-tarjeta-texto">Todo el programa de una vez, con descuento</span>
+                                </button>
+                                <button type="button" class="plan-tarjeta" data-plan="GRUPAL" role="radio" aria-checked="false">
+                                  <span class="plan-tarjeta-marca"><i class="fas fa-check-circle"></i></span>
+                                  <i class="fas fa-users plan-tarjeta-icono"></i>
+                                  <span class="plan-tarjeta-titulo">Grupal</span>
+                                  <span class="plan-tarjeta-texto">Grupo de 4 o más, con descuento grupal en la cuota</span>
+                                </button>
                               </div>
+                              <div class="small text-muted mt-2" id="textoElegirPlan"><i class="fa fa-hand-point-up"></i> Elija un plan para ver y ajustar sus montos.</div>
                             </div>
 
-                            <!-- 2. Matrícula: se cobra o no; con su % de descuento (se aplica a esta orden) -->
-                            <div class="orden-subseccion">
-                              <div class="orden-subseccion-titulo"><span class="orden-paso-num">2</span> Matrícula</div>
-                              <div class="row align-items-end">
-                                <div class="col-md-3 form-group mb-2 mb-md-0">
-                                  <label class="text-nowrap">Costo de matrícula</label>
-                                  <div class="form-control form-control-sm bg-light" id="paso3CostoMatricula">-</div>
-                                </div>
-                                <div class="col-md-3 form-group mb-2 mb-md-0" id="grupoPagoMatriculaPreregistro">
-                                  <label class="d-block">&nbsp;</label>
-                                  <!-- Recuadro del mismo alto que los demás campos, para que la casilla quede alineada -->
-                                  <div class="form-control form-control-sm casilla-matricula">
-                                    <div class="custom-control custom-checkbox">
-                                      <input type="checkbox" class="custom-control-input" id="pagarMatricula" name="pagarMatricula" form="formPreregistro" value="1" checked>
-                                      <label class="custom-control-label text-nowrap" for="pagarMatricula">Cobrar matrícula</label>
-                                    </div>
+                            <!-- 2. Montos del plan elegido. data-planes = en qué planes se ve cada campo. -->
+                            <div class="orden-subseccion" id="bloqueMontosPlan" style="display:none;">
+                              <div class="orden-subseccion-titulo"><span class="orden-paso-num">2</span> <span id="tituloMontosPlan">Montos</span></div>
+
+                              <!-- Plan Grupal: primero el grupo (existente o nuevo) y quiénes lo forman -->
+                              <div class="plan-campos grupo-plan" data-planes="GRUPAL">
+                                <div class="row align-items-end">
+                                  <div class="col-md-7 form-group mb-2">
+                                    <label for="codigoGrupo">Grupo</label>
+                                    <select class="form-control form-control-sm" id="codigoGrupo" name="codigoGrupo" form="formPreregistro">
+                                      <option value="">NUEVO GRUPO</option>
+                                    </select>
+                                  </div>
+                                  <div class="col-md-5 form-group mb-2">
+                                    <label>Integrantes</label>
+                                    <div class="form-control form-control-sm bg-light" id="conteoGrupo">-</div>
                                   </div>
                                 </div>
-                                <div class="col-md-2 form-group mb-2 mb-md-0" id="grupoDescuentoPreregistro">
-                                  <label for="porcentajeDescuento" class="text-nowrap">Descuento</label>
+                                <div class="grupo-miembros small" id="miembrosGrupo"></div>
+                                <div class="small mt-1 mb-2" id="avisoGrupo"></div>
+                              </div>
+
+                              <div class="row">
+                                <div class="col-md form-group mb-2">
+                                  <label for="montoMatricula" class="text-nowrap">Matrícula</label>
                                   <div class="input-group input-group-sm">
-                                    <input type="number" class="form-control form-control-sm" id="porcentajeDescuento" name="porcentajeDescuento" form="formPreregistro" min="0" max="100" step="0.01" value="0" required>
+                                    <div class="input-group-prepend"><span class="input-group-text">Bs.</span></div>
+                                    <input type="number" class="form-control monto-plan" id="montoMatricula" name="montoMatricula" form="formPreregistro" min="0" step="0.01" inputmode="decimal">
+                                  </div>
+                                  <div class="small text-muted mt-1" id="ayudaMatricula"></div>
+                                </div>
+                                <!-- Total del programa: el costo registrado en Programas; se edita solo para un descuento o aumento -->
+                                <div class="col-md form-group mb-2">
+                                  <label for="montoColegiatura" class="text-nowrap">Total del programa</label>
+                                  <div class="input-group input-group-sm">
+                                    <div class="input-group-prepend"><span class="input-group-text">Bs.</span></div>
+                                    <input type="number" class="form-control monto-plan font-weight-bold" id="montoColegiatura" name="montoColegiatura" form="formPreregistro" min="0.01" step="0.01" inputmode="decimal">
+                                  </div>
+                                  <div class="small text-muted mt-1" id="ayudaColegiatura"></div>
+                                </div>
+                                <div class="col-md form-group mb-2 plan-campos" data-planes="CONTADO">
+                                  <label for="porcentajeContado" class="text-nowrap">Descuento</label>
+                                  <div class="input-group input-group-sm">
+                                    <input type="number" class="form-control monto-plan" id="porcentajeContado" name="porcentajeContado" form="formPreregistro" min="0" max="100" step="0.01" inputmode="decimal">
                                     <div class="input-group-append"><span class="input-group-text">%</span></div>
                                   </div>
+                                  <div class="small text-muted mt-1" id="descuentoContadoBs">− Bs. 0,00</div>
                                 </div>
-                                <div class="col-md-4 form-group mb-0">
-                                  <label for="montoSoloMatricula" class="text-nowrap">Matrícula a pagar</label>
-                                  <div class="input-group input-group-sm orden-resumen-monto">
-                                    <div class="input-group-prepend"><span class="input-group-text">Bs.</span></div>
-                                    <input type="number" step="0.01" min="0" class="form-control font-weight-bold" id="montoSoloMatricula" readonly>
-                                  </div>
-                                </div>
-                              </div>
-                              <div class="small text-muted mt-1" id="textoMatriculaExonerada" style="display:none;">
-                                <i class="flaticon2-information"></i> Exonerada: no se cobra.
-                              </div>
-                              <!-- Al Contado sin matrícula: una sola orden por el programa completo -->
-                              <div class="alert alert-info py-2 px-3 mt-2 mb-0 small" id="avisoProgramaCompleto" style="display:none;"></div>
-                              <div class="small text-warning mt-1" id="avisoMatriculaEditable" style="display:none;">
-                                <i class="fa fa-unlock-alt"></i> Matrícula a pagar editable: universidad privada, extranjera o de convenio.
-                              </div>
-                              <!-- Cuánto sube o baja la matrícula frente a su costo, en % y en Bs. -->
-                              <div class="small mt-1" id="textoVariacionMatricula" style="display:none;"></div>
-                            </div>
-
-                            <!-- 3. Programa: su % de descuento queda en el plan al validar el voucher.
-                                 Para cambiar los descuentos después hay que anular y rehacer el pre-registro. -->
-                            <div class="orden-subseccion">
-                              <div class="orden-subseccion-titulo"><span class="orden-paso-num">3</span> Costo del programa</div>
-                              <div class="row align-items-end">
-                                <div class="col-md-3 form-group mb-2 mb-md-0">
-                                  <label class="text-nowrap">Costo del programa</label>
-                                  <div class="form-control form-control-sm bg-light" id="paso3CostoPrograma">-</div>
-                                </div>
-                                <!-- El total del programa (y con él las cuotas) puede bajar o subir -->
-                                <div class="col-md-5 form-group mb-2 mb-md-0" id="grupoDescuentoProgramaPreregistro">
-                                  <label for="porcentajeDescuentoPrograma" class="text-nowrap">Descuento o aumento</label>
+                                <div class="col-md form-group mb-2 plan-campos" data-planes="GRUPAL">
+                                  <label for="porcentajeGrupal" class="text-nowrap">Descuento grupal</label>
                                   <div class="input-group input-group-sm">
-                                    <div class="input-group-prepend">
-                                      <select class="custom-select custom-select-sm ajuste-programa" id="tipoAjustePrograma" name="tipoAjustePrograma" form="formPreregistro">
-                                        <option value="DESCUENTO">Descuento</option>
-                                        <option value="AUMENTO">Aumento</option>
-                                      </select>
-                                    </div>
-                                    <input type="number" class="form-control form-control-sm" id="porcentajeDescuentoPrograma" name="porcentajeDescuentoPrograma" form="formPreregistro" min="0" max="100" step="0.01" value="0" required>
+                                    <input type="number" class="form-control monto-plan" id="porcentajeGrupal" form="formPreregistro" min="0" max="100" step="0.01" inputmode="decimal">
                                     <div class="input-group-append"><span class="input-group-text">%</span></div>
                                   </div>
+                                  <div class="small text-muted mt-1">sobre el total del programa</div>
                                 </div>
-                                <div class="col-md-4 form-group mb-0">
-                                  <label for="montoProgramaConDescuento" class="text-nowrap">Total del programa a pagar</label>
-                                  <div class="input-group input-group-sm orden-resumen-monto">
-                                    <div class="input-group-prepend"><span class="input-group-text">Bs.</span></div>
-                                    <input type="number" class="form-control font-weight-bold" id="montoProgramaConDescuento" name="montoPrograma" form="formPreregistro" min="0.01" step="0.01" required>
-                                  </div>
-                                </div>
-                              </div>
-                              <!-- El total se puede poner con el % (descuento o aumento) o escribirlo en Bs.: en ese
-                                   caso el % se llena solo con el equivalente y aquí se dice cuánto baja o sube -->
-                              <div class="small text-muted mt-1" id="textoDescuentoPrograma">Ponga el % de descuento o aumento, o escriba directamente el total a pagar.</div>
-                            </div>
-
-                            <!-- 4. Cuotas del total del programa (Al Contado hasta 3). Con los módulos a la vista
-                                 se decide si cada cuota cubre un módulo o se cambia el N° de cuotas. El monto
-                                 sale redondeado (la última ajusta) y solo se cambia marcando "Modificar cuota". -->
-                            <div class="orden-subseccion" id="grupoCuotaPreregistro">
-                              <div class="orden-subseccion-titulo"><span class="orden-paso-num">4</span> Cuotas del programa</div>
-                              <div class="row align-items-end">
-                                <div class="col-md-3 form-group mb-2 mb-md-0">
-                                  <label class="text-nowrap">Módulos del programa</label>
-                                  <div class="form-control form-control-sm bg-light" id="modulosProgramaPaso3">-</div>
-                                </div>
-                                <div class="col-md-3 form-group mb-2 mb-md-0" id="grupoNumeroCuotasPreregistro">
+                                <!-- N° de cuotas: viene de Plan de pagos y se puede cambiar; solo cambia la cuota, nunca el total -->
+                                <div class="col-md form-group mb-2 plan-campos" data-planes="REGULAR GRUPAL">
                                   <label for="numeroCuotas" class="text-nowrap">N° de cuotas</label>
-                                  <input type="number" class="form-control form-control-sm" id="numeroCuotas" name="numeroCuotas" form="formPreregistro" min="1" max="60" step="1" value="1" required>
+                                  <input type="number" class="form-control form-control-sm font-weight-bold monto-plan" id="numeroCuotas" name="numeroCuotas" form="formPreregistro" min="1" max="60" step="1" inputmode="numeric">
+                                  <div class="small text-muted mt-1" id="ayudaCuotas"></div>
                                 </div>
-                                <div class="col-md-3 form-group mb-2 mb-md-0">
+                                <div class="col-md form-group mb-2 plan-campos" data-planes="REGULAR GRUPAL">
                                   <label for="montoCuota" class="text-nowrap">Monto por cuota</label>
-                                  <div class="input-group input-group-sm orden-resumen-monto">
+                                  <div class="input-group input-group-sm">
                                     <div class="input-group-prepend"><span class="input-group-text">Bs.</span></div>
-                                    <input type="number" class="form-control form-control-sm font-weight-bold" id="montoCuota" name="montoCuota" form="formPreregistro" min="0.01" step="0.01" readonly>
+                                    <input type="text" class="form-control bg-light font-weight-bold" id="montoCuota" readonly tabindex="-1">
                                   </div>
-                                </div>
-                                <div class="col-md-3 form-group mb-0">
-                                  <label class="d-block">&nbsp;</label>
-                                  <div class="form-control form-control-sm casilla-matricula">
-                                    <div class="custom-control custom-checkbox">
-                                      <input type="checkbox" class="custom-control-input" id="modificarCuota" name="modificarCuota" form="formPreregistro" value="1">
-                                      <label class="custom-control-label text-nowrap" for="modificarCuota">Modificar cuota</label>
-                                    </div>
-                                  </div>
+                                  <div class="small text-muted mt-1" id="ayudaCuota">Total ÷ N° de cuotas</div>
                                 </div>
                               </div>
-                              <div class="small text-muted mt-2" id="textoCuotasPrograma">Se paga en cuotas después de la matrícula.</div>
-                              <!-- Cuota modificada: cuánto sube o baja frente a la calculada -->
-                              <div class="small mt-1" id="textoVariacionCuota" style="display:none;"></div>
+
+                              <!-- Total en vivo: se recalcula con cada tecla -->
+                              <div class="plan-total" id="totalPlan">
+                                <div class="plan-total-formula" id="formulaPlan"></div>
+                                <div class="plan-total-monto"><span id="etiquetaTotalPlan">Total</span> <strong id="totalPlanMonto">Bs. 0,00</strong></div>
+                                <div class="plan-total-detalle" id="detallePlan"></div>
+                              </div>
+                              <div class="small text-danger mt-1" id="errorPlan" style="display:none;"></div>
+                              <div class="small text-warning mt-1" id="avisoUniversidadPrivada" style="display:none;">
+                                <i class="fa fa-university"></i> Universidad privada, extranjera o de convenio: la matrícula suele subir. Escriba el monto que corresponde.
+                              </div>
                               <div class="small mt-1" id="avisoModulosCuotas" style="display:none;"></div>
                             </div>
 
                             <!-- 5. Cuenta a la que se deposita la matrícula y fecha de la orden -->
                             <div class="orden-subseccion mb-0">
-                              <div class="orden-subseccion-titulo"><span class="orden-paso-num">5</span> Depósito de la matrícula</div>
+                              <div class="orden-subseccion-titulo"><span class="orden-paso-num">3</span> <span id="tituloDepositoPreregistro">Depósito de la matrícula</span></div>
                               <div class="row">
                                 <div class="col-md-8 form-group mb-2 mb-md-0">
                                   <label for="cuentaPago">Cuenta de depósito</label>
@@ -787,44 +759,39 @@ kt-aside--fixed kt-page--loading">
                             </table>
                           </div>
 
-                          <!-- Lo que se guarda del Paso 3, en el mismo orden en que se llenó -->
+                          <!-- Lo que se guarda del Paso 3: el plan y esta orden de pago -->
                           <div class="resumen-confirmacion-seccion">
                             <div class="resumen-confirmacion-titulo">3. Plan de pago</div>
                             <table class="table table-sm table-borderless mb-0 resumen-confirmacion-tabla">
                               <tbody>
                                 <tr><td>Plan</td><td id="resumenPlanPago">-</td></tr>
+                                <tr class="resumen-grupo"><td>Grupo</td><td id="resumenGrupo">-</td></tr>
+                                <tr class="resumen-grupo"><td>Ya en el grupo</td><td id="resumenIntegrantesGrupo">-</td></tr>
+                                <tr><td>Matrícula</td><td id="resumenMatricula">-</td></tr>
+                                <tr class="resumen-cuotas"><td>N° de cuotas</td><td id="resumenNumeroCuotas">-</td></tr>
+                                <tr class="resumen-cuotas"><td>Monto de cuota</td><td id="resumenMontoCuota">-</td></tr>
+                                <tr class="resumen-programa"><td>Total del programa</td><td id="resumenColegiatura">-</td></tr>
+                                <tr class="resumen-contado"><td>Base (matrícula + programa)</td><td id="resumenBase">-</td></tr>
+                                <tr><td>Descuento</td><td id="resumenDescuento">-</td></tr>
+                                <tr class="resumen-confirmacion-total"><td id="resumenEtiquetaTotal">Total final</td><td id="resumenTotalFinal">Bs. 0,00</td></tr>
                               </tbody>
                             </table>
                           </div>
 
                           <div class="resumen-confirmacion-seccion">
-                            <div class="resumen-confirmacion-titulo">4. Matrícula (esta orden de pago)</div>
+                            <div class="resumen-confirmacion-titulo">4. Esta orden de pago</div>
                             <table class="table table-sm table-borderless mb-0 resumen-confirmacion-tabla">
                               <tbody>
-                                <tr><td>Costo de matrícula</td><td id="resumenCostoMatricula">-</td></tr>
-                                <tr><td>Descuento / aumento</td><td id="resumenDescuentoMatricula">-</td></tr>
+                                <tr><td>Cobra</td><td id="resumenOrdenCobra">-</td></tr>
                                 <tr><td>Cuenta de depósito</td><td id="resumenCuentaPago">-</td></tr>
                                 <tr><td>Fecha de orden</td><td id="resumenFechaOrden">-</td></tr>
-                                <tr class="resumen-confirmacion-total"><td>Matrícula a pagar</td><td id="resumenMontoMatricula">Bs. 0,00</td></tr>
-                              </tbody>
-                            </table>
-                          </div>
-
-                          <div class="resumen-confirmacion-seccion">
-                            <div class="resumen-confirmacion-titulo">5. Programa y cuotas (después de la matrícula)</div>
-                            <table class="table table-sm table-borderless mb-0 resumen-confirmacion-tabla">
-                              <tbody>
-                                <tr><td>Costo del programa</td><td id="resumenCostoPrograma">-</td></tr>
-                                <tr><td>Descuento / aumento</td><td id="resumenDescuentoPrograma">-</td></tr>
-                                <tr><td>Módulos del programa</td><td id="resumenModulosPrograma">-</td></tr>
-                                <tr><td>Cuotas</td><td id="resumenCuotasPrograma">-</td></tr>
-                                <tr class="resumen-confirmacion-total"><td>Total del programa a pagar</td><td id="resumenMontoPrograma">Bs. 0,00</td></tr>
+                                <tr class="resumen-confirmacion-total"><td>Monto de la orden</td><td id="resumenMontoOrden">Bs. 0,00</td></tr>
                               </tbody>
                             </table>
                           </div>
                         </div>
                         <div class="modal-footer">
-                          <button type="button" class="btn btn-secondary" id="btnWizardPaso4Atras"><i class="fa fa-arrow-left"></i> Atrás</button>
+                          <button type="button" class="btn btn-secondary" id="btnWizardPaso4Atras"><i class="fa fa-pen"></i> Corregir</button>
                           <button type="submit" name="registrarOrdenPago" form="formPreregistro" class="btn btn-primary">
                             <i class="fa fa-check"></i> Confirmar y guardar
                           </button>
@@ -1098,6 +1065,30 @@ function iniciarPreregistro() {
         validarFechaEgreso();
     }
 
+    // El C.I. es de un DOCENTE: se llenan sus datos personales (editables). Universidad,
+    // profesión, fecha de egreso, etc. no están en docente y se completan a mano.
+    function llenarDesdeDocente(d) {
+        var celular = String(d.Celular || '');
+        $('#inputCi').val(d.Ci || '');
+        $('#inputComplemento').val(d.Complemento || '');
+        if (d.Exp && $('#selectExpedido option[value="' + d.Exp + '"]').length) $('#selectExpedido').val(d.Exp);
+        $('#inputNombres').val(d.Nombre || '');
+        $('#apaterno').val(d.Apaterno || '');
+        $('#amaterno').val(d.Amaterno || '');
+        if (d.FechaNacimiento) $('#fechaNacimiento').val(String(d.FechaNacimiento).substring(0, 10)).trigger('change');
+        $('#emailInput').val(d.Correo || '');
+        $('#inputTelefono').val(d.Telefono || '');
+        // el celular del estudiante es de Bolivia (8 dígitos): uno extranjero se deja para escribirlo
+        $('#inputCelular').val(/^[67][0-9]{7}$/.test(celular) ? celular : '');
+        $('#direccionInput').val(d.Direccion || '');
+    }
+    function avisoDocenteComoEstudiante(d) {
+        return 'Este C.I. es del docente ' + [d.Nombre, d.Apaterno, d.Amaterno].filter(Boolean).join(' ') +
+            '. Se llenaron sus datos personales: revíselos y complete universidad, profesión y fecha de egreso.' +
+            (d.EsExtranjero == '1' ? ' Es extranjero: revise el expedido y el celular.' : '') +
+            ' Su cuenta de estudiante será aparte de la de docente.';
+    }
+
     function buscarEstudiantePorCi() {
         const ci = $('#buscarPorCi').val().trim();
 
@@ -1133,7 +1124,13 @@ function iniciarPreregistro() {
                     limpiarCamposEstudiante(ci);
                     habilitarCamposEstudiante(true);
                     $('#selectedEstudianteID').val('');
-                    $('#estadoBusquedaEstudiante').html('<span class="badge badge-warning"><i class="fa fa-info-circle"></i> No existe, complete los datos para registrarlo</span>');
+                    if (resp.docente) {
+                        llenarDesdeDocente(resp.docente);
+                        $('#estadoBusquedaEstudiante').html('<span class="badge badge-info"><i class="fa fa-chalkboard-teacher"></i> Es docente: datos traídos, complete los que faltan</span>');
+                        swal("Docente registrado", avisoDocenteComoEstudiante(resp.docente), "info");
+                    } else {
+                        $('#estadoBusquedaEstudiante').html('<span class="badge badge-warning"><i class="fa fa-info-circle"></i> No existe, complete los datos para registrarlo</span>');
+                    }
                 }
 
                 $('#seccionPrograma').slideDown();
@@ -1292,32 +1289,17 @@ function iniciarPreregistro() {
 
     $('#IdUniversidad').on('change', actualizarTipoUniversidad);
 
-    // El costo de matrícula normalmente es fijo (costo del programa menos el
-    // descuento del plan). Si el estudiante egresó de una universidad PRIVADA,
-    // EXTRANJERA o DE CONVENIO, se habilita para editarlo a mano, ya que la
-    // coordinación suele cobrar un monto distinto en esos casos (solo las
-    // públicas mantienen el monto fijo). Sigue recalculándose con la fórmula
-    // normal como punto de partida; lo que cambia es que ahora se puede
-    // sobrescribir.
+    // Universidad PRIVADA, EXTRANJERA o DE CONVENIO: la matrícula suele subir. Solo se avisa;
+    // el monto se escribe a mano (la matrícula se puede editar en todos los planes).
     const tiposUniversidadMatriculaEditable = ['PRIVADA', 'EXTRANJERA', 'CONVENIO'];
-
+    var universidadConAumento = false; // var: actualizarPlan la lee
     function actualizarEditabilidadMatricula(tipoUniversidad) {
-        const esEditable = tiposUniversidadMatriculaEditable.includes(tipoUniversidad);
-        $('#montoSoloMatricula').prop('readonly', !esEditable);
-        $('#avisoMatriculaEditable').toggle(esEditable);
+        universidadConAumento = tiposUniversidadMatriculaEditable.includes(tipoUniversidad);
+        $('#avisoUniversidadPrivada').toggle(universidadConAumento && !!$('#tipoPagoCodigo').val());
     }
 
-    // Si el estudiante ya está seleccionado (autocompletado) al cargar la pestaña
-    // de pago, refleja de una vez si su universidad habilita el monto editable.
+    // Si el estudiante ya está seleccionado (autocompletado) al cargar la pestaña de pago
     actualizarEditabilidadMatricula($('#IdUniversidad').find('option:selected').data('tipo'));
-
-    // Edición manual del monto de matrícula (solo posible cuando no es readonly,
-    // es decir, universidad privada): se refleja de inmediato en el monto a pagar.
-    $('#montoSoloMatricula').on('input', function() {
-        if ($(this).prop('readonly') || $(this).prop('disabled')) return;
-        $('#montoAPagar').val($(this).val());
-        actualizarVariacionMatricula();
-    });
 
     $('#btnNuevaUniversidad').on('click', function() {
         $('#formNuevaUniversidad')[0].reset();
@@ -1458,301 +1440,228 @@ function iniciarPreregistro() {
     });
 
     // ============================================
-    // PASO 3: MONTO DE MATRÍCULA
-    // El backend (RegistrarPreregistroModelo) exige que este monto ya refleje el
-    // % de descuento de la matrícula (en todos los planes, aparte del % del programa).
-    // En cualquier plan, además, se puede exonerar la matrícula (checkbox
-    // "Cobrar matrícula"), dejando el monto en 0.
+    // PASO 3: PLAN DE PAGO (A cuotas / Al contado / Grupal)
+    // Se elige el plan con una tarjeta; aparecen solo sus campos, con los montos por
+    // defecto del programa (todos editables) y el total se recalcula al escribir.
+    // El servidor (OrdenPagoModelos::CalcularPlanPreregistro) hace las mismas cuentas
+    // y no guarda si su total no es el que se ve aquí.
     // ============================================
-    function porcentajeValido(selector) {
-        const valor = parseFloat($(selector).val()) || 0;
-        return Math.min(100, Math.max(0, valor));
+    const MINIMO_GRUPO = 4;
+    const MAX_CUOTAS = 60;
+    const NOMBRES_PLAN = { REGULAR: 'Plan a cuotas', CONTADO: 'Plan al contado', GRUPAL: 'Plan grupal' };
+    let modulosPrograma = 0;
+    let numeroCuotasPrograma = 0;          // N° de cuotas definido en Plan de pagos (0 = sin definir)
+    let numeroCuotasDefinido = false;
+    let gruposPrograma = [];   // grupos del programa con sus integrantes (listarGruposPrograma)
+    let codigoGrupoNuevo = ''; // código que llevará un grupo nuevo (GR-n-SIGLA)
+
+    function r2(valor) {
+        return Math.round(valor * 100) / 100;
     }
-
-    // Total del programa a pagar (lo que pactará el plan de cuotas): el costo con su
-    // % de descuento o de aumento (hasta 100%) o, si se escribió a mano en Bs., ese
-    // monto; entonces el % y "Descuento/Aumento" se llenan solos con el equivalente
-    // (el servidor guarda el monto exacto)
-    const MAX_AUMENTO_PROGRAMA = 100;
-    let totalProgramaManual = false;
-
-    function esAumentoPrograma() {
-        return $('#tipoAjustePrograma').val() === 'AUMENTO';
+    function formatoBs(valor) {
+        return 'Bs. ' + valor.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
-
-    function recalcularMontoPrograma() {
-        const costoPrograma = parseFloat($('#costoTotalPrograma').val()) || 0;
-        $('#paso3CostoPrograma').text(formatoBs(costoPrograma));
-        $('#montoProgramaConDescuento').attr('max', (costoPrograma * (1 + MAX_AUMENTO_PROGRAMA / 100)).toFixed(2));
-        if (!totalProgramaManual) {
-            const porcentaje = porcentajeValido('#porcentajeDescuentoPrograma') * (esAumentoPrograma() ? 1 : -1);
-            const monto = Math.round((costoPrograma + (costoPrograma * porcentaje / 100)) * 100) / 100;
-            $('#montoProgramaConDescuento').val(monto.toFixed(2));
-        }
-        actualizarTextoDescuentoPrograma();
-        recalcularCuota();
-    }
-
     function formatoPorcentaje(valor) {
-        return valor.toLocaleString('es-BO', { maximumFractionDigits: 2 }) + '%';
+        return valor.toLocaleString('es-BO', { maximumFractionDigits: 2 }) + ' %';
     }
-
-    // Cuánto sube o baja un monto frente a su base: "aumento de 20% (+ Bs. 300,00)"
-    // o "descuento de 10% (− Bs. 150,00)"; null si son iguales
+    // Cuánto sube o baja un monto frente a su base: "descuento de 10 % (− Bs. 150,00)"; null si son iguales
     function variacion(base, valor) {
-        const diferencia = Math.round((valor - base) * 100) / 100;
+        const diferencia = r2(valor - base);
         if (base <= 0 || Math.abs(diferencia) < 0.005) return null;
-        const porcentaje = Math.round(Math.abs(diferencia) * 10000 / base) / 100;
+        const porcentaje = r2(Math.abs(diferencia) * 100 / base);
         return {
             sube: diferencia > 0,
             texto: (diferencia > 0 ? 'aumento de ' : 'descuento de ') + formatoPorcentaje(porcentaje) +
                 ' (' + (diferencia > 0 ? '+ ' : '− ') + formatoBs(Math.abs(diferencia)) + ')'
         };
     }
-
-    // Matrícula a pagar frente al costo de matrícula (con % de descuento o escrita a
-    // mano en universidad privada, extranjera o de convenio)
-    function actualizarVariacionMatricula() {
-        const $texto = $('#textoVariacionMatricula');
-        const v = $('#pagarMatricula').is(':checked')
-            ? variacion(parseFloat($('#costoMatriculaPrograma').val()) || 0, parseFloat($('#montoSoloMatricula').val()) || 0)
-            : null;
-        if (!v) { $texto.hide(); return; }
-        $texto.toggleClass('text-warning', v.sube).toggleClass('text-muted', !v.sube).show()
-            .html('<i class="fa ' + (v.sube ? 'fa-arrow-up' : 'fa-arrow-down') + '"></i> Matrícula con ' + v.texto + ' sobre su costo.');
+    // Número escrito en un campo; null si está vacío o no es número
+    function numeroCampo(selector) {
+        const texto = String($(selector).val() || '').trim();
+        return texto === '' || isNaN(Number(texto)) ? null : r2(Number(texto));
     }
-
-    // Total del programa frente a su costo: v = descuento o aumento en % y Bs. (cuando
-    // el total se escribe a mano, el % es el equivalente redondeado)
-    function descuentoPrograma() {
-        const costo = parseFloat($('#costoTotalPrograma').val()) || 0;
-        const total = parseFloat($('#montoProgramaConDescuento').val()) || 0;
-        const diferencia = Math.round((total - costo) * 100) / 100;
-        return {
-            costo: costo, total: total, diferencia: diferencia,
-            porcentaje: costo > 0 ? Math.round(Math.abs(diferencia) * 10000 / costo) / 100 : 0,
-            v: variacion(costo, total)
-        };
+    function planElegido() {
+        return $('#tipoPagoCodigo').val() || '';
     }
-
-    function errorTotalPrograma() {
-        const d = descuentoPrograma();
-        if (d.total <= 0) return 'El total del programa a pagar debe ser mayor a 0.';
-        if (d.costo > 0 && d.diferencia * 100 / d.costo > MAX_AUMENTO_PROGRAMA + 0.005) {
-            return 'El aumento del programa no puede pasar del ' + MAX_AUMENTO_PROGRAMA + '% (hasta ' + formatoBs(d.costo * (1 + MAX_AUMENTO_PROGRAMA / 100)) + ').';
-        }
-        return '';
-    }
-
-    function actualizarTextoDescuentoPrograma() {
-        const d = descuentoPrograma();
-        const error = errorTotalPrograma();
-        let html;
-        if (error) html = error;
-        else if (!d.v) html = 'Sin descuento ni aumento. Ponga el % o escriba directamente el total a pagar.';
-        else html = '<i class="fa ' + (d.v.sube ? 'fa-arrow-up' : 'fa-arrow-down') + '"></i> ' +
-            (totalProgramaManual ? 'Total escrito a mano: ' : 'Programa con ') + d.v.texto + ' sobre su costo' +
-            (d.v.sube ? ': las cuotas suben.' : '.');
-        $('#textoDescuentoPrograma')
-            .toggleClass('text-danger', !!error)
-            .toggleClass('text-warning', !error && !!d.v && d.v.sube)
-            .toggleClass('text-muted', !error && !(d.v && d.v.sube))
-            .html(html);
-    }
-
-    // N° de cuotas del programa: en todos los planes; Al Contado, máximo 3.
-    // Por defecto, una cuota por módulo (Regular/Grupal) o una sola (Contado).
-    const MAX_CUOTAS_CONTADO = 3;
-    let modulosPrograma = 0;
-
-    // Al Contado sin matrícula: una sola orden por el programa completo (una cuota, ya
-    // pagada al validar el voucher). El servidor lo decide igual con el plan y la casilla.
+    // Al contado la orden cobra el programa completo (cuenta de CUOTAS)
     function esProgramaCompleto() {
-        return $('#tipoPagoCodigo').val() === 'CONTADO' && !$('#pagarMatricula').is(':checked');
+        return planElegido() === 'CONTADO';
     }
-
-    function maxCuotasPlan() {
-        if (esProgramaCompleto()) return 1;
-        return $('#tipoPagoCodigo').val() === 'CONTADO' ? MAX_CUOTAS_CONTADO : 60;
+    function costoMatriculaPrograma() {
+        return parseFloat($('#costoMatriculaPrograma').val()) || 0;
     }
-
+    function costoPrograma() {
+        return parseFloat($('#costoTotalPrograma').val()) || 0;
+    }
+    // N° de cuotas del programa: el de Plan de pagos o, sin definir, uno por módulo
     function cuotasPorDefecto() {
-        return $('#tipoPagoCodigo').val() === 'CONTADO' ? 1 : Math.max(1, Math.min(60, modulosPrograma || 1));
+        return numeroCuotasPrograma || modulosPrograma || 1;
     }
-
-    function numeroCuotasValido() {
-        const n = parseInt($('#numeroCuotas').val(), 10);
-        return (n >= 1 && n <= maxCuotasPlan()) ? n : 0;
-    }
-
-    // Monto de cada cuota por defecto: el total entre el N° de cuotas; si no sale
-    // exacto, redondeado hacia arriba a decenas (30000 / 11 = 2727,27 -> 2730) y la
-    // última cuota ajusta (30000 - 10 x 2730 = 2700). Si así la última quedara en 0
-    // o menos, se redondea a bolivianos y luego a centavos. Misma regla que
-    // PagoProgramaModelos::CuotaRedondeada (planpago.modelo.php).
+    // Cuota redondeada (misma regla que el servidor, PagoProgramaModelos::CuotaRedondeada):
+    // exacta si alcanza; si no, sube a múltiplos de 10 (o de 1) y la última ajusta
     function cuotaRedondeada(total, n) {
-        total = Math.round(total * 100) / 100;
+        total = r2(total);
         if (n <= 1 || total <= 0) return total;
         const base = total / n;
-        if (Math.abs(base - Math.round(base)) < 0.005) return Math.round(base * 100) / 100;
+        if (Math.abs(base - Math.round(base)) < 0.005) return r2(base);
         for (const multiplo of [10, 1]) {
             const cuota = Math.ceil(Math.round(base * 1e6) / 1e6 / multiplo) * multiplo;
-            if (Math.round((total - cuota * (n - 1)) * 100) / 100 > 0) return cuota;
+            if (r2(total - cuota * (n - 1)) > 0) return cuota;
         }
-        return Math.round(base * 100) / 100;
+        return r2(base);
+    }
+    // "12 cuotas de Bs. 2.500,00" o "11 cuotas de Bs. 2.730,00 y la última de Bs. 2.700,00"
+    function textoCuotas(n, cuota, ultima) {
+        if (n === 1) return '1 cuota de ' + formatoBs(cuota);
+        if (Math.abs(ultima - cuota) < 0.005) return n + ' cuotas de ' + formatoBs(cuota);
+        return (n - 1) + (n - 1 === 1 ? ' cuota' : ' cuotas') + ' de ' + formatoBs(cuota) + ' y la última de ' + formatoBs(ultima);
     }
 
-    function formatoBs(valor) {
-        return 'Bs. ' + valor.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-
-    // Cuotas del plan: n, monto de cada una y la última (que ajusta la diferencia)
-    function detalleCuotas() {
-        const n = numeroCuotasValido();
-        const total = parseFloat($('#montoProgramaConDescuento').val()) || 0;
-        const cuota = Math.round((parseFloat($('#montoCuota').val()) || 0) * 100) / 100;
-        const ultima = n ? Math.round((total - cuota * (n - 1)) * 100) / 100 : 0;
-        return { n: n, total: total, cuota: cuota, ultima: ultima };
-    }
-
-    // Mismas reglas que PagoProgramaModelos::ValidarMontoCuota
-    function errorMontoCuota() {
-        const d = detalleCuotas();
-        if (!d.n) return '';
-        if (d.cuota <= 0) return 'El monto de la cuota debe ser mayor a 0.';
-        if (d.n === 1) return Math.abs(d.cuota - d.total) < 0.005 ? '' : 'Con una sola cuota, la cuota debe ser el total del programa (' + formatoBs(d.total) + ').';
-        if (d.ultima <= 0) return 'Con ' + d.n + ' cuotas de ' + formatoBs(d.cuota) + ' se pasa del total del programa (' + formatoBs(d.total) + ').';
-        return '';
-    }
-
-    // Sin "Modificar cuota", el monto se recalcula solo al cambiar el total o el N° de cuotas
-    function recalcularCuota() {
-        if (!$('#modificarCuota').is(':checked')) {
-            const n = numeroCuotasValido();
-            const total = parseFloat($('#montoProgramaConDescuento').val()) || 0;
-            $('#montoCuota').val(n ? cuotaRedondeada(total, n).toFixed(2) : '');
+    // Las cuentas del plan con lo escrito: { error } o los montos
+    function calcularPlan() {
+        const plan = planElegido();
+        if (!plan) return { error: 'Elija el plan de pago: A cuotas, Al contado o Grupal.' };
+        const costoMat = costoMatriculaPrograma(), costoProg = costoPrograma();
+        const matricula = numeroCampo('#montoMatricula');
+        if (matricula === null) return { error: 'Escriba el monto de la matrícula (0 si no se cobra).' };
+        if (matricula < 0) return { error: 'La matrícula no puede ser negativa.' };
+        if (costoMat > 0 && matricula - costoMat * 2 > 0.005) {
+            return { error: 'La matrícula no puede pasar del doble de su costo (' + formatoBs(costoMat * 2) + ').' };
         }
-        actualizarTextoCuotas();
-        actualizarProgramaCompleto();
-    }
 
-    // Programa completo: la orden cobra el total del programa; N° de cuotas fijo en 1
-    function actualizarProgramaCompleto() {
-        const completo = esProgramaCompleto();
-        const total = parseFloat($('#montoProgramaConDescuento').val()) || 0;
-        $('#numeroCuotas').prop('readonly', completo);
-        $('#modificarCuota').prop('disabled', completo);
-        if (completo) {
-            $('#montoAPagar').val(total.toFixed(2));
-            $('#textoCuotasPrograma').removeClass('text-danger').addClass('text-muted')
-                .text('Se paga completo en esta misma orden (' + formatoBs(total) + ').');
-            $('#avisoModulosCuotas').hide();
+        const colegiatura = numeroCampo('#montoColegiatura');
+        if (colegiatura === null || colegiatura <= 0) return { error: 'Escriba el total del programa, mayor a 0.' };
+        if (costoProg > 0 && colegiatura - costoProg * 2 > 0.005) {
+            return { error: 'El total del programa no puede pasar del doble de su costo (' + formatoBs(costoProg * 2) + ').' };
         }
-        $('#avisoProgramaCompleto').toggle(completo).html(completo
-            ? '<i class="fa fa-info-circle"></i> <strong>Sin matrícula:</strong> se genera una sola orden por el programa completo (' +
-              formatoBs(total) + '). Al validar el voucher el estudiante queda matriculado con el programa pagado.'
-            : '');
+
+        if (plan === 'CONTADO') {
+            let porcentaje = numeroCampo('#porcentajeContado');
+            if (porcentaje === null) porcentaje = 0;
+            if (porcentaje < 0 || porcentaje > 100) return { error: 'El descuento debe estar entre 0 y 100 %.' };
+            const base = r2(matricula + colegiatura);
+            const descuento = r2(base * porcentaje / 100);
+            const total = r2(base - descuento);
+            if (total <= 0) return { error: 'El total a pagar debe ser mayor a 0.' };
+            return { plan: plan, matricula: matricula, colegiatura: colegiatura, porcentaje: porcentaje,
+                     base: base, descuento: descuento, total: total, orden: total };
+        }
+
+        // A cuotas y Grupal: N° de cuotas (de Plan de pagos, editable) y cuota calculada; el
+        // total del programa no cambia con el N° de cuotas (la última cuota ajusta)
+        const textoN = String($('#numeroCuotas').val() || '').trim();
+        if (!/^\d+$/.test(textoN) || +textoN < 1 || +textoN > 60) {
+            return { error: 'El N° de cuotas debe ser un número entero entre 1 y 60.' };
+        }
+        const n = parseInt(textoN, 10);
+        const cuota = cuotaRedondeada(colegiatura, n);
+        const ultima = r2(colegiatura - cuota * (n - 1));
+        return { plan: plan, matricula: matricula, n: n, cuota: cuota, ultima: ultima, totalPrograma: colegiatura,
+                 total: r2(matricula + colegiatura), orden: matricula,
+                 porcentaje: plan === 'GRUPAL' ? (numeroCampo('#porcentajeGrupal') || 0) : 0 };
+    }
+    function errorPlan() {
+        return calcularPlan().error || '';
     }
 
-    // "10 cuotas de Bs. 2.730,00 y la última de Bs. 2.700,00"
-    function textoCuotas(d) {
-        if (d.n === 1) return '1 cuota de ' + formatoBs(d.cuota);
-        if (Math.abs(d.ultima - d.cuota) < 0.005) return d.n + ' cuotas de ' + formatoBs(d.cuota);
-        return (d.n - 1) + (d.n - 1 === 1 ? ' cuota' : ' cuotas') + ' de ' + formatoBs(d.cuota) + ' y la última de ' + formatoBs(d.ultima);
-    }
+    // Muestra los campos del plan elegido y recalcula el total en vivo
+    function actualizarPlan() {
+        const plan = planElegido();
+        $('.plan-tarjeta').each(function() {
+            const activa = $(this).data('plan') === plan;
+            $(this).toggleClass('activa', activa).attr('aria-checked', activa ? 'true' : 'false');
+        });
+        $('#textoElegirPlan').toggle(!plan);
+        $('#bloqueMontosPlan').toggle(!!plan);
+        $('.plan-campos').each(function() {
+            $(this).toggle(String($(this).data('planes')).split(' ').indexOf(plan) !== -1);
+        });
+        $('#tituloMontosPlan').text(NOMBRES_PLAN[plan] || 'Montos');
+        $('#ayudaMatricula').text('Costo: ' + formatoBs(costoMatriculaPrograma()) + ' · 0 = no se cobra');
+        $('#ayudaColegiatura').text('Costo en Programas: ' + formatoBs(costoPrograma()));
+        const nPantalla = parseInt($('#numeroCuotas').val(), 10);
+        $('#ayudaCuotas').text(nPantalla && nPantalla !== cuotasPorDefecto()
+            ? 'Cambiado (' + (numeroCuotasDefinido ? 'Plan de pagos' : 'uno por módulo') + ': ' + cuotasPorDefecto() + ')'
+            : (numeroCuotasDefinido ? 'De Plan de pagos' : 'Uno por módulo (sin definir en Plan de pagos)'));
+        $('#avisoUniversidadPrivada').toggle(!!plan && universidadConAumento);
 
-    function actualizarTextoCuotas() {
-        const d = detalleCuotas();
-        const error = errorMontoCuota();
-        $('#textoCuotasPrograma').toggleClass('text-danger', !!error).toggleClass('text-muted', !error).text(
-            !d.n ? 'Indique en cuántas cuotas (de 1 a ' + maxCuotasPlan() + ') se paga el programa.'
-                : error || 'Se paga en ' + textoCuotas(d) + ', después de la matrícula.');
+        const c = calcularPlan();
+        const conError = !!plan && !!c.error;
+        $('#errorPlan').toggle(conError).html(conError ? '<i class="fa fa-exclamation-circle"></i> ' + c.error : '');
+        $('#totalPlan').toggleClass('con-error', conError);
+        if (!c.error && c.plan !== 'CONTADO') {
+            $('#montoCuota').val(c.cuota.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+            $('#ayudaCuota').text(Math.abs(c.ultima - c.cuota) < 0.005 ? 'Total ÷ N° de cuotas' : 'La última: ' + formatoBs(c.ultima));
+        } else {
+            $('#montoCuota').val('');
+            $('#ayudaCuota').text('Total ÷ N° de cuotas');
+        }
+        if (c.error) {
+            $('#formulaPlan').text('');
+            $('#totalPlanMonto').text('—');
+            $('#detallePlan').text('');
+            $('#descuentoContadoBs').text('− Bs. 0,00');
+            $('#montoAPagar').val('0');
+        } else if (c.plan === 'CONTADO') {
+            $('#descuentoContadoBs').text('− ' + formatoBs(c.descuento));
+            $('#formulaPlan').html('Base: ' + formatoBs(c.matricula) + ' + ' + formatoBs(c.colegiatura) + ' = <strong>' + formatoBs(c.base) + '</strong>' +
+                (c.descuento > 0 ? ' · Descuento ' + formatoPorcentaje(c.porcentaje) + ': <strong>− ' + formatoBs(c.descuento) + '</strong>' : ' · Sin descuento'));
+            $('#etiquetaTotalPlan').text('Total a pagar');
+            $('#totalPlanMonto').text(formatoBs(c.total));
+            $('#detallePlan').text('Una sola orden por matrícula + programa. Al validar el voucher el programa queda pagado.');
+            $('#montoAPagar').val(c.orden.toFixed(2));
+        } else {
+            $('#formulaPlan').html('Matrícula ' + formatoBs(c.matricula) + ' + <strong>total del programa ' + formatoBs(c.totalPrograma) + '</strong>' +
+                ' en ' + textoCuotas(c.n, c.cuota, c.ultima));
+            $('#etiquetaTotalPlan').text('Total');
+            $('#totalPlanMonto').text(formatoBs(c.total));
+            $('#detallePlan').text(c.matricula > 0
+                ? 'Esta orden cobra la matrícula (' + formatoBs(c.matricula) + '); las cuotas se pagan después, una orden por cuota.'
+                : 'La matrícula no se cobra: esta orden queda en Bs. 0,00; las cuotas se pagan después.');
+            $('#montoAPagar').val(c.orden.toFixed(2));
+        }
 
-        // Cuota modificada a mano: cuánto sube o baja frente a la calculada
-        const vCuota = variacionCuota(d);
-        $('#textoVariacionCuota').toggle(!!vCuota)
-            .toggleClass('text-warning', !!vCuota && vCuota.sube).toggleClass('text-muted', !!vCuota && !vCuota.sube)
-            .html(vCuota ? '<i class="fa ' + (vCuota.sube ? 'fa-arrow-up' : 'fa-arrow-down') + '"></i> Cuota modificada: ' + vCuota.texto +
-                ' frente a la calculada (' + formatoBs(vCuota.base) + ').' : '');
-
-        // Cuotas frente a módulos, para decidir si cada cuota cubre un módulo
-        $('#modulosProgramaPaso3').text(modulosPrograma ? modulosPrograma + (modulosPrograma === 1 ? ' módulo' : ' módulos') : '-');
+        // Cuotas frente a módulos, para ver si cada cuota cubre un módulo
         const $aviso = $('#avisoModulosCuotas');
-        if (!modulosPrograma || !d.n) {
+        if (c.error || c.plan === 'CONTADO' || !modulosPrograma) {
             $aviso.hide();
-        } else if (d.n === modulosPrograma) {
+        } else if (c.n === modulosPrograma) {
             $aviso.removeClass('text-warning').addClass('text-success').show()
-                .html('<i class="fa fa-check-circle"></i> Una cuota por módulo: cada cuota cubre un módulo del programa.');
+                .html('<i class="fa fa-check-circle"></i> Una cuota por módulo.');
         } else {
             $aviso.removeClass('text-success').addClass('text-warning').show()
                 .html('<i class="fa fa-exclamation-triangle"></i> El programa tiene ' + modulosPrograma + (modulosPrograma === 1 ? ' módulo' : ' módulos') +
-                    ' y se eligieron ' + d.n + (d.n === 1 ? ' cuota' : ' cuotas') + ': los pagos no coinciden uno a uno con los módulos.');
+                    ' y se eligieron ' + c.n + (c.n === 1 ? ' cuota' : ' cuotas') + ': los pagos no coinciden uno a uno con los módulos.');
         }
-    }
 
-    // Al cambiar de programa o de plan, el N° de cuotas vuelve al de por defecto y
-    // la cuota al redondeado (se quita "Modificar cuota")
-    // Cuota escrita a mano frente a la calculada (redondeada); null si no se modificó
-    function variacionCuota(d) {
-        if (!$('#modificarCuota').is(':checked') || !d.n) return null;
-        const base = cuotaRedondeada(d.total, d.n);
-        const v = variacion(base, d.cuota);
-        return v ? Object.assign(v, { base: base }) : null;
-    }
+        if (plan === 'GRUPAL') mostrarGrupo();
 
-    function reiniciarNumeroCuotas() {
-        $('#numeroCuotas').attr('max', maxCuotasPlan()).val(cuotasPorDefecto());
-        $('#modificarCuota').prop('checked', false);
-        $('#montoCuota').prop('readonly', true);
-        recalcularCuota();
-    }
-
-    function recalcularMontoMatricula() {
-        recalcularMontoPrograma();
-        const tipo = $('#tipoPagoCodigo').val();
-        const costoBase = parseFloat($('#costoMatriculaPrograma').val()) || 0;
-        $('#paso3CostoMatricula').text(formatoBs(costoBase));
-        const matriculaExonerada = !$('#pagarMatricula').is(':checked');
-
-        let montoFinal;
-        if (matriculaExonerada) {
-            montoFinal = 0;
+        // Al contado se deposita en la cuenta de CUOTAS; en los otros planes, en la de MATRÍCULA
+        if (programaCuentasCargadas && tipoCuentaDeposito() !== tipoCuentaCargada) {
+            cargarCuentasPrograma(programaCuentasCargadas);
         } else {
-            const porcentaje = parseFloat($('#porcentajeDescuento').val()) || 0;
-            montoFinal = Math.round((costoBase - (costoBase * porcentaje / 100)) * 100) / 100;
+            actualizarTituloDeposito();
         }
-
-        $('#montoSoloMatricula').val(montoFinal.toFixed(2));
-        $('#montoAPagar').val(montoFinal.toFixed(2));
-        $('#textoMatriculaExonerada').toggle(matriculaExonerada);
-        $('#porcentajeDescuento').prop('disabled', matriculaExonerada);
-        // Exonerada: se deshabilita aunque sea de universidad privada, para que no
-        // quede un monto manual "fantasma" que no se vaya a cobrar en realidad.
-        $('#montoSoloMatricula').prop('disabled', matriculaExonerada);
-        actualizarVariacionMatricula();
-        actualizarProgramaCompleto();
     }
 
-    // ============================================
-    // PLAN DE PAGO DEL PROGRAMA (Regular/Contado/Grupal): elegido aquí, queda definitivo
-    // al validar el voucher de matrícula (también Grupal: el grupo se elige aquí)
-    // ============================================
-    $('#tipoPagoCodigo').on('change', function() {
-        // Los dos descuentos y "Cobrar matrícula" están en todos los planes y se
-        // conservan al cambiar de plan. El N° de cuotas vuelve al de este plan.
-        recalcularMontoMatricula();
-        reiniciarNumeroCuotas();
-        const esGrupal = $(this).val() === 'GRUPAL';
-        $('#grupoCodigoGrupoPreregistro').toggle(esGrupal);
-        if (esGrupal) {
-            cargarGruposPrograma($('#programa').val());
-        }
-    });
+    // Montos por defecto del programa (al elegir plan o programa); todos editables
+    function cargarValoresPorDefecto() {
+        $('#montoMatricula').val(costoMatriculaPrograma().toFixed(2));
+        $('#montoColegiatura').val(costoPrograma().toFixed(2));
+        $('#numeroCuotas').val(cuotasPorDefecto());
+        $('#porcentajeContado').val('0');
+        $('#porcentajeGrupal').val('0');
+        if (planElegido() === 'GRUPAL') aplicarPlanDelGrupo();
+        actualizarPlan();
+    }
 
-    // Grupos ya armados del programa elegido; "NUEVO GRUPO" (vacío) crea uno con este estudiante
+    // ---------- Plan Grupal: grupos del programa e integrantes
     function cargarGruposPrograma(programaId) {
         const $select = $('#codigoGrupo');
+        gruposPrograma = [];
+        codigoGrupoNuevo = '';
         $select.html('<option value="">NUEVO GRUPO</option>');
+        mostrarGrupo();
         if (!programaId) return;
         $.ajax({
             url: 'ajax/ordenpago.ajax.php',
@@ -1760,52 +1669,92 @@ function iniciarPreregistro() {
             data: { accion: 'listarGruposPrograma', programaID: programaId },
             dataType: 'json',
             success: function(resp) {
-                (resp.grupos || []).forEach(function(g) {
+                if (String($('#programa').val()) !== String(programaId)) return; // se cambió de programa
+                gruposPrograma = resp.grupos || [];
+                codigoGrupoNuevo = resp.siguienteCodigo || '';
+                $select.empty().append($('<option value="">').text('NUEVO GRUPO' + (codigoGrupoNuevo ? ' (' + codigoGrupoNuevo + ')' : '')));
+                gruposPrograma.forEach(function(g) {
                     $select.append($('<option>').val(g.CodigoGrupo)
-                        .text(g.CodigoGrupo + ' (' + g.Cantidad + '): ' + g.Integrantes));
+                        .text(g.CodigoGrupo + ' · ' + g.Cantidad + (Number(g.Cantidad) === 1 ? ' integrante' : ' integrantes')));
                 });
+                mostrarGrupo();
             }
         });
     }
+    function grupoElegido() {
+        const codigo = $('#codigoGrupo').val();
+        return gruposPrograma.find(function(g) { return g.CodigoGrupo === codigo; }) || null;
+    }
+    // Quiénes ya están en el grupo (nombre y C.I.), cuántos serán y si llega al mínimo
+    function mostrarGrupo() {
+        const g = grupoElegido();
+        const miembros = g && g.Miembros ? g.Miembros : [];
+        const total = miembros.length + 1; // con este estudiante
+        $('#conteoGrupo').text(miembros.length + (miembros.length === 1 ? ' ya inscrito' : ' ya inscritos') + ' · ' + total + ' con este estudiante');
+        const $lista = $('#miembrosGrupo').empty();
+        if (!miembros.length) {
+            $lista.append($('<div class="text-muted">').text('Grupo nuevo' + (codigoGrupoNuevo && !g ? ' (' + codigoGrupoNuevo + ')' : '') +
+                ': este estudiante será el primer integrante.'));
+        } else {
+            const $ol = $('<ol class="mb-0 pl-3">');
+            miembros.forEach(function(m) {
+                $ol.append($('<li>').text(m.Nombre + ' · C.I. ' + (m.Ci || '-')));
+            });
+            $lista.append($ol);
+        }
+        const completo = total >= MINIMO_GRUPO;
+        $('#avisoGrupo').toggleClass('text-success', completo).toggleClass('text-warning', !completo).html(completo
+            ? '<i class="fa fa-check-circle"></i> El grupo tendrá ' + total + ' integrantes (mínimo ' + MINIMO_GRUPO + ').'
+            : '<i class="fa fa-exclamation-triangle"></i> El grupo tendrá ' + total + (total === 1 ? ' integrante' : ' integrantes') +
+              ': el Plan Grupal pide más de 3 (mínimo ' + MINIMO_GRUPO + '). Se puede guardar; faltan ' + (MINIMO_GRUPO - total) + ' para completarlo.');
+    }
+    // Al sumarse a un grupo ya armado se proponen sus mismos montos (siguen editables)
+    function aplicarPlanDelGrupo() {
+        const g = grupoElegido();
+        if (!g || !g.Plan) return;
+        if (g.Plan.Matricula !== null) $('#montoMatricula').val(Number(g.Plan.Matricula).toFixed(2));
+        if (g.Plan.NumeroCuotas) $('#numeroCuotas').val(g.Plan.NumeroCuotas);
+        if (g.Plan.MontoPrograma) {
+            $('#montoColegiatura').val(Number(g.Plan.MontoPrograma).toFixed(2));
+            const costo = costoPrograma();
+            $('#porcentajeGrupal').val(costo > 0 ? Math.max(0, r2((costo - g.Plan.MontoPrograma) * 100 / costo)) : 0);
+        }
+    }
 
-    // El select ya viene con "Plan Regular" seleccionado por defecto (primera opción), así
-    // que el evento "change" nunca se dispara solo con la carga de la página; se fuerza aquí
-    // para que los campos de descuento/matrícula del plan por defecto se muestren de una vez.
-    $('#tipoPagoCodigo').trigger('change');
-
-    $('#porcentajeDescuento').on('input', recalcularMontoMatricula);
-    $('#porcentajeDescuentoPrograma').on('input', function() {
-        totalProgramaManual = false;
-        recalcularMontoPrograma();
+    // ---------- Eventos
+    $('.plan-tarjeta').on('click', function() {
+        const plan = $(this).data('plan');
+        if (plan !== planElegido()) $('#tipoPagoCodigo').val(plan).trigger('change');
     });
-    $('#tipoAjustePrograma').on('change', function() {
-        totalProgramaManual = false;
-        recalcularMontoPrograma();
+    $('#tipoPagoCodigo').on('change', function() {
+        if (planElegido() === 'GRUPAL') cargarGruposPrograma($('#programa').val());
+        cargarValoresPorDefecto();
     });
-    // Total escrito a mano: el % y "Descuento/Aumento" pasan a ser el equivalente
-    $('#montoProgramaConDescuento').on('input', function() {
-        totalProgramaManual = true;
-        const d = descuentoPrograma();
-        $('#tipoAjustePrograma').val(d.diferencia > 0 ? 'AUMENTO' : 'DESCUENTO');
-        $('#porcentajeDescuentoPrograma').val(Math.min(100, d.porcentaje));
-        actualizarTextoDescuentoPrograma();
-        recalcularCuota();
+    $('#codigoGrupo').on('change', function() {
+        if (grupoElegido()) aplicarPlanDelGrupo();
+        actualizarPlan();
     });
-    $('#numeroCuotas').on('input', recalcularCuota);
-    $('#montoCuota').on('input', actualizarTextoCuotas);
-    // El monto de la cuota solo se escribe a mano con la casilla marcada; al
-    // desmarcarla vuelve al redondeado por defecto
-    $('#modificarCuota').on('change', function() {
-        $('#montoCuota').prop('readonly', !this.checked);
-        if (this.checked) $('#montoCuota').trigger('focus').trigger('select');
-        recalcularCuota();
+    // Descuento grupal (%) → total del programa; total escrito a mano → su % equivalente
+    $('#porcentajeGrupal').on('input', function() {
+        const p = numeroCampo('#porcentajeGrupal');
+        if (p !== null && p >= 0 && p <= 100) $('#montoColegiatura').val(r2(costoPrograma() * (1 - p / 100)).toFixed(2));
+        actualizarPlan();
     });
-
-    $('#pagarMatricula').on('change', function() {
-        recalcularMontoMatricula();
-        reiniciarNumeroCuotas();
+    $('#montoColegiatura').on('input', function() {
+        if (planElegido() === 'GRUPAL') {
+            const total = numeroCampo('#montoColegiatura'), costo = costoPrograma();
+            if (total !== null && costo > 0) $('#porcentajeGrupal').val(Math.max(0, r2((costo - total) * 100 / costo)));
+        }
+        actualizarPlan();
+    });
+    // El N° de cuotas solo cambia la cuota: el total del programa queda igual
+    $('#montoMatricula, #porcentajeContado, #numeroCuotas').on('input', actualizarPlan);
+    // Montos: sin signo ni exponente (no se aceptan negativos)
+    $('.monto-plan').on('keydown', function(e) {
+        if (['-', '+', 'e', 'E'].indexOf(e.key) !== -1 || (this.id === 'numeroCuotas' && ['.', ','].indexOf(e.key) !== -1)) e.preventDefault();
     });
 
+    actualizarPlan();
     // Fecha de la orden: hoy y bloqueada; con la casilla se puede cambiar. Al
     // desmarcarla (o con "Limpiar") vuelve a hoy.
     const hoyOrden = $('#fechaOrdenPreregistro').attr('max');
@@ -1846,17 +1795,18 @@ function iniciarPreregistro() {
                     $('#costoMatriculaPrograma').val(costoMatricula.toFixed(2));
                     $('#costoTotalPrograma').val(costoPrograma.toFixed(2));
                     modulosPrograma = parseInt(respuesta.Modulos, 10) || 0;
-                    totalProgramaManual = false;
+                    // N° de cuotas definido en Plan de pagos (migración 44); sin definir, uno por módulo
+                    numeroCuotasPrograma = parseInt(respuesta.NumeroCuotas, 10) || 0;
+                    numeroCuotasDefinido = numeroCuotasPrograma > 0;
 
                     // Mostrar tabla y siguiente sección
                     $('#tablaPrograma').slideDown();
                     $('#seccionPago').slideDown();
 
-                    // El pre-registro SIEMPRE es orden de pago de matrícula (nunca programa completo)
-                    recalcularMontoMatricula();
-                    reiniciarNumeroCuotas();
+                    // Montos por defecto del programa en el plan elegido
+                    cargarValoresPorDefecto();
 
-                    // Cargar las cuentas de MATRÍCULA de este programa en el select
+                    // Cuentas del programa: de MATRÍCULA, o de CUOTAS si es Al contado
                     cargarCuentasPrograma(programaId);
 
                     // Los grupos son por programa: al cambiar de programa se recargan
@@ -1874,16 +1824,34 @@ function iniciarPreregistro() {
         }
     });
 
+    // Cuenta de depósito según lo que se paga: la matrícula va a la cuenta de MATRÍCULA;
+    // al Contado sin matrícula la orden cobra el programa completo → cuenta de CUOTAS.
+    var programaCuentasCargadas = null, tipoCuentaCargada = null; // var: se usa antes de esta línea al iniciar
+    function actualizarResumenCuentaPreregistro() {
+        $('#resumenCuentaPago').text($('#cuentaPago').val() ? $('#cuentaPago option:selected').text() : '-');
+    }
+    function actualizarTituloDeposito() {
+        $('#tituloDepositoPreregistro').text(tipoCuentaDeposito() === 'CUOTAS' ? 'Depósito del programa (cuenta de cuotas)' : 'Depósito de la matrícula');
+    }
+    function tipoCuentaDeposito() {
+        return esProgramaCompleto() ? 'CUOTAS' : 'MATRICULA';
+    }
     function cargarCuentasPrograma(programaId) {
+        const tipo = tipoCuentaDeposito();
+        programaCuentasCargadas = programaId;
+        tipoCuentaCargada = tipo;
+        actualizarTituloDeposito();
         $('#cuentaPago').html('<option value="">Cargando cuentas...</option>');
         $.ajax({
             url: 'ajax/programacuenta.ajax.php',
             type: 'POST',
-            data: { accion: 'listarOptionsHtml', ProgramaID: programaId, TipoCuenta: 'MATRICULA' },
+            data: { accion: 'listarOptionsHtml', ProgramaID: programaId, TipoCuenta: tipo },
             success: function(html) {
+                if (tipo !== tipoCuentaCargada) return; // se cambió el plan mientras cargaba
                 $('#cuentaPago').html(html);
                 // Si falta la cuenta, se registra aquí mismo sin perder lo llenado
-                CuentaRapida.preparar('#cuentaPago', programaId, 'MATRICULA');
+                CuentaRapida.preparar('#cuentaPago', programaId, tipo);
+                actualizarResumenCuentaPreregistro();
             },
             error: function() {
                 $('#cuentaPago').html('<option value="">No se pudieron cargar las cuentas</option>');
@@ -1934,28 +1902,10 @@ function iniciarPreregistro() {
             return false;
         }
 
-        if (!numeroCuotasValido()) {
-            swal("Error", "El número de cuotas del programa debe estar entre 1 y " + maxCuotasPlan() +
-                ($('#tipoPagoCodigo').val() === 'CONTADO' ? " en el Plan al Contado" : ""), "error");
-            return false;
-        }
-
-        if (errorTotalPrograma()) {
-            swal("Error", errorTotalPrograma(), "error");
-            return false;
-        }
-
-        if (errorMontoCuota()) {
-            swal("Error", errorMontoCuota(), "error");
-            return false;
-        }
-
-        // Validar que el monto de matrícula sea mayor a 0, salvo que se haya marcado
-        // explícitamente la matrícula como ya pagada / exonerada
-        const montoAPagar = parseFloat($('#montoAPagar').val()) || 0;
-        const matriculaExonerada = !$('#pagarMatricula').is(':checked');
-        if (montoAPagar <= 0 && !matriculaExonerada) {
-            swal("Error", "El monto de matrícula debe ser mayor a 0", "error");
+        // Plan de pago: mismas cuentas que hará el servidor
+        const errorDelPlan = errorPlan();
+        if (errorDelPlan) {
+            swal("Error", errorDelPlan, "error");
             return false;
         }
 
@@ -2596,57 +2546,62 @@ function iniciarPreregistro() {
         $('#resumenProgramaGrado').text($('#gradoAcademico option:selected').text() || '-');
         $('#resumenProgramaSede').text($('#proSede').text() || '-');
 
-        $('#resumenPlanPago').text(($('#tipoPagoCodigo option:selected').text() || '-') +
-            ($('#tipoPagoCodigo').val() === 'GRUPAL' ? ' · ' + ($('#codigoGrupo').val() || 'NUEVO GRUPO') : ''));
-        // Matrícula: costo de lista, descuento (o exonerada) y lo que se cobra en esta orden
-        const costoMatricula = parseFloat($('#costoMatriculaPrograma').val()) || 0;
-        const montoMatricula = parseFloat($('#montoSoloMatricula').val()) || 0;
-        const porcentajeMatricula = porcentajeValido('#porcentajeDescuento');
-        $('#resumenCostoMatricula').text(formatoBs(costoMatricula));
-        const vMatricula = variacion(costoMatricula, montoMatricula);
-        const matriculaAMano = Math.abs(montoMatricula - Math.round((costoMatricula - costoMatricula * porcentajeMatricula / 100) * 100) / 100) > 0.005;
-        $('#resumenDescuentoMatricula').text(!$('#pagarMatricula').is(':checked')
-            ? (esProgramaCompleto() ? 'Sin matrícula: la orden es por el programa completo' : 'Exonerada: no se cobra')
-            : (vMatricula
-                ? vMatricula.texto.charAt(0).toUpperCase() + vMatricula.texto.slice(1) + (matriculaAMano ? ' · monto ajustado a mano' : '')
-                : 'Sin descuento'));
-        $('#resumenMontoMatricula').text(formatoBs(montoMatricula));
+        // Plan de pago: lo más relevante de lo que se va a guardar
+        const c = calcularPlan();
+        const grupal = c.plan === 'GRUPAL', contado = c.plan === 'CONTADO';
+        $('#resumenPlanPago').text(NOMBRES_PLAN[c.plan] || '-');
+        $('#modalConfirmarPreregistro .resumen-grupo').toggle(grupal);
+        $('#modalConfirmarPreregistro .resumen-cuotas').toggle(!contado);
+        $('#modalConfirmarPreregistro .resumen-contado').toggle(contado);
+        $('#modalConfirmarPreregistro .resumen-programa').show();
+        if (grupal) {
+            const g = grupoElegido();
+            const miembros = g && g.Miembros ? g.Miembros : [];
+            const total = miembros.length + 1;
+            $('#resumenGrupo').text((g ? g.CodigoGrupo : (codigoGrupoNuevo || 'Grupo nuevo') + ' (nuevo)') + ' · ' + total +
+                (total === 1 ? ' integrante' : ' integrantes') + ' con este estudiante' + (total < MINIMO_GRUPO ? ' (mínimo ' + MINIMO_GRUPO + ')' : ''));
+            const $integrantes = $('#resumenIntegrantesGrupo').empty();
+            if (!miembros.length) $integrantes.text('Nadie todavía: este estudiante es el primero');
+            miembros.forEach(function(m) {
+                $integrantes.append($('<div>').text(m.Nombre + ' · C.I. ' + (m.Ci || '-')));
+            });
+        }
+        const vMatricula = c.error ? null : variacion(costoMatriculaPrograma(), c.matricula);
+        $('#resumenMatricula').text(c.error ? '-' : c.matricula <= 0 ? 'No se cobra (Bs. 0,00)'
+            : formatoBs(c.matricula) + (vMatricula ? ' · ' + vMatricula.texto + ' frente a su costo' : ''));
+        $('#resumenNumeroCuotas').text(c.n ? String(c.n) + (c.n !== cuotasPorDefecto()
+            ? ' (cambiado; ' + (numeroCuotasDefinido ? 'Plan de pagos' : 'uno por módulo') + ': ' + cuotasPorDefecto() + ')'
+            : (numeroCuotasDefinido ? ' (de Plan de pagos)' : ' (una por módulo)')) : '-');
+        $('#resumenMontoCuota').text(c.cuota ? textoCuotas(c.n, c.cuota, c.ultima) : '-');
+        $('#resumenColegiatura').text(c.error ? '-' : formatoBs(c.colegiatura || c.totalPrograma) +
+            (costoPrograma() > 0 && Math.abs((c.colegiatura || c.totalPrograma) - costoPrograma()) >= 0.005 ? ' (costo en Programas: ' + formatoBs(costoPrograma()) + ')' : ''));
+        $('#resumenBase').text(contado ? formatoBs(c.base) : '-');
+        if (contado) {
+            $('#resumenDescuento').text(c.descuento > 0 ? formatoPorcentaje(c.porcentaje) + ' sobre la base: − ' + formatoBs(c.descuento) : 'Sin descuento');
+        } else if (grupal) {
+            $('#resumenDescuento').text(c.porcentaje > 0 ? 'Grupal ' + formatoPorcentaje(c.porcentaje) + ' sobre el total del programa (' + formatoBs(costoPrograma()) + ')' : 'Sin descuento grupal');
+        } else {
+            const vPrograma = c.error ? null : variacion(costoPrograma(), c.totalPrograma);
+            $('#resumenDescuento').text(vPrograma ? 'Programa: ' + vPrograma.texto + ' frente a su costo (' + formatoBs(costoPrograma()) + ')' : 'Sin descuento');
+        }
+        $('#resumenEtiquetaTotal').text(contado ? 'Total a pagar' : 'Total final (matrícula + cuotas)');
+        $('#resumenTotalFinal').text(c.error ? '-' : formatoBs(c.total));
+        $('#resumenOrdenCobra').text(contado ? 'Matrícula + programa completo, en una sola orden'
+            : c.matricula > 0 ? 'Solo la matrícula (las cuotas se generan después)' : 'Nada por ahora: la matrícula no se cobra');
+        $('#resumenMontoOrden').text(c.error ? '-' : formatoBs(c.orden));
 
-        // Programa: costo de lista, descuento y total que se paga en cuotas
-        const descuento = descuentoPrograma();
-        $('#resumenCostoPrograma').text(formatoBs(descuento.costo));
-        $('#resumenDescuentoPrograma').text(!descuento.v
-            ? 'Sin descuento ni aumento'
-            : descuento.v.texto.charAt(0).toUpperCase() + descuento.v.texto.slice(1) +
-              (totalProgramaManual ? ' · total escrito a mano' : ''));
-        $('#resumenMontoPrograma').text(formatoBs(descuento.total));
-
-        // Cuotas: cuántas, de cuánto (la última ajusta) y frente a los módulos
-        const cuotas = detalleCuotas();
-        $('#resumenModulosPrograma').text(modulosPrograma ? modulosPrograma + (modulosPrograma === 1 ? ' módulo' : ' módulos') : '-');
-        $('#resumenCuotasPrograma').text(esProgramaCompleto()
-            ? 'Una sola orden por el programa completo: ' + formatoBs(descuento.total)
-            : cuotas.n
-            ? textoCuotas(cuotas) + (variacionCuota(cuotas)
-                ? ' (cuota modificada a mano: ' + variacionCuota(cuotas).texto + ' frente a ' + formatoBs(variacionCuota(cuotas).base) + ')'
-                : '')
-            : '-');
-
-        $('#resumenCuentaPago').text($('#cuentaPago option:selected').text() || '-');
+        actualizarResumenCuentaPreregistro();
         const fechaOrden = String($('input[name="fechaInscripcion"]').val() || '').split('-');
         $('#resumenFechaOrden').text(fechaOrden.length === 3 ? fechaOrden[2] + '/' + fechaOrden[1] + '/' + fechaOrden[0] : '-');
     }
 
     $('#btnWizardPaso3Revisar').on('click', function() {
+        const errorDelPlan = errorPlan();
+        if (errorDelPlan) {
+            swal("Revise el plan de pago", errorDelPlan, "warning");
+            return;
+        }
         if (!pasoTieneCamposValidos($('#modalPasoPago .modal-body'))) return;
-        if (errorTotalPrograma()) {
-            swal("Error", errorTotalPrograma(), "error");
-            return;
-        }
-        if (errorMontoCuota()) {
-            swal("Error", errorMontoCuota(), "error");
-            return;
-        }
         construirResumenConfirmacion();
         irAlSiguienteModal('modalPasoPago', 'modalConfirmarPreregistro');
     });
@@ -2667,6 +2622,32 @@ if (document.readyState === 'loading') {
 </script>
 
 <style>
+/* Paso 3: tarjetas de plan de pago (hover verde petróleo, como el resto del sistema) */
+.planes-pago { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+@media (max-width: 575px) { .planes-pago { grid-template-columns: 1fr; } }
+.plan-tarjeta { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px;
+    padding: 14px 10px 12px; border: 2px solid #d6dde3; border-radius: 12px; background: #fff; color: #2f3e4d; cursor: pointer;
+    transition: background .15s, border-color .15s, box-shadow .15s; }
+.plan-tarjeta-icono { font-size: 1.6rem; color: #0f6674; margin-bottom: 2px; }
+.plan-tarjeta-titulo { font-weight: 700; font-size: 1rem; }
+.plan-tarjeta-texto { font-size: .78rem; color: #6c757d; line-height: 1.25; }
+.plan-tarjeta-marca { position: absolute; top: 6px; right: 9px; color: #0f6674; display: none; }
+.plan-tarjeta.activa { border-color: #0f6674; background: #e8f4f6; box-shadow: 0 0 0 3px rgba(15, 102, 116, .15); }
+.plan-tarjeta.activa .plan-tarjeta-marca { display: block; }
+.plan-tarjeta:hover, .plan-tarjeta:focus { background: #0f6674; border-color: #0f6674; color: #fff; outline: none; }
+.plan-tarjeta:hover .plan-tarjeta-icono, .plan-tarjeta:hover .plan-tarjeta-texto, .plan-tarjeta:hover .plan-tarjeta-marca,
+.plan-tarjeta:focus .plan-tarjeta-icono, .plan-tarjeta:focus .plan-tarjeta-texto, .plan-tarjeta:focus .plan-tarjeta-marca { color: #fff; }
+.plan-total { margin-top: 4px; padding: 10px 14px; border-radius: 10px; background: #f3f8f9; border: 1px solid #cfe3e7;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+.plan-total-formula { font-size: .85rem; color: #495057; }
+.plan-total-monto { font-size: 1.3rem; font-weight: 700; color: #0f6674; white-space: nowrap; }
+.plan-total-monto span { font-size: .75rem; font-weight: 600; color: #6c757d; margin-right: 6px; text-transform: uppercase; }
+.plan-total-detalle { flex-basis: 100%; font-size: .78rem; color: #6c757d; }
+.plan-total.con-error { background: #fff5f5; border-color: #f5c2c7; }
+.plan-total.con-error .plan-total-monto { color: #adb5bd; }
+.grupo-miembros { max-height: 130px; overflow-y: auto; background: #fafbfc; border: 1px solid #e3e7eb; border-radius: 8px; padding: 6px 10px; }
+#bloqueMontosPlan .form-group label { font-weight: 600; }
+
 /* Paso 2: Select2 del alto de los campos pequeños, y opciones de programa en dos líneas */
 #seccionPrograma .select2-container .select2-selection--single {
     height: 32px !important;
@@ -2886,7 +2867,6 @@ if (document.readyState === 'loading') {
 .ficha-modal .modal-body .orden-resumen-monto input[readonly] { color: #1e3c72; font-weight: 700; background: #fff; }
 .ficha-modal .input-group-text { background: #f5f7fa; border-color: #cfd6e0; color: #4a5568; }
 .ficha-modal .casilla-matricula { background: #fff; }
-.ficha-modal #avisoMatriculaEditable { color: #8a5a00 !important; }
 .ficha-modal .resumen-confirmacion-seccion { border-bottom: 0; }
 .ficha-modal .resumen-confirmacion-tabla td:first-child { color: #6b7280; }
 

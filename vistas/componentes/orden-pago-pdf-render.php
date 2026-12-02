@@ -175,7 +175,11 @@ function dibujarOrdenPago($pdf, $yInicio, $esCopia, $datos, $colorEtiqueta, $col
     // texto ya armado de $programa. Como ya se muestra en TIPO DE PAGO, se quita
     // del nombre del programa para no repetirlo.
     $tipoPago = '';
-    if (preg_match('/\s+PROGRAMA COMPLETO\s*$/iu', $programa, $m)) {
+    if (preg_match('/\s+MATR[IÍ]CULA Y PROGRAMA COMPLETO\s*$/iu', $programa, $m)) {
+        // Al Contado con matrícula: una sola orden por matrícula + programa
+        $tipoPago = 'MAT. + PROGRAMA';
+        $programa = mb_substr($programa, 0, -mb_strlen($m[0]));
+    } elseif (preg_match('/\s+PROGRAMA COMPLETO\s*$/iu', $programa, $m)) {
         $tipoPago = 'PROG. COMPLETO';
         $programa = mb_substr($programa, 0, -mb_strlen($m[0]));
     } elseif (preg_match('/\s+MATR[IÍ]CULA\s*$/iu', $programa, $m)) {

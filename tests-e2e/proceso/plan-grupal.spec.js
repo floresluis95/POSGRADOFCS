@@ -10,7 +10,7 @@ import {
 // todas las órdenes del grupo comparten el código, que pasa al plan al validar el voucher.
 // Matriculados ya no arma grupos: solo los muestra.
 
-const GRUPAL = { tipoPagoCodigo: 'GRUPAL', tipoPago: 'PLAN GRUPAL' };
+const GRUPAL = { tipoPagoCodigo: 'GRUPAL' };
 
 const codigoDeOrden = (idOrden) => valor(`SELECT PlanPropuestoCodigoGrupo FROM ordenpago WHERE IdOrdenPago = ${idOrden}`);
 
@@ -21,12 +21,37 @@ test.describe('Plan Grupal armado en Pre-Registro', () => {
 
   test('el selector de grupo solo aparece con el plan Grupal', async ({ page }) => {
     await page.goto('preregistro');
-    const grupo = page.locator('#grupoCodigoGrupoPreregistro');
-    await page.locator('#tipoPagoCodigo').selectOption('GRUPAL', { force: true });
+    const grupo = page.locator('.grupo-plan');
+    await page.evaluate(() => jQuery('#tipoPagoCodigo').val('GRUPAL').trigger('change'));
     await expect(page.locator('#codigoGrupo option').first()).toHaveText('NUEVO GRUPO');
     expect(await grupo.evaluate((el) => el.style.display)).not.toBe('none');
-    await page.locator('#tipoPagoCodigo').selectOption('REGULAR', { force: true });
+    await expect(page.locator('#avisoGrupo')).toContainText('mínimo 4');
+    await page.evaluate(() => jQuery('#tipoPagoCodigo').val('REGULAR').trigger('change'));
     expect(await grupo.evaluate((el) => el.style.display)).toBe('none');
+  });
+
+  test('pantalla: el % grupal baja el total y se ven los integrantes con su C.I.', async ({ page }) => {
+    const primero = (await registrarEstudiante(page)).respuesta.estudianteID;
+    await preregistrar(page, primero, { ...GRUPAL });
+    const codigo = codigoDeOrden(ordenPendiente(primero));
+    const ci = valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${primero}`);
+
+    await page.goto('preregistro');
+    const grado = valor(`SELECT GradoAcademico FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`);
+    await page.evaluate((g) => jQuery('#gradoAcademico').val(g).trigger('change'), grado);
+    await expect(page.locator(`#programa option[value="${PROGRAMA_ID}"]`)).toBeAttached();
+    await page.evaluate((id) => jQuery('#programa').val(String(id)).trigger('change'), PROGRAMA_ID);
+    await expect(page.locator('#cuentaPago option').nth(1)).toBeAttached();
+    await page.evaluate(() => jQuery('#tipoPagoCodigo').val('GRUPAL').trigger('change'));
+    await expect(page.locator(`#codigoGrupo option[value="${codigo}"]`)).toBeAttached();
+    await page.evaluate((c) => jQuery('#codigoGrupo').val(c).trigger('change'), codigo);
+    await expect(page.locator('#miembrosGrupo')).toContainText(`C.I. ${ci}`);
+    await expect(page.locator('#conteoGrupo')).toContainText('2 con este estudiante');
+    await expect(page.locator('#avisoGrupo')).toContainText('faltan 2');
+
+    const costo = Number(valor(`SELECT Costo FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`));
+    await page.evaluate(() => jQuery('#porcentajeGrupal').val('10').trigger('input'));
+    await expect(page.locator('#montoColegiatura')).toHaveValue((Math.round(costo * 90) / 100).toFixed(2));
   });
 
   test('dos estudiantes en el mismo grupo, cada uno con sus descuentos', async ({ page }) => {
@@ -34,18 +59,26 @@ test.describe('Plan Grupal armado en Pre-Registro', () => {
 
     // Primer integrante: grupo nuevo
     const primero = (await registrarEstudiante(page)).respuesta.estudianteID;
-    await preregistrar(page, primero, { ...GRUPAL, porcentajeDescuentoPrograma: '10' });
+    const total10 = (Math.round(costoPrograma * 90) / 100).toFixed(2);
+    const total25 = (Math.round(costoPrograma * 75) / 100).toFixed(2);
+    await preregistrar(page, primero, { ...GRUPAL, montoColegiatura: total10 });
     const ordenPrimero = ordenPendiente(primero);
     const codigo = codigoDeOrden(ordenPrimero);
-    expect(codigo).toMatch(new RegExp(`^GRUPO-${PROGRAMA_ID}-\\d+$`));
+    // Grupo nuevo: GR-<n>-<nombre corto del programa>
+    expect(codigo).toMatch(/^GR-\d+-[A-Z0-9]+/);
 
     // El grupo ya aparece para elegirlo
     const lista = await ajax(page, 'ordenpago.ajax.php', { accion: 'listarGruposPrograma', programaID: String(PROGRAMA_ID) });
     expect(lista.grupos.map((g) => g.CodigoGrupo)).toContain(codigo);
+    // Con sus integrantes (nombre y C.I.) y el código que tendría el siguiente grupo
+    const grupo = lista.grupos.find((g) => g.CodigoGrupo === codigo);
+    expect(grupo.Miembros.map((m) => m.Ci)).toContain(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${primero}`));
+    expect(lista.siguienteCodigo).toMatch(/^GR-\d+-/);
+    expect(lista.siguienteCodigo).not.toBe(codigo);
 
     // Segundo integrante: se suma al grupo, con otro % del programa
     const segundo = (await registrarEstudiante(page)).respuesta.estudianteID;
-    await preregistrar(page, segundo, { ...GRUPAL, codigoGrupo: codigo, porcentajeDescuentoPrograma: '25' });
+    await preregistrar(page, segundo, { ...GRUPAL, codigoGrupo: codigo, montoColegiatura: total25 });
     const ordenSegundo = ordenPendiente(segundo);
     expect(codigoDeOrden(ordenSegundo)).toBe(codigo);
 
@@ -61,8 +94,8 @@ test.describe('Plan Grupal armado en Pre-Registro', () => {
     expect(plan(segundo, 'CodigoGrupo')).toBe(codigo);
     expect(plan(primero, 'CantidadInscritosGrupo')).toBe('2');
     expect(plan(segundo, 'CantidadInscritosGrupo')).toBe('2');
-    expect(plan(primero, 'MontoTotalPagar')).toBe((Math.round(costoPrograma * 90) / 100).toFixed(2));
-    expect(plan(segundo, 'MontoTotalPagar')).toBe((Math.round(costoPrograma * 75) / 100).toFixed(2));
+    expect(plan(primero, 'MontoTotalPagar')).toBe(total10);
+    expect(plan(segundo, 'MontoTotalPagar')).toBe(total25);
 
     // Matriculados muestra el grupo y ya no tiene el botón para armarlo
     await page.goto('matriculados');

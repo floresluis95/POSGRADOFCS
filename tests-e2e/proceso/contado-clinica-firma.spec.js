@@ -18,10 +18,7 @@ test.describe('Plan al Contado sin matrícula', () => {
     const estudianteID = (await registrarEstudiante(page)).respuesta.estudianteID;
     const costo = Number(valor(`SELECT Costo FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`));
     const total = Math.round(costo * 0.9 * 100) / 100;
-    await preregistrar(page, estudianteID, {
-      tipoPagoCodigo: 'CONTADO', tipoPago: 'PLAN AL CONTADO', pagarMatricula: undefined, montoAPagar: '0.00',
-      porcentajeDescuentoPrograma: '10', numeroCuotas: '3',
-    });
+    await preregistrar(page, estudianteID, { tipoPagoCodigo: 'CONTADO', montoMatricula: '0', porcentajeContado: '10' });
     const idOrden = ordenPendiente(estudianteID);
     expect(idOrden, 'se debió crear la orden').not.toBeNull();
     const [pagoCompleto, montoFinal, cuotas, costoMatricula] = String(valor(
@@ -31,6 +28,15 @@ test.describe('Plan al Contado sin matrícula', () => {
     expect(Number(montoFinal)).toBe(total);
     expect(cuotas).toBe('1');
     expect(Number(costoMatricula)).toBe(0);
+    // Se paga el programa: la orden va a la cuenta de CUOTAS, no a la de matrícula
+    expect(valor(`SELECT pc.TipoCuenta FROM ordenpago op JOIN programacuenta pc ON pc.ProgramaCuentaID = op.ProgramaCuentaID WHERE op.IdOrdenPago = ${idOrden}`)).toBe('CUOTAS');
+    // y con una cuenta de MATRÍCULA el servidor no la acepta
+    const otroEstudiante = (await registrarEstudiante(page)).respuesta.estudianteID;
+    await preregistrar(page, otroEstudiante, {
+      tipoPagoCodigo: 'CONTADO', montoMatricula: '0',
+      ProgramaCuentaID: valor(`SELECT ProgramaCuentaID FROM programacuenta WHERE ProgramaID = ${PROGRAMA_ID} AND TipoCuenta = 'MATRICULA' AND Estado = 1 LIMIT 1`),
+    });
+    expect(ordenPendiente(otroEstudiante), 'con cuenta de matrícula no debe crear la orden').toBeNull();
 
     // Sin voucher no se inscribe (se paga el programa)
     const sinVoucher = await ajax(page, 'ordenpago.ajax.php', {
@@ -52,20 +58,107 @@ test.describe('Plan al Contado sin matrícula', () => {
     expect(otra.success).toBe(false);
   });
 
-  test('en pantalla: al quitar "Cobrar matrícula" en Contado avisa y fija una cuota', async ({ page }) => {
-    await page.goto('preregistro');
-    await page.evaluate(() => {
-      jQuery('#costoTotalPrograma').val('10000.00');
-      jQuery('#tipoPagoCodigo').val('CONTADO').trigger('change');
-      jQuery('#pagarMatricula').prop('checked', false).trigger('change');
+  test('con matrícula: una sola orden por matrícula + programa con el descuento sobre el total', async ({ page }) => {
+    const estudianteID = (await registrarEstudiante(page)).respuesta.estudianteID;
+    const matricula = Number(valor(`SELECT CostoMatricula FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`));
+    const costo = Number(valor(`SELECT Costo FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`));
+    const r = (m) => Math.round(m * 100) / 100;
+    // descuento sobre la base (matrícula + programa); la matrícula cobrada lleva el mismo %
+    const base = r(matricula + costo);
+    const total = r(base - r(base * 0.1));
+    const matriculaPagar = r(matricula * 0.9);
+    const programaPagar = r(total - matriculaPagar);
+    await preregistrar(page, estudianteID, { tipoPagoCodigo: 'CONTADO', porcentajeContado: '10', numeroCuotas: '3' });
+    const idOrden = ordenPendiente(estudianteID);
+    expect(idOrden, 'se debió crear la orden').not.toBeNull();
+    const [pagoCompleto, montoFinal, cuotas, costoMatricula, montoTotal, cuenta] = String(valor(
+      `SELECT CONCAT_WS('|', op.PagoCompleto, op.MontoFinal, op.PlanPropuestoNumeroCuotas, op.CostoMatricula, op.MontoTotal, pc.TipoCuenta)
+       FROM ordenpago op JOIN programacuenta pc ON pc.ProgramaCuentaID = op.ProgramaCuentaID WHERE op.IdOrdenPago = ${idOrden}`,
+    )).split('|');
+    expect(pagoCompleto).toBe('1');
+    expect(cuotas).toBe('1');
+    expect(Number(costoMatricula)).toBe(matriculaPagar);
+    expect(Number(montoFinal)).toBe(r(matriculaPagar + programaPagar));
+    expect(Number(montoTotal)).toBe(r(matricula + costo));
+    expect(cuenta).toBe('CUOTAS');
+
+    // Al validar: matrícula pagada con su parte y el programa como cuota 1 pagada (saldo 0)
+    const voucher = unico() + '-32';
+    const validado = await validarVoucherMatricula(page, idOrden, voucher);
+    expect(validado.success, validado.mensaje).toBe(true);
+    const idInscripcion = valor(`SELECT idInscripcion FROM estudianteprograma WHERE EstudianteID = ${estudianteID}`);
+    expect(valor(`SELECT CONCAT_WS('|', nvauchermatricula, montoPagado, pagoCompleto) FROM estudianteprograma WHERE idInscripcion = ${idInscripcion}`))
+      .toBe(`${voucher}|${matriculaPagar.toFixed(2)}|1`);
+    expect(valor(`SELECT CONCAT_WS('|', NumeroCuota, montocuota, nvaucher, Estado) FROM pagomodulo WHERE idinscripcion = ${idInscripcion}`))
+      .toBe(`1|${programaPagar.toFixed(2)}|${voucher}|PAGADO`);
+    expect(valor(`SELECT CONCAT_WS('|', TipoPlan, NumeroCuotas, MontoTotalPagar) FROM pagoprograma WHERE idInscripcion = ${idInscripcion}`))
+      .toBe(`DESCUENTO|1|${programaPagar.toFixed(2)}`);
+    const otra = await generarOrdenCuota(page, { estudianteID, idInscripcion: Number(idInscripcion) }, '100');
+    expect(otra.success).toBe(false);
+  });
+
+  test('matrícula y colegiatura editadas: base, descuento y total (2000 + 18000 con 10 %)', async ({ page }) => {
+    const estudianteID = (await registrarEstudiante(page)).respuesta.estudianteID;
+    await preregistrar(page, estudianteID, {
+      tipoPagoCodigo: 'CONTADO', montoMatricula: '2000', montoColegiatura: '18000', porcentajeContado: '10',
     });
-    await expect(page.locator('#avisoProgramaCompleto')).toContainText('programa completo');
-    await expect(page.locator('#avisoProgramaCompleto')).toContainText('Bs. 10.000,00');
-    await expect(page.locator('#numeroCuotas')).toHaveValue('1');
-    await expect(page.locator('#montoAPagar')).toHaveValue('10000.00');
-    // Con matrícula vuelve a ser la orden de matrícula
-    await page.evaluate(() => jQuery('#pagarMatricula').prop('checked', true).trigger('change'));
-    await expect(page.locator('#avisoProgramaCompleto')).toBeHidden();
+    const idOrden = ordenPendiente(estudianteID);
+    expect(idOrden, 'se debió crear la orden').not.toBeNull();
+    expect(valor(`SELECT CONCAT_WS('|', MontoTotal, MontoDescuento, PorcentajeDescuento, MontoFinal, CostoMatricula, PlanPropuestoMontoPrograma)
+                  FROM ordenpago WHERE IdOrdenPago = ${idOrden}`))
+      .toBe('20000.00|2000.00|10.00|18000.00|1800.00|16200.00');
+  });
+
+  test('el descuento al contado fuera de 0-100 % no se guarda', async ({ page }) => {
+    const estudianteID = (await registrarEstudiante(page)).respuesta.estudianteID;
+    await preregistrar(page, estudianteID, { tipoPagoCodigo: 'CONTADO', porcentajeContado: '150', montoAPagar: '1.00' });
+    expect(ordenPendiente(estudianteID)).toBeNull();
+    await preregistrar(page, estudianteID, { tipoPagoCodigo: 'CONTADO', montoColegiatura: '0' });
+    expect(ordenPendiente(estudianteID)).toBeNull();
+  });
+
+  test('en pantalla: Al contado muestra base, descuento y total, y usa la cuenta de cuotas', async ({ page }) => {
+    await page.goto('preregistro');
+    // Con un programa elegido, para ver qué cuentas ofrece
+    const grado = valor(`SELECT GradoAcademico FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`);
+    await page.evaluate((g) => jQuery('#gradoAcademico').val(g).trigger('change'), grado);
+    await expect(page.locator(`#programa option[value="${PROGRAMA_ID}"]`)).toBeAttached();
+    await page.evaluate((id) => jQuery('#programa').val(String(id)).trigger('change'), PROGRAMA_ID);
+    await expect(page.locator('#cuentaPago')).toContainText('2596');
+    // Al contado: matrícula 2000 + programa 18000 = base 20000; 10 % = − 2000; total 18000
+    await page.evaluate(() => {
+      jQuery('#tipoPagoCodigo').val('CONTADO').trigger('change');
+      jQuery('#montoMatricula').val('2000').trigger('input');
+      jQuery('#montoColegiatura').val('18000').trigger('input');
+      jQuery('#porcentajeContado').val('10').trigger('input');
+    });
+    await expect(page.locator('#formulaPlan')).toContainText('Bs. 20.000,00');
+    await expect(page.locator('#formulaPlan')).toContainText('− Bs. 2.000,00');
+    await expect(page.locator('#descuentoContadoBs')).toHaveText('− Bs. 2.000,00');
+    await expect(page.locator('#totalPlanMonto')).toHaveText('Bs. 18.000,00');
+    await expect(page.locator('#montoAPagar')).toHaveValue('18000.00');
+    await expect(page.locator('#numeroCuotas')).toBeHidden();
+    // Se deposita en la cuenta de CUOTAS (2598)
+    await expect(page.locator('#tituloDepositoPreregistro')).toContainText('cuenta de cuotas');
+    await expect(page.locator('#cuentaPago')).toContainText('2598');
+    await expect(page.locator('#cuentaPago')).not.toContainText('2596');
+    // Un monto inválido avisa y deja el total en blanco
+    await page.evaluate(() => jQuery('#montoColegiatura').val('').trigger('input'));
+    await expect(page.locator('#errorPlan')).toContainText('total del programa');
+    await expect(page.locator('#totalPlanMonto')).toHaveText('—');
+    // A cuotas: matrícula + total del programa (en cuotas calculadas), cuenta de MATRÍCULA
+    await page.evaluate(() => {
+      jQuery('#tipoPagoCodigo').val('REGULAR').trigger('change');
+      jQuery('#montoMatricula').val('2000').trigger('input');
+      jQuery('#montoColegiatura').val('18000').trigger('input');
+    });
+    await expect(page.locator('#totalPlanMonto')).toHaveText('Bs. 20.000,00');
+    await expect(page.locator('#montoAPagar')).toHaveValue('2000.00');
+    await expect(page.locator('#numeroCuotas')).toBeVisible();
+    await expect(page.locator('#porcentajeContado')).toBeHidden();
+    await expect(page.locator('#tituloDepositoPreregistro')).toHaveText('Depósito de la matrícula');
+    await expect(page.locator('#cuentaPago')).toContainText('2596');
+    await expect(page.locator('#cuentaPago')).not.toContainText('2598');
   });
 });
 

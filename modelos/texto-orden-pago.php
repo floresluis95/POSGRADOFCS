@@ -8,7 +8,7 @@
  * llenar "Tipo de pago" (ver orden-pago-pdf-render.php).
  * Lo usan orden-pago-pdf.php y ajax/ordenpago.ajax.php (obtenerPreregistro).
  */
-function textoProgramaOrdenPago($grado, $nombrePrograma, $version, $programaCompleto)
+function textoProgramaOrdenPago($grado, $nombrePrograma, $version, $programaCompleto, $conMatricula = false)
 {
     $grado = mb_strtoupper(trim((string)$grado), 'UTF-8');
     $grado = strtr($grado, ['MAESTRIA' => 'MAESTRÍA']);
@@ -20,5 +20,5 @@ function textoProgramaOrdenPago($grado, $nombrePrograma, $version, $programaComp
 
     return 'PROGRAMA DE POSGRADO EN LA ' . $grado . ' EN ' . $nombre .
         ($mostrarVersion ? ' "' . mb_strtoupper($version, 'UTF-8') . '"' : '') .
-        ' ' . ($programaCompleto ? 'PROGRAMA COMPLETO' : 'MATRÍCULA');
+        ' ' . ($programaCompleto ? ($conMatricula ? 'MATRÍCULA Y PROGRAMA COMPLETO' : 'PROGRAMA COMPLETO') : 'MATRÍCULA');
 }

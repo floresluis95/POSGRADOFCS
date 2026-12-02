@@ -26,7 +26,7 @@ class OrdenPagoControladores
 
             // Validar datos requeridos
             if (empty($_POST['idcliente']) || empty($_POST['programa']) ||
-                empty($_POST['montoAPagar']) || empty($_POST['fechaInscripcion'])) {
+                !isset($_POST['montoAPagar']) || $_POST['montoAPagar'] === '' || empty($_POST['fechaInscripcion'])) {
 
                 echo '
                 <script>
@@ -40,72 +40,16 @@ class OrdenPagoControladores
                 return;
             }
 
-            // Plan al Contado SIN matrícula ("Cobrar matrícula" sin marcar): una sola orden
-            // por el programa completo (pagoCompleto = 1). Lo decide el servidor con el plan y
-            // la casilla, no un campo del formulario.
-            $pagoCompleto = (($_POST['tipoPagoCodigo'] ?? '') === 'CONTADO' && !isset($_POST['pagarMatricula'])) ? 1 : 0;
-
-            // Obtener el monto que viene del formulario (ya con el descuento del plan de pago aplicado)
-            $montoDesdeFormulario = floatval($_POST['montoAPagar']);
-
-            if ($pagoCompleto) {
-                // Pago completo: no se cobra matrícula separada
-                $montoMatricula = 0;
-                // montoPagado es el monto TOTAL del programa (con descuento si lo hay)
-                $montoPagado = $montoDesdeFormulario;
-            } else {
-                // Solo matrícula
-                $montoMatricula = $montoDesdeFormulario;
-                $montoPagado = $montoDesdeFormulario;
-            }
-
-            // Obtener descuento aplicado (si existe), según el plan de pago elegido
-            $porcentajeDescuento = isset($_POST['porcentajeDescuento']) ? floatval($_POST['porcentajeDescuento']) : 0;
-            $montoDescuentoAplicado = isset($_POST['montoDescuento']) ? floatval($_POST['montoDescuento']) : 0;
-            $tipoPago = isset($_POST['tipoPago']) ? htmlspecialchars(trim($_POST['tipoPago'])) : 'PLAN REGULAR';
-
-            // Plan de pago del PROGRAMA elegido en Pre-Registro (Regular/Contado/Grupal).
-            // Queda definitivo automáticamente al validar el voucher en Inscripción.
-            $planPropuestoTipo = isset($_POST['tipoPagoCodigo']) && in_array($_POST['tipoPagoCodigo'], ['REGULAR', 'CONTADO', 'GRUPAL'], true)
+            // Plan de pago elegido en el Paso 3 (A cuotas / Al contado / Grupal) con los montos
+            // tal como se escribieron. El modelo (CalcularPlanPreregistro) los revisa y hace
+            // todas las cuentas: aquí solo se leen.
+            $planPropuestoTipo = in_array($_POST['tipoPagoCodigo'] ?? '', ['REGULAR', 'CONTADO', 'GRUPAL'], true)
                 ? $_POST['tipoPagoCodigo']
-                : 'REGULAR';
-
-            // Número de cuotas en que se paga el programa, en los tres planes (Al Contado,
-            // máximo 3). Pasa al plan al validar el voucher: con él se arma el compromiso
-            // y la orden de cada cuota muestra "1/N".
-            $planPropuestoNumeroCuotas = !empty($_POST['numeroCuotas']) ? (int)$_POST['numeroCuotas'] : 0;
-            if ($pagoCompleto) {
-                $planPropuestoNumeroCuotas = 1; // el programa entero en esta misma orden
-            }
-            $maxCuotasPlan = $planPropuestoTipo === 'CONTADO' ? 3 : 60;
-            if ($planPropuestoNumeroCuotas < 1 || $planPropuestoNumeroCuotas > $maxCuotasPlan) {
-                echo '
-                <script>
-                window.addEventListener("load", function() {
-                    swal("ERROR!", "El número de cuotas del programa debe estar entre 1 y ' . $maxCuotasPlan . '", "error")
-                    .then(function () {
-                        location.href="' . $paginaRedirect . '";
-                    });
-                });
-                </script>';
-                return;
-            }
-
-            // En cualquier plan (también Grupal) la matrícula se puede marcar como ya pagada /
-            // exonerada (checkbox sin marcar no llega en el POST), dejando el monto en Bs. 0.
-            $matriculaExonerada = !isset($_POST['pagarMatricula']);
-
-            // Descuentos por separado, en todos los planes: porcentajeDescuento es el de la
-            // matrícula (esta orden) y porcentajeDescuentoPrograma el del plan de cuotas del
-            // programa, que queda definitivo al validar el voucher.
-            $planPropuestoPorcentaje = isset($_POST['porcentajeDescuentoPrograma']) ? floatval($_POST['porcentajeDescuentoPrograma']) : 0;
-            $planPropuestoPorcentaje = min(100, max(0, $planPropuestoPorcentaje));
-            // El programa también puede subir ("Aumento"): se guarda como % negativo
-            // (descuento de -10% = aumento de 10%)
-            if (($_POST['tipoAjustePrograma'] ?? '') === 'AUMENTO') {
-                $planPropuestoPorcentaje = -$planPropuestoPorcentaje;
-            }
-
+                : '';
+            $pagoCompleto = $planPropuestoTipo === 'CONTADO' ? 1 : 0;
+            $nombresPlan = ['REGULAR' => 'PLAN REGULAR', 'CONTADO' => 'PLAN AL CONTADO', 'GRUPAL' => 'PLAN GRUPAL'];
+            $tipoPago = $nombresPlan[$planPropuestoTipo] ?? 'PLAN REGULAR';
+            $campo = function ($k) { return isset($_POST[$k]) ? trim((string)$_POST[$k]) : ''; };
             $estudianteID = (int)$_POST['idcliente'];
 
             // El estudiante debe tener registrada su universidad y fecha de egreso
@@ -160,11 +104,7 @@ class OrdenPagoControladores
                 "EstudianteID" => $estudianteID,
                 "ProgramaID" => (int)$_POST['programa'],
                 "ProgramaCuentaID" => $programaCuentaID,
-                "costomatricula" => $montoMatricula,
-                "montoPagado" => $montoPagado,
                 "pagoCompleto" => $pagoCompleto,
-                "porcentajeDescuento" => $porcentajeDescuento,
-                "montoDescuento" => $montoDescuentoAplicado,
                 "FechaInscripcion" => htmlspecialchars(trim($_POST['fechaInscripcion'])),
                 "NombreFactura" => $nombreFactura,
                 "NitCiFactura" => $nitCiFactura,
@@ -172,23 +112,17 @@ class OrdenPagoControladores
                 "Firma" => $firma,
                 "Observaciones" => $tipoPago,
                 "PlanPropuestoTipo" => $planPropuestoTipo,
-                "PlanPropuestoNumeroCuotas" => $planPropuestoNumeroCuotas,
-                // Monto de cuota escrito a mano (casilla "Modificar cuota"); sin ella el
-                // modelo calcula el redondeado por defecto
-                "PlanPropuestoMontoCuota" => !empty($_POST['modificarCuota']) && isset($_POST['montoCuota'])
-                    ? floatval($_POST['montoCuota'])
-                    : null,
-                "PlanPropuestoPorcentaje" => $planPropuestoPorcentaje,
-                // Total del programa a pagar (Bs.); si no coincide con el costo menos el %,
-                // es que se escribió a mano y el modelo guarda ese monto
-                "PlanPropuestoMontoPrograma" => isset($_POST['montoPrograma']) && $_POST['montoPrograma'] !== ''
-                    ? floatval($_POST['montoPrograma'])
-                    : null,
+                // Montos del Paso 3, sin tocar (el modelo los valida)
+                "MontoMatricula" => $campo('montoMatricula'),
+                // Total del programa (los tres planes) y N° de cuotas (vacío = el de Plan de pagos)
+                "MontoColegiatura" => $campo('montoColegiatura'),
+                "NumeroCuotas" => $campo('numeroCuotas'),
+                "PorcentajeContado" => $campo('porcentajeContado'),
+                // Total que mostró la pantalla: si el servidor calcula otro, no se guarda
+                "MontoAPagar" => $campo('montoAPagar'),
                 // Plan Grupal: código de un grupo ya existente del programa; vacío = grupo nuevo
-                "PlanPropuestoCodigoGrupo" => isset($_POST['codigoGrupo']) ? trim($_POST['codigoGrupo']) : '',
-                "MatriculaExonerada" => $matriculaExonerada
+                "PlanPropuestoCodigoGrupo" => $campo('codigoGrupo'),
             );
-
             // Registrar en la base de datos
             $resultado = OrdenPagoModelos::RegistrarPreregistroModelo($datosOrdenPago);
 
@@ -198,7 +132,7 @@ class OrdenPagoControladores
                 echo '
                 <script>
                 window.addEventListener("load", function() {
-                    swal("¡Pre-registro exitoso!", "' . ($pagoCompleto ? 'La orden de pago del programa completo' : 'La orden de pago de matrícula') . ' se generó correctamente.", "success")
+                    swal("¡Pre-registro exitoso!", "' . ($pagoCompleto ? 'La orden de pago del programa completo (al contado)' : 'La orden de pago de matrícula') . ' se generó correctamente.", "success")
                     .then(function () {
                         window.location.href = "preregistro?ordenGenerada=' . $idOrdenPago . '";
                     });

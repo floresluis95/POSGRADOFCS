@@ -185,19 +185,33 @@ class OrdenPagoModelos
             $costomatriculaFinal = $orden['CostoMatricula'];
             $montoPagadoFinal = $orden['MontoFinal'];
 
-            // Programa completo (al Contado sin matrícula): no hay matrícula; el voucher es el
-            // pago del programa y se guarda como su única cuota, ya pagada (más abajo)
+            // Al Contado (programa completo): el voucher es el pago del programa y se guarda como
+            // su única cuota, ya pagada (más abajo). Sin matrícula, la inscripción queda "SIN
+            // MATRÍCULA"; con matrícula, el mismo voucher paga también la matrícula (la parte
+            // de la orden guardada en CostoMatricula) y la cuota es el resto.
             $programaCompleto = (int)$orden['PagoCompleto'] === 1;
             $voucherPrograma = null;
             $fotoPrograma = null;
+            $montoCuotaPrograma = floatval($orden['MontoFinal']);
             if ($programaCompleto) {
                 $voucherPrograma = $numeroVoucher;
                 $fotoPrograma = $fotoVoucher;
-                $numeroVoucher = 'SIN MATRÍCULA';
-                $fotoVoucher = null;
-                $costomatriculaFinal = 0;
-                $montoPagadoFinal = 0;
-                $orden['MontoDescuento'] = 0; // el de la orden es descuento del programa, no de matrícula
+                $matriculaEnOrden = round(floatval($orden['CostoMatricula']), 2);
+                if ($matriculaEnOrden > 0) {
+                    $stmtCostoMat = $pdo->prepare("SELECT CostoMatricula FROM programa WHERE ProgramaID = :p");
+                    $stmtCostoMat->execute([':p' => $orden['ProgramaID']]);
+                    $costoMatriculaLista = floatval($stmtCostoMat->fetchColumn());
+                    $costomatriculaFinal = $matriculaEnOrden;
+                    $montoPagadoFinal = $matriculaEnOrden;
+                    $orden['MontoDescuento'] = max(0, round($costoMatriculaLista - $matriculaEnOrden, 2));
+                    $montoCuotaPrograma = round(floatval($orden['MontoFinal']) - $matriculaEnOrden, 2);
+                } else {
+                    $numeroVoucher = 'SIN MATRÍCULA';
+                    $fotoVoucher = null;
+                    $costomatriculaFinal = 0;
+                    $montoPagadoFinal = 0;
+                    $orden['MontoDescuento'] = 0; // el de la orden es descuento del programa, no de matrícula
+                }
             }
 
             $stmtInsert = $pdo->prepare(
@@ -268,9 +282,10 @@ class OrdenPagoModelos
             // Plan Grupal: CantidadInscritosGrupo = integrantes ya matriculados (con éste)
             if (!empty($planPago['CodigoGrupo'])) {
                 $stmtCantidad = $pdo->prepare(
-                    "SELECT COUNT(*) FROM pagoprograma WHERE CodigoGrupo = :codigo AND Estado != 'ANULADO'"
+                    "SELECT COUNT(*) FROM pagoprograma WHERE CodigoGrupo = :codigo AND ProgramaID = :programaID AND Estado != 'ANULADO'"
                 );
                 $stmtCantidad->bindParam(":codigo", $planPago['CodigoGrupo'], PDO::PARAM_STR);
+                $stmtCantidad->bindValue(":programaID", (int)$orden['ProgramaID'], PDO::PARAM_INT);
                 $stmtCantidad->execute();
                 $planPago['CantidadInscritosGrupo'] = (int)$stmtCantidad->fetchColumn() + 1;
             }
@@ -290,9 +305,10 @@ class OrdenPagoModelos
                 if (!empty($planPago['CodigoGrupo'])) {
                     $stmtGrupo = $pdo->prepare(
                         "UPDATE pagoprograma SET CantidadInscritosGrupo = :cantidad
-                         WHERE CodigoGrupo = :codigo AND Estado != 'ANULADO'"
+                         WHERE CodigoGrupo = :codigo AND ProgramaID = :programaID AND Estado != 'ANULADO'"
                     );
                     $stmtGrupo->bindParam(":cantidad", $planPago['CantidadInscritosGrupo'], PDO::PARAM_INT);
+                    $stmtGrupo->bindValue(":programaID", (int)$orden['ProgramaID'], PDO::PARAM_INT);
                     $stmtGrupo->bindParam(":codigo", $planPago['CodigoGrupo'], PDO::PARAM_STR);
                     $stmtGrupo->execute();
                 }
@@ -308,7 +324,7 @@ class OrdenPagoModelos
                 );
                 $stmtCuota->bindValue(":idinscripcion", $idInscripcion, PDO::PARAM_INT);
                 $stmtCuota->bindValue(":idOrdenPago", $idOrdenPago, PDO::PARAM_INT);
-                $stmtCuota->bindValue(":monto", $orden['MontoFinal']);
+                $stmtCuota->bindValue(":monto", $montoCuotaPrograma);
                 $stmtCuota->bindValue(":fechapago", $fechaInscripcionFinal, PDO::PARAM_STR);
                 $stmtCuota->bindValue(":nvaucher", $voucherPrograma, PDO::PARAM_STR);
                 $stmtCuota->bindValue(":fmodulo", $fotoPrograma, PDO::PARAM_LOB);
@@ -444,21 +460,147 @@ class OrdenPagoModelos
     }
 
     /**
-     * Plan Grupal: código para un grupo nuevo del programa, legible y correlativo
-     * (GRUPO-<programa>-<n>). Cuenta también los grupos anulados para no repetir códigos.
+     * Nombre corto del programa para el código de grupo: su Sigla o, si no tiene, las
+     * iniciales del nombre sin "DE", "EN", "Y"... (MAESTRÍA EN ORTODONCIA → MO)
+     */
+    public static function NombreCortoPrograma(array $programa)
+    {
+        $sigla = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($programa['Sigla'] ?? '')));
+        if ($sigla !== '') return substr($sigla, 0, 20);
+        $nombre = strtr(mb_strtoupper((string)($programa['NombrePrograma'] ?? ''), 'UTF-8'),
+            ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ñ' => 'N', 'Ü' => 'U']);
+        $iniciales = '';
+        foreach (preg_split('/[^A-Z0-9]+/', $nombre, -1, PREG_SPLIT_NO_EMPTY) as $p) {
+            if (!in_array($p, ['DE', 'DEL', 'EN', 'Y', 'LA', 'LAS', 'LOS', 'EL', 'E', 'CON', 'PARA'], true)) $iniciales .= $p[0];
+        }
+        return $iniciales !== '' ? substr($iniciales, 0, 20) : 'PROG';
+    }
+
+    /**
+     * Plan Grupal: código para un grupo nuevo del programa: GR-1-<NOMBRE CORTO>, GR-2-...
+     * El número sigue a los grupos que el programa ya tuvo (también anulados, para no
+     * repetir). Si otro programa (p. ej. otra versión con la misma sigla) ya usa ese
+     * código, se le agrega el número del programa para que sea único.
      * @return string
      */
-    private static function SiguienteCodigoGrupo($pdo, $programaID)
+    public static function SiguienteCodigoGrupo($pdo, $programaID, ?array $programa = null)
     {
-        $prefijo = 'GRUPO-' . (int)$programaID . '-';
+        if ($programa === null) {
+            $stmtP = $pdo->prepare("SELECT Sigla, NombrePrograma FROM programa WHERE ProgramaID = :id");
+            $stmtP->bindValue(":id", (int)$programaID, PDO::PARAM_INT);
+            $stmtP->execute();
+            $programa = $stmtP->fetch(PDO::FETCH_ASSOC) ?: [];
+        }
+        $corto = self::NombreCortoPrograma($programa);
         $stmt = $pdo->prepare(
-            "SELECT MAX(CAST(SUBSTRING(PlanPropuestoCodigoGrupo, :largo) AS UNSIGNED))
-             FROM ordenpago WHERE PlanPropuestoCodigoGrupo LIKE :prefijo"
+            "SELECT DISTINCT PlanPropuestoCodigoGrupo FROM ordenpago
+             WHERE ProgramaID = :programaID AND PlanPropuestoCodigoGrupo IS NOT NULL"
         );
-        $stmt->bindValue(":largo", strlen($prefijo) + 1, PDO::PARAM_INT);
-        $stmt->bindValue(":prefijo", $prefijo . '%', PDO::PARAM_STR);
+        $stmt->bindValue(":programaID", (int)$programaID, PDO::PARAM_INT);
         $stmt->execute();
-        return $prefijo . ((int)$stmt->fetchColumn() + 1);
+        $usados = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $n = count($usados) + 1;
+        $enUso = $pdo->prepare("SELECT 1 FROM ordenpago WHERE PlanPropuestoCodigoGrupo = :codigo LIMIT 1");
+        while (true) {
+            $codigo = 'GR-' . $n . '-' . $corto;
+            if (in_array($codigo, $usados, true)) { $n++; continue; }
+            $enUso->execute([':codigo' => $codigo]);
+            if (!$enUso->fetchColumn()) return $codigo;
+            $codigo = substr('GR-' . $n . '-' . $corto, 0, 24) . '-P' . (int)$programaID;
+            $enUso->execute([':codigo' => $codigo]);
+            if (!$enUso->fetchColumn()) return $codigo;
+            $n++;
+        }
+    }
+
+    /**
+     * Plan de pago del Pre-Registro: revisa los montos escritos en el Paso 3 y hace las
+     * cuentas. Es la ÚNICA fuente de los montos que se guardan (la pantalla hace las
+     * mismas cuentas solo para mostrarlas).
+     *  - A cuotas (REGULAR) y Grupal: la orden cobra la matrícula; el total del programa
+     *    (por defecto su costo en Programas, editable) se paga en N cuotas (por defecto
+     *    las de Plan de pagos, editable); la cuota se calcula (CuotaRedondeada; la última
+     *    ajusta). Cambiar N no cambia el total.
+     *  - Al contado: una sola orden por matrícula + colegiatura (la base) con el % de
+     *    descuento sobre la base. La matrícula cobrada lleva el mismo %; el resto es el
+     *    programa, que queda como 1 cuota pagada al validar el voucher.
+     * @param array $programa CostoMatricula, Costo
+     * @param array $d PlanPropuestoTipo, MontoMatricula, MontoColegiatura (total del
+     *                 programa), NumeroCuotas (vacío = Plan de pagos), PorcentajeContado
+     * @return array ['ok' => false, 'mensaje'] o ['ok' => true, montos de la orden y del plan]
+     */
+    public static function CalcularPlanPreregistro(array $programa, array $d)
+    {
+        $no = function ($m) { return ['ok' => false, 'mensaje' => $m]; };
+        $bs = function ($m) { return 'Bs. ' . number_format($m, 2, ',', '.'); };
+        // Número escrito: null si está vacío o no es número
+        $num = function ($k) use ($d) {
+            $v = isset($d[$k]) ? trim((string)$d[$k]) : '';
+            return ($v === '' || !is_numeric($v)) ? null : round((float)$v, 2);
+        };
+        $tipo = in_array($d['PlanPropuestoTipo'] ?? '', ['REGULAR', 'CONTADO', 'GRUPAL'], true) ? $d['PlanPropuestoTipo'] : '';
+        if ($tipo === '') return $no('Elija el plan de pago: A cuotas, Al contado o Grupal');
+
+        $costoMatricula = round((float)$programa['CostoMatricula'], 2);
+        $costoPrograma = round((float)$programa['Costo'], 2);
+        // % equivalente del total del programa frente a su costo (negativo = aumento)
+        $porcentajePrograma = function ($total) use ($costoPrograma) {
+            return $costoPrograma > 0 ? max(-100, min(100, round(($costoPrograma - $total) * 100 / $costoPrograma, 2))) : 0;
+        };
+
+        $matricula = $num('MontoMatricula');
+        if ($matricula === null) return $no('Escriba el monto de la matrícula (0 si no se cobra)');
+        if ($matricula < 0) return $no('La matrícula no puede ser negativa');
+        if ($costoMatricula > 0 && $matricula - $costoMatricula * 2 > 0.005) {
+            return $no('La matrícula (' . $bs($matricula) . ') no puede pasar del doble de su costo (' . $bs($costoMatricula * 2) . ')');
+        }
+
+        // Total del programa (colegiatura): en los tres planes; por defecto su costo
+        $colegiatura = $num('MontoColegiatura');
+        if ($colegiatura === null || $colegiatura <= 0) return $no('Escriba el total del programa, mayor a 0');
+        if ($costoPrograma > 0 && $colegiatura - $costoPrograma * 2 > 0.005) {
+            return $no('El total del programa (' . $bs($colegiatura) . ') no puede pasar del doble de su costo (' . $bs($costoPrograma * 2) . ')');
+        }
+
+        if ($tipo === 'CONTADO') {
+            $p = $num('PorcentajeContado');
+            if ($p === null) $p = 0;
+            if ($p < 0 || $p > 100) return $no('El descuento al contado debe estar entre 0 y 100 %');
+            $base = round($matricula + $colegiatura, 2);
+            $descuento = round($base * $p / 100, 2);
+            $total = round($base - $descuento, 2);
+            if ($total <= 0) return $no('El total a pagar al contado debe ser mayor a 0');
+            $matriculaCobrada = round($matricula * (1 - $p / 100), 2);
+            $programaPagar = round($total - $matriculaCobrada, 2);
+            return [
+                'ok' => true, 'Tipo' => 'CONTADO', 'PagoCompleto' => 1,
+                'MontoTotal' => $base, 'MontoDescuento' => $descuento, 'PorcentajeDescuento' => $p,
+                'MontoFinal' => $total, 'CostoMatricula' => $matriculaCobrada,
+                'NumeroCuotas' => 1, 'MontoCuota' => $programaPagar, 'MontoPrograma' => $programaPagar,
+                'PorcentajePrograma' => $porcentajePrograma($programaPagar),
+            ];
+        }
+
+        // A cuotas y Grupal: N° de cuotas escrito (por defecto el de Plan de pagos) y cuota
+        // calculada: el N° de cuotas nunca cambia el total del programa, solo la cuota
+        $textoN = isset($d['NumeroCuotas']) ? trim((string)$d['NumeroCuotas']) : '';
+        if ($textoN === '') {
+            $n = PagoProgramaModelos::NumeroCuotasDePrograma($programa);
+        } elseif (!ctype_digit($textoN) || (int)$textoN < 1 || (int)$textoN > 60) {
+            return $no('El N° de cuotas debe ser un número entero entre 1 y 60');
+        } else {
+            $n = (int)$textoN;
+        }
+        $cuota = PagoProgramaModelos::CuotaRedondeada($colegiatura, $n);
+        $descuentoMatricula = max(0, round($costoMatricula - $matricula, 2));
+        return [
+            'ok' => true, 'Tipo' => $tipo, 'PagoCompleto' => 0,
+            'MontoTotal' => round($matricula + $descuentoMatricula, 2), 'MontoDescuento' => $descuentoMatricula,
+            'PorcentajeDescuento' => $costoMatricula > 0 ? min(100, round($descuentoMatricula * 100 / $costoMatricula, 2)) : 0,
+            'MontoFinal' => $matricula, 'CostoMatricula' => $matricula,
+            'NumeroCuotas' => $n, 'MontoCuota' => $cuota, 'MontoPrograma' => $colegiatura,
+            'PorcentajePrograma' => $porcentajePrograma($colegiatura),
+        ];
     }
 
     /**
@@ -471,26 +613,45 @@ class OrdenPagoModelos
     {
         try {
             $stmt = Conexion::Conectar()->prepare(
-                "SELECT op.PlanPropuestoCodigoGrupo AS CodigoGrupo,
-                        COUNT(*) AS Cantidad,
-                        GROUP_CONCAT(CONCAT_WS(' ', e.Apaterno, e.Amaterno, e.Nombre)
-                                     ORDER BY e.Apaterno, e.Amaterno, e.Nombre SEPARATOR ', ') AS Integrantes
+                "SELECT op.PlanPropuestoCodigoGrupo AS CodigoGrupo, op.IdOrdenPago,
+                        TRIM(CONCAT_WS(' ', e.Apaterno, e.Amaterno, e.Nombre)) AS Nombre,
+                        TRIM(CONCAT(e.Ci, IF(COALESCE(e.Complemento, '') <> '', CONCAT('-', e.Complemento), ''))) AS Ci,
+                        op.CostoMatricula, op.PlanPropuestoNumeroCuotas AS NumeroCuotas,
+                        op.PlanPropuestoMontoCuota AS MontoCuota, op.PlanPropuestoMontoPrograma AS MontoPrograma
                  FROM ordenpago op
                  INNER JOIN estudiante e ON e.EstudianteID = op.EstudianteID
                  WHERE op.ProgramaID = :programaID AND op.PlanPropuestoCodigoGrupo IS NOT NULL
                  AND op.Estado IN ('PENDIENTE', 'CONFIRMADO')
-                 GROUP BY op.PlanPropuestoCodigoGrupo
-                 ORDER BY MIN(op.IdOrdenPago)"
+                 ORDER BY op.IdOrdenPago"
             );
             $stmt->bindParam(":programaID", $programaID, PDO::PARAM_INT);
             $stmt->execute();
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $grupos = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                $c = $f['CodigoGrupo'];
+                if (!isset($grupos[$c])) $grupos[$c] = ['CodigoGrupo' => $c, 'Cantidad' => 0, 'Miembros' => []];
+                $grupos[$c]['Cantidad']++;
+                $grupos[$c]['Miembros'][] = ['Nombre' => $f['Nombre'], 'Ci' => $f['Ci']];
+                // Plan del grupo: el del último que se sumó
+                $grupos[$c]['Plan'] = [
+                    'Matricula' => $f['CostoMatricula'] !== null ? (float)$f['CostoMatricula'] : null,
+                    'NumeroCuotas' => $f['NumeroCuotas'] !== null ? (int)$f['NumeroCuotas'] : null,
+                    'MontoCuota' => $f['MontoCuota'] !== null ? (float)$f['MontoCuota'] : null,
+                    'MontoPrograma' => $f['MontoPrograma'] !== null ? (float)$f['MontoPrograma'] : null,
+                ];
+            }
+            foreach ($grupos as &$g) {
+                usort($g['Miembros'], function ($a, $b) { return strcoll($a['Nombre'], $b['Nombre']); });
+                // Texto de siempre (compatibilidad): "APELLIDOS NOMBRE, ..."
+                $g['Integrantes'] = implode(', ', array_column($g['Miembros'], 'Nombre'));
+            }
+            unset($g);
+            return array_values($grupos);
         } catch (PDOException $e) {
             error_log("Error en ListarGruposProgramaModelo: " . $e->getMessage());
             return [];
         }
     }
-
     /**
      * Registrar orden de pago (sin tocar estudianteprograma)
      * @param array $datos - Datos de la orden de pago
@@ -549,16 +710,10 @@ class OrdenPagoModelos
                 ];
             }
 
-            // Programa completo (al Contado sin matrícula): solo en el plan al Contado
-            $pagoCompleto = (int)$datos['pagoCompleto'] === 1;
-            if ($pagoCompleto && ($datos['PlanPropuestoTipo'] ?? '') !== 'CONTADO') {
-                $pdo->rollBack();
-                return ['status' => 'error', 'mensaje' => 'El pago del programa completo en una sola orden es solo del Plan al Contado'];
-            }
-
-            // Obtener el costo de matrícula del programa
+            // Programa: costos de lista y nombre corto (para el código de grupo)
             $stmtPrograma = $pdo->prepare(
-                "SELECT CostoMatricula, Costo FROM programa WHERE ProgramaID = :programaID"
+                // * = también NumeroCuotas (Plan de pagos), si ya se ejecutó la migración 44
+                "SELECT * FROM programa WHERE ProgramaID = :programaID"
             );
             $stmtPrograma->bindParam(":programaID", $datos['ProgramaID'], PDO::PARAM_INT);
             $stmtPrograma->execute();
@@ -572,48 +727,48 @@ class OrdenPagoModelos
                 ];
             }
 
-            $costoMatriculaPrograma = floatval($programa['CostoMatricula']);
-
+            // Plan de pago del Paso 3 (A cuotas / Al contado / Grupal): el servidor vuelve a
+            // hacer todas las cuentas con los montos escritos, sin confiar en los totales
+            // que calculó la pantalla (ver CalcularPlanPreregistro)
+            $plan = self::CalcularPlanPreregistro($programa, $datos);
+            if (!$plan['ok']) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => $plan['mensaje']];
+            }
+            // Si lo que mostró la pantalla no es lo mismo que calcula el servidor, no se guarda
+            if (isset($datos['MontoAPagar']) && abs(floatval($datos['MontoAPagar']) - $plan['MontoFinal']) > 0.01) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'El total de la orden no coincide (pantalla Bs. '
+                    . number_format(floatval($datos['MontoAPagar']), 2, ',', '.') . ', servidor Bs. '
+                    . number_format($plan['MontoFinal'], 2, ',', '.') . '). Vuelva a revisar los montos.'];
+            }
+            $pagoCompleto = $plan['PagoCompleto'] === 1;
+            $datos['pagoCompleto'] = $plan['PagoCompleto'];
             // Validar que la cuenta elegida (a la que el estudiante debe depositar) exista,
-            // esté activa y pertenezca efectivamente a este programa (tipo MATRICULA).
+            // esté activa y sea de este programa y del tipo que corresponde: MATRICULA si se
+            // paga la matrícula; CUOTAS si es al Contado sin matrícula (la orden cobra el
+            // programa completo, que se deposita en la cuenta de cuotas).
+            $tipoCuentaEsperado = $pagoCompleto ? 'CUOTAS' : 'MATRICULA';
             $programaCuentaID = !empty($datos['ProgramaCuentaID']) ? (int)$datos['ProgramaCuentaID'] : null;
             if ($programaCuentaID) {
                 $stmtCuenta = $pdo->prepare(
                     "SELECT ProgramaCuentaID FROM programacuenta
                      WHERE ProgramaCuentaID = :id AND ProgramaID = :programaID
-                     AND TipoCuenta = 'MATRICULA' AND Estado = 1"
+                     AND TipoCuenta = :tipo AND Estado = 1"
                 );
                 $stmtCuenta->bindParam(":id", $programaCuentaID, PDO::PARAM_INT);
                 $stmtCuenta->bindParam(":programaID", $datos['ProgramaID'], PDO::PARAM_INT);
+                $stmtCuenta->bindParam(":tipo", $tipoCuentaEsperado, PDO::PARAM_STR);
                 $stmtCuenta->execute();
 
                 if (!$stmtCuenta->fetch()) {
                     $pdo->rollBack();
                     return [
                         'status' => 'error',
-                        'mensaje' => 'La cuenta seleccionada no es válida para este programa'
+                        'mensaje' => $pagoCompleto
+                            ? 'Al Contado se paga el programa completo: elija una cuenta de CUOTAS del programa'
+                            : 'Esta orden cobra la matrícula: elija una cuenta de MATRÍCULA del programa'
                     ];
-                }
-            }
-
-            // Porcentaje de descuento según el plan de pago elegido (Contado / Grupal / Regular=0)
-            $porcentajeDescuento = isset($datos['porcentajeDescuento']) ? floatval($datos['porcentajeDescuento']) : 0;
-            if ($porcentajeDescuento < 0) $porcentajeDescuento = 0;
-            if ($porcentajeDescuento > 100) $porcentajeDescuento = 100;
-
-            // Plan Regular: la matrícula puede quedar exonerada (ya pagada fuera del sistema),
-            // en cuyo caso se espera un monto de Bs. 0 en vez de matrícula con descuento.
-            $matriculaExonerada = !empty($datos['MatriculaExonerada']);
-
-            // Programa completo: el monto lo calcula el servidor más abajo (total del programa)
-            if (!$pagoCompleto) {
-                $errorMonto = self::ValidarMontoPreregistro(
-                    $pdo, $datos['EstudianteID'], $costoMatriculaPrograma, false,
-                    floatval($datos['montoPagado']), $porcentajeDescuento, $matriculaExonerada
-                );
-                if ($errorMonto !== null) {
-                    $pdo->rollBack();
-                    return ['status' => 'error', 'mensaje' => $errorMonto];
                 }
             }
 
@@ -621,19 +776,13 @@ class OrdenPagoModelos
             // Usar timestamp para garantizar unicidad
             $numeroOrden = 'ORD-' . date('YmdHis') . '-' . rand(1000, 9999);
 
-            // Calcular montos para la tabla ordenpago
-            // Descuento de la matrícula en Bs.: lo calcula el servidor (el formulario no
-            // lo envía). Exonerada no es descuento: no se cobra porque ya se pagó.
-            if ($datos['pagoCompleto'] == 1) {
-                $montoDescuento = floatval($datos['montoDescuento']);
-            } else {
-                $montoDescuento = $matriculaExonerada ? 0 : round($costoMatriculaPrograma * $porcentajeDescuento / 100, 2);
-            }
-            $montoFinal = floatval($datos['montoPagado']);
-            $costoMatricula = $datos['pagoCompleto'] == 1 ? 0 : floatval($datos['costomatricula']);
-
-            // MontoTotal = Monto que debería pagar sin descuento
-            $montoTotal = $montoFinal + $montoDescuento;
+            // Montos de ESTA orden: la matrícula (A cuotas / Grupal) o matrícula + programa con
+            // el descuento sobre el total (Al contado). MontoTotal = sin descuento.
+            $montoTotal = $plan['MontoTotal'];
+            $montoDescuento = $plan['MontoDescuento'];
+            $porcentajeDescuento = $plan['PorcentajeDescuento'];
+            $montoFinal = $plan['MontoFinal'];
+            $costoMatricula = $plan['CostoMatricula'];
 
             // Obtener responsable (usuario de sesión si existe)
             // La sesión ya está iniciada desde plantilla.php
@@ -641,63 +790,21 @@ class OrdenPagoModelos
 
             $observaciones = isset($datos['Observaciones']) ? $datos['Observaciones'] : null;
 
-            // Plan de pago del PROGRAMA que el estudiante propone en este momento
-            // (Regular/Contado/Grupal). Es solo una propuesta: recien se vuelve
-            // definitiva cuando se valida el voucher (ver ValidarVoucherMatriculaModelo),
-            // que crea el registro correspondiente en `pagoprograma`.
-            $planTipo = in_array($datos['PlanPropuestoTipo'] ?? null, ['REGULAR', 'CONTADO', 'GRUPAL'], true)
-                ? $datos['PlanPropuestoTipo']
-                : 'REGULAR';
-            $planPorcentaje = isset($datos['PlanPropuestoPorcentaje']) ? floatval($datos['PlanPropuestoPorcentaje']) : 0;
-            // Negativo = aumento del programa (hasta 100%)
-            $planPorcentaje = min(100, max(-100, $planPorcentaje));
-            // Número de cuotas del programa, en los tres planes (Al Contado, máximo 3)
-            $planNumeroCuotas = !empty($datos['PlanPropuestoNumeroCuotas'])
-                ? min($planTipo === 'CONTADO' ? 3 : 60, max(1, (int)$datos['PlanPropuestoNumeroCuotas']))
-                : null;
+            // Plan de pago del PROGRAMA propuesto ahora; queda definitivo al validar el voucher
+            // (ValidarVoucherMatriculaModelo crea `pagoprograma` con estos valores)
+            $planTipo = $plan['Tipo'];
+            $planNumeroCuotas = $plan['NumeroCuotas'];
+            $planMontoCuota = $plan['MontoCuota'];
+            $planMontoPrograma = $plan['MontoPrograma'];
+            $planPorcentaje = $plan['PorcentajePrograma'];
 
-            // Total del programa a pagar: el costo con el % de descuento (o de aumento, si
-            // es negativo) o, si en Pre-Registro se escribió el total en Bs., ese monto
-            // (mayor a 0 y hasta el doble del costo); entonces el % que se guarda es el
-            // equivalente, redondeado
-            $costoPrograma = round(floatval($programa['Costo']), 2);
-            $totalPrograma = round($costoPrograma - round($costoPrograma * $planPorcentaje / 100, 2), 2);
-            $planMontoPrograma = null;
-            if (isset($datos['PlanPropuestoMontoPrograma']) && $datos['PlanPropuestoMontoPrograma'] !== null
-                && abs(round(floatval($datos['PlanPropuestoMontoPrograma']), 2) - $totalPrograma) >= 0.005) {
-                $planMontoPrograma = round(floatval($datos['PlanPropuestoMontoPrograma']), 2);
-                if ($planMontoPrograma <= 0 || $planMontoPrograma - $costoPrograma * 2 > 0.005) {
-                    $pdo->rollBack();
-                    return ['status' => 'error', 'mensaje' => 'El total del programa debe ser mayor a 0 y con un aumento de hasta 100% (Bs. '
-                        . number_format($costoPrograma * 2, 2, ',', '.') . ')'];
-                }
-                $totalPrograma = $planMontoPrograma;
-                $planPorcentaje = $costoPrograma > 0 ? round(($costoPrograma - $planMontoPrograma) * 100 / $costoPrograma, 2) : 0;
-            }
-
-            // Monto de cada cuota: el redondeado por defecto (ver CuotaRedondeada) o, si en
-            // Pre-Registro se marcó "Modificar cuota", el escrito a mano (revisado aquí)
-            $planMontoCuota = null;
-            if ($planNumeroCuotas !== null) {
-                if (!empty($datos['PlanPropuestoMontoCuota'])) {
-                    $planMontoCuota = round(floatval($datos['PlanPropuestoMontoCuota']), 2);
-                    $errorCuota = PagoProgramaModelos::ValidarMontoCuota($planMontoCuota, $totalPrograma, $planNumeroCuotas);
-                    if ($errorCuota !== null) {
-                        $pdo->rollBack();
-                        return ['status' => 'error', 'mensaje' => $errorCuota];
-                    }
-                } else {
-                    $planMontoCuota = PagoProgramaModelos::CuotaRedondeada($totalPrograma, $planNumeroCuotas);
-                }
-            }
-
-            // Plan Grupal: el grupo se arma aquí. Sin código = grupo nuevo; con código, tiene
-            // que ser un grupo ya existente del MISMO programa (no se mezclan programas).
+            // Plan Grupal: el grupo se arma aquí. Sin código = grupo nuevo (GR-n-SIGLA); con
+            // código, tiene que ser un grupo ya existente del MISMO programa.
             $planCodigoGrupo = null;
             if ($planTipo === 'GRUPAL') {
                 $codigoPedido = trim((string)($datos['PlanPropuestoCodigoGrupo'] ?? ''));
                 if ($codigoPedido === '') {
-                    $planCodigoGrupo = self::SiguienteCodigoGrupo($pdo, $datos['ProgramaID']);
+                    $planCodigoGrupo = self::SiguienteCodigoGrupo($pdo, $datos['ProgramaID'], $programa);
                 } elseif (!self::GrupoExisteEnPrograma($pdo, $codigoPedido, $datos['ProgramaID'])) {
                     $pdo->rollBack();
                     return ['status' => 'error', 'mensaje' => 'El grupo elegido no existe o es de otro programa'];
@@ -705,19 +812,6 @@ class OrdenPagoModelos
                     $planCodigoGrupo = $codigoPedido;
                 }
             }
-
-            // Programa completo (al Contado sin matrícula): la orden cobra el total del programa
-            // (con su descuento o aumento) en una sola cuota; no hay matrícula ni % de matrícula
-            if ($pagoCompleto) {
-                $planNumeroCuotas = 1;
-                $planMontoCuota = $totalPrograma;
-                $montoFinal = $totalPrograma;
-                $montoDescuento = max(0, round($costoPrograma - $totalPrograma, 2));
-                $montoTotal = $montoFinal + $montoDescuento;
-                $costoMatricula = 0;
-                $porcentajeDescuento = 0;
-            }
-
             // INSERTAR SOLO EN ORDENPAGO - NO tocar estudianteprograma
             $stmtOrden = $pdo->prepare(
                 "INSERT INTO ordenpago
@@ -947,7 +1041,9 @@ class OrdenPagoModelos
                         (SELECT pc.NumeroCuenta FROM programacuenta pc
                          WHERE pc.ProgramaCuentaID = op.ProgramaCuentaID),
                         (SELECT pc.NumeroCuenta FROM programacuenta pc
-                         WHERE pc.ProgramaID = p.ProgramaID AND pc.TipoCuenta = 'MATRICULA' AND pc.Principal = 1 AND pc.Estado = 1
+                         WHERE pc.ProgramaID = p.ProgramaID
+                           AND pc.TipoCuenta = IF(op.PagoCompleto = 1, 'CUOTAS', 'MATRICULA')
+                           AND pc.Principal = 1 AND pc.Estado = 1
                          LIMIT 1),
                         p.NumeroTramite
                     ) AS NumeroTramite,
@@ -966,7 +1062,9 @@ class OrdenPagoModelos
                 LEFT JOIN programacuenta cta ON cta.ProgramaCuentaID = COALESCE(
                     op.ProgramaCuentaID,
                     (SELECT pc.ProgramaCuentaID FROM programacuenta pc
-                     WHERE pc.ProgramaID = p.ProgramaID AND pc.TipoCuenta = 'MATRICULA' AND pc.Principal = 1 AND pc.Estado = 1
+                     WHERE pc.ProgramaID = p.ProgramaID
+                       AND pc.TipoCuenta = IF(op.PagoCompleto = 1, 'CUOTAS', 'MATRICULA')
+                       AND pc.Principal = 1 AND pc.Estado = 1
                      LIMIT 1)
                 )
                 WHERE op.IdOrdenPago = :idOrdenPago AND op.Estado = 'PENDIENTE'"
@@ -997,7 +1095,7 @@ class OrdenPagoModelos
             // edición solo envía monto y fecha (antes el descuento quedaba en 0 al editar).
             $stmtOrden = $pdo->prepare(
                 "SELECT op.EstudianteID, op.PagoCompleto, op.MontoFinal, op.PorcentajeDescuento, op.MontoDescuento,
-                        p.CostoMatricula
+                        op.CostoMatricula AS CostoMatriculaOrden, p.CostoMatricula
                  FROM ordenpago op
                  INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
                  WHERE op.IdOrdenPago = :idOrdenPago AND op.Estado = 'PENDIENTE'
@@ -1033,7 +1131,8 @@ class OrdenPagoModelos
             }
 
             $montoTotal = $montoFinal + $montoDescuento;
-            $costomatricula = $pagoCompleto ? 0 : $montoFinal;
+            // Al Contado la orden guarda aparte la matrícula que cobra (0 = sin matrícula)
+            $costomatricula = $pagoCompleto ? floatval($orden['CostoMatriculaOrden']) : $montoFinal;
 
             $stmt = $pdo->prepare(
                 "UPDATE ordenpago
@@ -1162,7 +1261,7 @@ class OrdenPagoModelos
             $stmt = Conexion::Conectar()->prepare(
                 "SELECT
                     op.IdOrdenPago, op.NumeroOrden, op.ProgramaID, op.ListaModulos, op.MontoTotal,
-                    op.MontoDescuento, op.MontoFinal, op.PagoCompleto, op.FechaGeneracion,
+                    op.MontoDescuento, op.MontoFinal, op.PagoCompleto, op.CostoMatricula, op.FechaGeneracion,
                     op.FechaVencimiento, op.FechaConfirmacion, op.Estado, op.Observaciones,
                     -- N° de cuota y total del plan (igual que en la lista del personal)
                     CASE WHEN op.Observaciones = 'CUOTA PROGRAMA' AND op.Estado <> 'ANULADO' THEN
@@ -1224,7 +1323,7 @@ class OrdenPagoModelos
         try {
             $sql = "SELECT
                         op.IdOrdenPago, op.NumeroOrden, op.ProgramaID, op.ListaModulos, op.MontoTotal,
-                        op.MontoFinal, op.PagoCompleto, op.FechaGeneracion, op.FechaVencimiento,
+                        op.MontoFinal, op.PagoCompleto, op.CostoMatricula, op.FechaGeneracion, op.FechaVencimiento,
                         op.FechaConfirmacion, op.Estado, op.Observaciones, op.ResponsableGeneracion,
                         op.MotivoExtraviado, op.FechaExtraviado, op.ResponsableExtraviado,
                         op.MotivoAnulacion, op.FechaAnulacion, op.ResponsableAnulacion,

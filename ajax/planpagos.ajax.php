@@ -70,7 +70,21 @@ try {
                 echo json_encode(['success' => false, 'mensaje' => 'Elija el programa y cuándo vencen las cuotas']);
                 break;
             }
-            $r = PlanPagosModelo::GuardarCalendarioPrograma($programaID, $venceElegido, $fechasPantalla ?: [], $periodoElegido);
+            // N° de cuotas del programa: entero de 1 a 60 (vacío = no se cambia)
+            $textoCuotas = trim((string)($_POST['numeroCuotas'] ?? ''));
+            $numeroCuotas = null;
+            if ($textoCuotas !== '') {
+                if (!ctype_digit($textoCuotas) || (int)$textoCuotas < 1 || (int)$textoCuotas > 60) {
+                    echo json_encode(['success' => false, 'mensaje' => 'El N° de cuotas del programa debe ser un número entero entre 1 y 60.']);
+                    break;
+                }
+                if (!PlanPagosModelo::TieneNumeroCuotas()) {
+                    echo json_encode(['success' => false, 'mensaje' => 'Falta ejecutar la migración 44 (mantenimiento/programa_numero_cuotas.sql) para guardar el N° de cuotas.']);
+                    break;
+                }
+                $numeroCuotas = (int)$textoCuotas;
+            }
+            $r = PlanPagosModelo::GuardarCalendarioPrograma($programaID, $venceElegido, $fechasPantalla ?: [], $periodoElegido, $numeroCuotas);
             echo json_encode($r === 'ok' ? ['success' => true]
                 : ['success' => false, 'mensaje' => $r === 'sin_periodo' ? 'Revise cada cuántos meses, el día (1 a 31) y el mes del primer pago.'
                     : ($r === 'inactivo' ? 'El programa está inactivo: solo los programas activos pueden tener calendario de pagos.' : $sinMigracion)]);

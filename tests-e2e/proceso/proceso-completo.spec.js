@@ -73,15 +73,31 @@ test.describe('Proceso completo: del registro a los informes', () => {
     // PASO 3: plan de pago y cuenta
     const paso3 = page.locator('#modalPasoPago');
     await expect(paso3).toBeVisible();
-    await paso3.locator('#tipoPagoCodigo').selectOption('REGULAR');
+    // Sin plan elegido no se puede seguir
+    await page.locator('#btnWizardPaso3Revisar').click();
+    await aceptarAviso(page, 'Revise el plan de pago');
+    await paso3.locator('.plan-tarjeta[data-plan="REGULAR"]').click();
+    await expect(paso3.locator('.plan-tarjeta[data-plan="REGULAR"]')).toHaveClass(/activa/);
     await expect(paso3.locator('#cuentaPago option[value]:not([value=""])').first()).toBeAttached();
     await paso3.locator('#cuentaPago').selectOption({ index: 1 });
-    await expect(paso3.locator('#montoSoloMatricula')).toHaveValue(Number(datos.matricula).toFixed(2));
+    // Montos por defecto del programa, editables, con el total en vivo
+    await expect(paso3.locator('#montoMatricula')).toHaveValue(Number(datos.matricula).toFixed(2));
+    // El total del programa es el de Programas; el N° de cuotas (de Plan de pagos) se puede cambiar y la cuota se calcula
+    await expect(paso3.locator('#montoCuota')).toHaveJSProperty('readOnly', true);
+    await paso3.locator('#numeroCuotas').fill('9');
+    await paso3.locator('#montoColegiatura').fill('18000');
+    await expect(paso3.locator('#totalPlanMonto')).toContainText(
+      (Number(datos.matricula) + 18000).toLocaleString('es-BO', { minimumFractionDigits: 2 }));
     await page.locator('#btnWizardPaso3Revisar').click();
 
-    // PASO 4: confirmar
+    // PASO 4: confirmar (con lo relevante del plan)
     await expect(page.locator('#modalConfirmarPreregistro')).toBeVisible();
     await expect(page.locator('#resumenEstudianteCi')).toHaveText(ci);
+    await expect(page.locator('#resumenPlanPago')).toHaveText('Plan a cuotas');
+    await expect(page.locator('#resumenColegiatura')).toContainText('Bs. 18.000,00');
+    await expect(page.locator('#resumenNumeroCuotas')).toContainText('9');
+    await expect(page.locator('#resumenMontoCuota')).toContainText('cuota');
+    await expect(page.locator('#btnWizardPaso4Atras')).toContainText('Corregir');
     await page.locator('#modalConfirmarPreregistro button[name="registrarOrdenPago"]').click();
     await aceptarAviso(page, 'Pre-registro exitoso');
 

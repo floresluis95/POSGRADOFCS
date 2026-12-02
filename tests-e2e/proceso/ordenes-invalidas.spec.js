@@ -29,7 +29,8 @@ test.describe('Órdenes de pago de matrícula (Pre-Registro)', () => {
     ['sin programa', { programa: '' }],
     ['sin monto', { montoAPagar: '' }],
     ['sin fecha', { fechaInscripcion: '' }],
-    ['con monto en cero (sin exonerar la matrícula)', { montoAPagar: '0.00' }],
+    ['con monto en cero (la matrícula sí se cobra)', { montoAPagar: '0.00' }],
+    ['con la matrícula negativa', { montoMatricula: '-2100', montoAPagar: '-2100.00' }],
     ['con monto negativo', { montoAPagar: '-2100' }],
     ['con monto en texto', { montoAPagar: 'abc' }],
     ['con un monto distinto a la matrícula', { montoAPagar: '1' }],
@@ -43,8 +44,7 @@ test.describe('Órdenes de pago de matrícula (Pre-Registro)', () => {
   }
 
   test('sí se genera con la matrícula exonerada en Bs. 0 (caso permitido)', async ({ page }) => {
-    const pagarMatricula = undefined;
-    await preregistrar(page, estudianteID, { montoAPagar: '0.00', pagarMatricula });
+    await preregistrar(page, estudianteID, { montoMatricula: '0' });
     expect(contarOrdenes(estudianteID)).toBe('1');
   });
 
@@ -56,9 +56,7 @@ test.describe('Órdenes de pago de matrícula (Pre-Registro)', () => {
   test('plan grupal: la matrícula lleva su propio descuento y se guarda en Bs.', async ({ page }) => {
     const matricula = Number(valor(`SELECT CostoMatricula FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`));
     const conDescuento = Math.round(matricula * 0.8 * 100) / 100;
-    await preregistrar(page, estudianteID, {
-      tipoPagoCodigo: 'GRUPAL', tipoPago: 'PLAN GRUPAL', porcentajeDescuento: '20', montoAPagar: conDescuento.toFixed(2),
-    });
+    await preregistrar(page, estudianteID, { tipoPagoCodigo: 'GRUPAL', montoMatricula: conDescuento.toFixed(2) });
     const idOrden = ordenPendiente(estudianteID);
     const orden = (columna) => Number(valor(`SELECT ${columna} FROM ordenpago WHERE IdOrdenPago = ${idOrden}`));
     expect(orden('MontoFinal')).toBe(conDescuento);
@@ -68,13 +66,12 @@ test.describe('Órdenes de pago de matrícula (Pre-Registro)', () => {
   });
 
   test('plan grupal: la matrícula también se puede exonerar (Bs. 0)', async ({ page }) => {
-    const pagarMatricula = undefined;
-    await preregistrar(page, estudianteID, { tipoPagoCodigo: 'GRUPAL', tipoPago: 'PLAN GRUPAL', montoAPagar: '0.00', pagarMatricula });
+    await preregistrar(page, estudianteID, { tipoPagoCodigo: 'GRUPAL', montoMatricula: '0' });
     expect(valor(`SELECT MontoFinal FROM ordenpago WHERE EstudianteID = ${estudianteID} AND Estado = 'PENDIENTE'`)).toBe('0.00');
   });
 
-  test('plan grupal: sin exonerar, la matrícula no puede ser Bs. 0', async ({ page }) => {
-    await preregistrar(page, estudianteID, { tipoPagoCodigo: 'GRUPAL', tipoPago: 'PLAN GRUPAL', montoAPagar: '0.00' });
+  test('plan grupal: si la matrícula se cobra, la orden no puede quedar en Bs. 0', async ({ page }) => {
+    await preregistrar(page, estudianteID, { tipoPagoCodigo: 'GRUPAL', montoAPagar: '0.00' });
     expect(contarOrdenes(estudianteID)).toBe('0');
   });
 

@@ -24,7 +24,9 @@ $stmt = $pdo->prepare("
             (SELECT pc.NumeroCuenta FROM programacuenta pc
              WHERE pc.ProgramaCuentaID = op.ProgramaCuentaID),
             (SELECT pc.NumeroCuenta FROM programacuenta pc
-             WHERE pc.ProgramaID = p.ProgramaID AND pc.TipoCuenta = 'MATRICULA' AND pc.Principal = 1 AND pc.Estado = 1
+             WHERE pc.ProgramaID = p.ProgramaID
+               AND pc.TipoCuenta = IF(op.PagoCompleto = 1, 'CUOTAS', 'MATRICULA') -- programa completo: cuenta de cuotas
+               AND pc.Principal = 1 AND pc.Estado = 1
              LIMIT 1),
             p.NumeroTramite
         ) AS NumeroTramite

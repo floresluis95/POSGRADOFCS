@@ -132,6 +132,10 @@ $ppInscripcionInicial = (int)($_GET['inscripcion'] ?? 0);
 .select2-results__option--highlighted .pp-opcion-sub, .select2-results__option--highlighted .pp-opcion-sub .pp-con-cal { color: inherit; opacity: .85; }
 
 /* Pago periódico: cada N meses, un día fijo */
+.pp-cuotas-programa { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 6px 0 14px; }
+.pp-cuotas-programa input { width: 110px; font-weight: 700; font-size: 1.05rem; text-align: center; }
+.pp-cuotas-programa .pp-cuotas-texto { font-weight: 600; color: #2f3e4d; }
+.pp-cuotas-programa small { flex-basis: 100%; color: #6c757d; }
 .pp-periodo { margin-top: 12px; border: 1px solid var(--pp-borde); border-radius: 10px; padding: 12px 14px; background: #fafbfd;
     display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 .pp-periodo .form-control { height: 38px; font-size: 14px; }
@@ -262,6 +266,14 @@ $ppInscripcionInicial = (int)($_GET['inscripcion'] ?? 0);
                     <div class="pp-cab-fila">
                       <div class="pp-cab"><h3 id="ppProgNombre"></h3><p id="ppProgSub"></p></div>
                       <span class="pp-chip nada" id="ppProgEstado"></span>
+                    </div>
+
+                    <!-- N° de cuotas del programa: Pre-Registro lo toma de aquí (la cuota = total ÷ N° de cuotas) -->
+                    <div class="pp-pregunta"><span class="pp-num"><i class="fas fa-list-ol"></i></span> ¿En cuántas cuotas se paga el programa?</div>
+                    <div class="pp-cuotas-programa">
+                      <input type="number" class="form-control" id="ppNumeroCuotas" min="1" max="60" step="1" inputmode="numeric" aria-label="N° de cuotas del programa">
+                      <span class="pp-cuotas-texto">cuotas</span>
+                      <small id="ppNumeroCuotasAyuda"></small>
                     </div>
 
                     <div class="pp-pregunta"><span class="pp-num">2</span> ¿Cuándo vencen las cuotas?</div>
@@ -579,6 +591,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         $.post(URL_AJAX, datos, null, 'json').done(function (r) {
             if (!r.success) { alerta('Plan de pagos', r.mensaje); return; }
+            // Otro programa: el N° de cuotas vuelve al guardado
+            if (!prog || +prog.programa.ProgramaID !== +r.programa.ProgramaID) $('#ppNumeroCuotas').data('escrito', false);
             prog = r;
             progVence = r.vence;
             progPeriodo = { cada: r.periodo.cada, dia: r.periodo.dia, desde: String(r.periodo.desde).slice(0, 7) };
@@ -593,7 +607,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     var fechasGuardadasProg = {};   // fechas fijadas a mano que están guardadas
+    // N° de cuotas escrito en pantalla frente al guardado
+    function numeroCuotasPantalla() { return String($('#ppNumeroCuotas').val() || '').trim(); }
+    function cambioNumeroCuotas() {
+        return prog.numeroCuotasMigracion && (!prog.programa.NumeroCuotasDefinido || numeroCuotasPantalla() !== String(prog.programa.NumeroCuotas));
+    }
     function cambiosPrograma() {
+        if (cambioNumeroCuotas()) return true;
         if (!prog.venceGuardado || prog.venceGuardado !== progVence) return true;
         if (progVence === 'periodico') {
             var g = prog.periodoGuardado;
@@ -625,6 +645,12 @@ document.addEventListener('DOMContentLoaded', function () {
         $('.pp-ej[data-ej="periodico"]').text(progVence === 'periodico' && progPeriodo
             ? 'Elegido: ' + (+progPeriodo.cada > 1 ? 'cada ' + progPeriodo.cada + ' meses' : 'cada mes') + ', el día ' + progPeriodo.dia
             : 'Ej.: el 10 de cada mes (o cada 2, 3… meses)');
+        // N° de cuotas: el guardado o, sin definir, uno por módulo
+        if (document.activeElement !== $('#ppNumeroCuotas')[0] && !$('#ppNumeroCuotas').data('escrito')) $('#ppNumeroCuotas').val(p.NumeroCuotas);
+        $('#ppNumeroCuotas').prop('disabled', !prog.numeroCuotasMigracion);
+        $('#ppNumeroCuotasAyuda').text(!prog.numeroCuotasMigracion ? 'Falta la migración 44: por ahora una cuota por módulo (' + p.NumeroCuotas + ').'
+            : (p.NumeroCuotasDefinido ? 'Pre-Registro usa este número; la cuota = total del programa ÷ N° de cuotas.'
+                : 'Sin definir: se usa una por módulo (' + prog.modulos.length + '). Guarde para fijarlo.'));
         var cambios = cambiosPrograma();
         $('#ppProgEstado').attr('class', 'pp-chip ' + (!prog.venceGuardado ? 'nada' : (cambios ? 'cambio' : 'ok')))
             .html(!prog.venceGuardado ? '<i class="far fa-circle"></i> Sin calendario'
@@ -705,6 +731,11 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     // Pago periódico: cada cambio recalcula las fechas (sábado o domingo → lunes, lo hace el servidor)
     var esperaPeriodo = null;
+    // N° de cuotas escrito: queda como cambio sin guardar
+    $('#ppNumeroCuotas').on('input', function () {
+        $(this).data('escrito', true);
+        if (prog) pintarPrograma();
+    }).on('keydown', function (e) { if (['-', '+', 'e', 'E', '.', ','].indexOf(e.key) !== -1) e.preventDefault(); });
     $('#ppPagoCada, #ppPagoDia, #ppPagoDesde').on('change input', function () {
         if (!prog) return;
         var cada = parseInt($('#ppPagoCada').val(), 10), dia = parseInt($('#ppPagoDia').val(), 10), desde = $('#ppPagoDesde').val();
@@ -731,6 +762,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!prog) return;
         var $btn = $(this).prop('disabled', true);
         var datos = { accion: 'guardarCalendario', programaID: prog.programa.ProgramaID, vence: progVence, conFechas: 1 };
+        var n = numeroCuotasPantalla();
+        if (prog.numeroCuotasMigracion) {
+            if (!/^\d+$/.test(n) || +n < 1 || +n > 60) { alerta('No se guardó', 'El N° de cuotas del programa debe ser un número entero entre 1 y 60.'); $btn.prop('disabled', false); return; }
+            datos.numeroCuotas = n;
+        }
+        $('#ppNumeroCuotas').data('escrito', false);
         if (progVence === 'periodico') { datos.pagoCada = progPeriodo.cada; datos.pagoDia = progPeriodo.dia; datos.pagoDesde = progPeriodo.desde; }
         $.each(progFechas, function (k, f) { datos['fechas[' + k + ']'] = f; });
         $.post(URL_AJAX, datos, null, 'json').done(function (r) {

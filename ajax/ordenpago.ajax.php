@@ -313,9 +313,12 @@ function buscarEstudiantePorCi()
                 'estudiante' => $estudiante
             ]);
         } else {
+            // ¿Es un docente que ahora quiere cursar un programa? Se mandan sus datos
+            // para no volver a escribirlos (el formulario queda editable).
             echo json_encode([
                 'success' => true,
-                'encontrado' => false
+                'encontrado' => false,
+                'docente' => EstudiantesModelos::DocentePorCiParaEstudianteModelo($ci)
             ]);
         }
     } catch (Exception $e) {
@@ -1295,7 +1298,8 @@ function obtenerPreregistro()
         );
         $preregistro['MontoLiteral'] = numeroALetrasOrdenPago((float)$preregistro['MontoFinal']);
         $preregistro['ProgramaTexto'] = textoProgramaOrdenPago(
-            $preregistro['GradoAcademico'], $preregistro['NombrePrograma'], $preregistro['Version'], (int)$preregistro['PagoCompleto'] === 1
+            $preregistro['GradoAcademico'], $preregistro['NombrePrograma'], $preregistro['Version'], (int)$preregistro['PagoCompleto'] === 1,
+            (int)$preregistro['PagoCompleto'] === 1 && floatval($preregistro['CostoMatricula'] ?? 0) > 0
         );
 
         echo json_encode(['success' => true, 'preregistro' => $preregistro]);
@@ -1665,7 +1669,13 @@ function registrarPlanPagoPrograma()
 function listarGruposPrograma()
 {
     $programaID = !empty($_POST['programaID']) ? (int)$_POST['programaID'] : 0;
-    echo json_encode(['success' => true, 'grupos' => OrdenPagoModelos::ListarGruposProgramaModelo($programaID)]);
+    // Con el código que llevaría un grupo nuevo (GR-n-SIGLA), para mostrarlo antes de guardar
+    echo json_encode([
+        'success' => true,
+        'grupos' => OrdenPagoModelos::ListarGruposProgramaModelo($programaID),
+        'siguienteCodigo' => $programaID ? OrdenPagoModelos::SiguienteCodigoGrupo(Conexion::Conectar(), $programaID) : '',
+        'minimoGrupo' => 4,
+    ]);
 }
 
 /**
@@ -1918,6 +1928,8 @@ function datosOrdenParaLista($o)
         'sede' => $o['Sede'],
         'tipo' => $tipo,
         'pagoCompleto' => (int)($o['PagoCompleto'] ?? 0) === 1,
+        // Al Contado con matrícula: la misma orden cobra matrícula + programa
+        'conMatricula' => (int)($o['PagoCompleto'] ?? 0) === 1 && floatval($o['CostoMatricula'] ?? 0) > 0,
         'monto' => $monto,
         'fechaGeneracion' => $o['FechaGeneracion'],
         'fechaVencimiento' => $o['FechaVencimiento'],

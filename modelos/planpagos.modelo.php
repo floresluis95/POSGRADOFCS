@@ -46,6 +46,31 @@ class PlanPagosModelo
         return $tiene;
     }
 
+    // ¿Ya se ejecutó la migración 44 (programa.NumeroCuotas)? Sin ella el N° de cuotas
+    // del programa es siempre uno por módulo y no se puede guardar.
+    public static function TieneNumeroCuotas()
+    {
+        static $tiene = null;
+        if ($tiene === null) {
+            try {
+                $tiene = (bool)Conexion::Conectar()->query("SHOW COLUMNS FROM programa LIKE 'NumeroCuotas'")->fetch();
+            } catch (Exception $e) {
+                $tiene = false;
+            }
+        }
+        return $tiene;
+    }
+
+    /**
+     * N° de cuotas en que se paga el programa: el definido en Plan de pagos o, si no
+     * se definió, uno por módulo (mínimo 1). Lo usa Pre-Registro.
+     * @param array $programa fila de programa (NumeroCuotas, Modulos)
+     */
+    public static function NumeroCuotasDePrograma(array $programa)
+    {
+        return PagoProgramaModelos::NumeroCuotasDePrograma($programa);
+    }
+
     // ---------------------------------------------------------------------
     // CÁLCULO DEL CALENDARIO
     // ---------------------------------------------------------------------
@@ -286,7 +311,8 @@ class PlanPagosModelo
     {
         $conVence = self::TieneMigracion();
         $stmt = Conexion::Conectar()->prepare(
-            "SELECT ProgramaID, NombrePrograma, Version, Sede, GradoAcademico, Codigo, FechaInicio, "
+            "SELECT ProgramaID, NombrePrograma, Version, Sede, GradoAcademico, Codigo, FechaInicio, Modulos, "
+            . (self::TieneNumeroCuotas() ? "NumeroCuotas, " : "NULL AS NumeroCuotas, ")
             . ($conVence ? "VencimientoCuota, VencimientoDefinidoPor, VencimientoDefinidoEn, PagoCadaMeses, PagoDia, PagoDesde"
                          : "NULL AS VencimientoCuota, NULL AS VencimientoDefinidoPor, NULL AS VencimientoDefinidoEn, NULL AS PagoCadaMeses, NULL AS PagoDia, NULL AS PagoDesde") . "
              FROM programa WHERE ProgramaID = :id"
@@ -318,13 +344,16 @@ class PlanPagosModelo
              WHERE ep.ProgramaID = :id AND pp.Estado != 'ANULADO' AND ep.Estado IN ('ACTIVO', 'CONFIRMADO')"
         );
         $stmt->execute([':id' => (int)$programaID]);
-        $maxCuotas = min(60, max(1, (int)$stmt->fetchColumn(), count($modulos)));
+        $maxCuotas = min(60, max(1, (int)$stmt->fetchColumn(), count($modulos), (int)$prog['NumeroCuotas']));
         $fechasPeriodo = [];
         for ($k = 1; $k <= $maxCuotas; $k++) {
             list($f, $corrida) = self::FechaPeriodica($periodo, $k);
             $fechasPeriodo[] = ['numero' => $k, 'vence' => $f, 'corrida' => $corrida];
         }
-        return ['programa' => $prog, 'venceGuardado' => $guardado, 'vence' => $vence, 'modulos' => $modulos,
+        // N° de cuotas del programa (Plan de pagos); sin definir = uno por módulo
+        $prog['NumeroCuotasDefinido'] = $prog['NumeroCuotas'] !== null;
+        $prog['NumeroCuotas'] = self::NumeroCuotasDePrograma(['NumeroCuotas' => $prog['NumeroCuotas'], 'Modulos' => count($modulos) ?: $prog['Modulos']]);
+        return ['programa' => $prog, 'numeroCuotasMigracion' => self::TieneNumeroCuotas(), 'venceGuardado' => $guardado, 'vence' => $vence, 'modulos' => $modulos,
                 'periodo' => $periodo, 'periodoGuardado' => $periodoGuardado, 'fechasPeriodo' => $fechasPeriodo, 'migracion' => $conVence];
     }
 
@@ -332,7 +361,7 @@ class PlanPagosModelo
      * Guarda el calendario del programa: inicio/final y las fechas límite fijadas a mano
      * ([Idmodulo => 'AAAA-MM-DD']; solo se guardan las que difieren del inicio/final).
      */
-    public static function GuardarCalendarioPrograma($programaID, $vence, array $fechas, $periodo = null)
+    public static function GuardarCalendarioPrograma($programaID, $vence, array $fechas, $periodo = null, $numeroCuotas = null)
     {
         if ($vence === 'periodico' && !$periodo) return 'sin_periodo';
         // Solo programas activos reciben calendario
@@ -345,6 +374,11 @@ class PlanPagosModelo
         $db->beginTransaction();
         try {
             $periodico = $vence === 'periodico';
+            // N° de cuotas del programa (migración 44): lo usa Pre-Registro
+            if ($numeroCuotas !== null && self::TieneNumeroCuotas()) {
+                $db->prepare("UPDATE programa SET NumeroCuotas = :n WHERE ProgramaID = :id")
+                    ->execute([':n' => (int)$numeroCuotas, ':id' => (int)$programaID]);
+            }
             $db->prepare(
                 "UPDATE programa SET VencimientoCuota = :v, VencimientoDefinidoPor = :quien, VencimientoDefinidoEn = NOW(),
                         PagoCadaMeses = :cada, PagoDia = :dia, PagoDesde = :desde

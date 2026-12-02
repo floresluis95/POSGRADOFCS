@@ -736,7 +736,9 @@ kt-aside--fixed kt-page--loading">
                   $('#planPropuestaInfo').html(
                       '<span class="vv-chip" title="Plan elegido en Pre-Registro; queda definitivo al inscribir">' +
                       'Plan ' + nombresPlan[planTipo] +
-                      (programaCompleto ? ' &middot; sin matrícula: programa completo en esta orden' : '') +
+                      (programaCompleto
+                          ? (parseFloat(p.CostoMatricula) > 0 ? ' &middot; matrícula + programa completo en esta orden' : ' &middot; sin matrícula: programa completo en esta orden')
+                          : '') +
                       (planPorcentaje > 0 ? ' &middot; ' + parseFloat(planPorcentaje.toFixed(2)) + '% programa' : '') +
                       (planPorcentaje < 0 ? ' &middot; aumento de ' + parseFloat((-planPorcentaje).toFixed(2)) + '% programa' : '') +
                       (parseInt(p.PlanPropuestoNumeroCuotas, 10) > 0

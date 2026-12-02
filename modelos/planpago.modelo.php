@@ -22,6 +22,18 @@ class PagoProgramaModelos
      * @param int $numeroCuotas
      * @return float
      */
+    /**
+     * N° de cuotas en que se paga un programa: el definido en Plan de pagos
+     * (programa.NumeroCuotas, migración 44) o, si no se definió, uno por módulo.
+     * @param array $programa fila de programa (NumeroCuotas, Modulos)
+     */
+    public static function NumeroCuotasDePrograma(array $programa)
+    {
+        $n = (int)($programa['NumeroCuotas'] ?? 0);
+        if ($n >= 1 && $n <= 60) return $n;
+        return min(60, max(1, (int)($programa['Modulos'] ?? 0)));
+    }
+
     public static function CuotaRedondeada($total, $numeroCuotas)
     {
         $total = round((float)$total, 2);

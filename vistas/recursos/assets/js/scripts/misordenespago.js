@@ -37,7 +37,7 @@
     // Matrícula al Contado sin matrícula: la orden es por el programa completo
     // Cuota con su número: "Cuota 3 de 10"
     function concepto(o) {
-        if (o.tipo === 'MATRICULA' && o.pagoCompleto) return 'Programa completo';
+        if (o.tipo === 'MATRICULA' && o.pagoCompleto) return o.conMatricula ? 'Matrícula + programa completo' : 'Programa completo';
         if (o.tipo === 'CUOTA' && o.numeroCuota) return 'Cuota ' + o.numeroCuota + (o.cuotasPlan ? ' de ' + o.cuotasPlan : '');
         return ETIQUETAS_TIPO[o.tipo] || o.tipo;
     }
