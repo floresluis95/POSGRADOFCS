@@ -76,9 +76,15 @@ $sedes = ProgramasModelos::ListarSedesModelo();
                     <h3>Módulos por programa</h3>
                     <p>Elige un programa para ver, cargar y editar sus módulos.</p>
                 </div>
-                <button type="button" class="md-btn md-btn-primario" id="btnAbrirModalModulos" disabled>
-                    <i class="fa fa-plus"></i> Agregar módulos
-                </button>
+                <div class="md-acciones-cabecera">
+                    <button type="button" class="md-btn md-btn-secundario" id="btnCopiarModulos" disabled
+                            title="Elige un programa sin módulos para copiarle los de otro programa">
+                        <i class="fa fa-copy"></i> Copiar módulos de…
+                    </button>
+                    <button type="button" class="md-btn md-btn-primario" id="btnAbrirModalModulos" disabled>
+                        <i class="fa fa-plus"></i> Agregar módulos
+                    </button>
+                </div>
             </div>
 
             <!-- Filtros en una fila -->
@@ -118,7 +124,8 @@ $sedes = ProgramasModelos::ListarSedesModelo();
                                 data-costo="<?php echo $h($prog['Costo'] ?? 0); ?>"
                                 data-sede="<?php echo $h($prog['Sede'] ?? ''); ?>"
                                 data-fechainicio="<?php echo $h($prog['FechaInicio'] ?? ''); ?>">
-                                <?php echo $h($prog['NombrePrograma'] ?? '') . ' - ' . $h($prog['GradoAcademico'] ?? '') . ' (' . $h($prog['Codigo'] ?? '') . ') - ' . $h($prog['Sede'] ?? ''); ?>
+                                <?php // Se ve nombre y versión; código, grado y sede van pequeños debajo (select2) ?>
+                                <?php echo $h($prog['NombrePrograma'] ?? '') . ' · ' . $h(($prog['Version'] ?? '') ?: 'V-1'); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -180,6 +187,35 @@ $sedes = ProgramasModelos::ListarSedesModelo();
     </div>
 </div>
 
+<!-- Modal para elegir de qué programa copiar los módulos -->
+<div class="modal fade" id="modalCopiarModulos" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: white;">
+                <h5 class="modal-title text-white"><i class="fa fa-copy"></i> Copiar módulos de otro programa</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
+                    <span aria-hidden="true" style="color: white;">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="md-copiar-destino">Para: <strong id="copiarDestinoNombre">-</strong></p>
+                <label for="selectProgramaOrigen"><strong>Copiar de</strong></label>
+                <select class="form-control" id="selectProgramaOrigen" style="width: 100%;"></select>
+                <small class="form-text text-muted">
+                    Se copian los nombres de los módulos y sus fechas (luego las corres o cambias).
+                    Los docentes no se copian.
+                </small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="btnConfirmarCopiarModulos">
+                    <i class="fa fa-arrow-right"></i> Continuar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Modal para Registrar Módulos del Programa -->
 <div class="modal fade" id="modalRegistrarModulos" tabindex="-1" role="dialog" style="z-index: 1050;">
     <div class="modal-dialog modal-xl" role="document" style="max-width: 90%;">
@@ -231,6 +267,20 @@ $sedes = ProgramasModelos::ListarSedesModelo();
                             border-right: none;
                         }
                     </style>
+
+                    <!-- Solo al copiar de otro programa: de dónde viene y cómo correr las fechas -->
+                    <div id="avisoCopiaModulos" class="md-aviso-copia" style="display:none;">
+                        <div>
+                            <i class="fa fa-copy"></i>
+                            Copiado de <strong id="copiaOrigenNombre"></strong>.
+                            Revisa los nombres, pon las fechas y elige los docentes si hace falta.
+                        </div>
+                        <div class="md-correr-fechas" id="bloqueCorrerFechas">
+                            <label for="copiaNuevaFechaInicio">El módulo I empieza el</label>
+                            <input type="date" class="form-control form-control-sm" id="copiaNuevaFechaInicio">
+                            <small>Las demás fechas se corren igual, manteniendo los intervalos del programa original.</small>
+                        </div>
+                    </div>
 
                     <input type="hidden" name="programaID" id="modalProgramaID">
                     <input type="hidden" name="totalModulos" id="modalTotalModulos">
@@ -464,11 +514,25 @@ $(document).ready(function() {
             return data;
         }
 
-        if (data.text.toUpperCase().indexOf(params.term.toUpperCase()) > -1) {
+        // Se busca por nombre, versión, código, grado y sede
+        const $op = $(data.element);
+        const texto = (data.text + ' ' + ($op.attr('data-codigo') || '') + ' ' +
+            ($op.attr('data-grado') || '') + ' ' + ($op.attr('data-sede') || '')).toUpperCase();
+        if (texto.indexOf(params.term.toUpperCase()) > -1) {
             return data;
         }
 
         return null;
+    }
+
+    // Opción del programa: nombre · versión y, debajo y pequeño, código · grado · sede
+    function plantillaPrograma(opcion) {
+        if (!opcion.element || !opcion.id) return opcion.text;
+        const $op = $(opcion.element);
+        const extra = [$op.attr('data-codigo'), $op.attr('data-grado'), $op.attr('data-sede')]
+            .filter(Boolean).join(' · ');
+        if (!extra) return opcion.text;
+        return $('<span>').text(opcion.text).append($('<small class="md-opcion-codigo">').text(extra));
     }
 
     // ========================================
@@ -485,6 +549,7 @@ $(document).ready(function() {
             placeholder: 'Buscar programa...',
             allowClear: true,
             matcher: filtrarProgramaPorSede,
+            templateResult: plantillaPrograma,
             language: {
                 noResults: function() {
                     return "No se encontraron resultados";
@@ -513,7 +578,7 @@ $(document).ready(function() {
         if (sedeSeleccionada && $('#selectPrograma').val() && String(sedeProgramaActual) !== String(sedeSeleccionada)) {
             $('#selectPrograma').val('').trigger('change');
             $('#infoProgramaSeleccionadoNuevo').hide();
-            $('#btnAbrirModalModulos').prop('disabled', true);
+            $('#btnAbrirModalModulos, #btnCopiarModulos').prop('disabled', true);
         }
     });
 
@@ -531,7 +596,7 @@ $(document).ready(function() {
         if (gradoSeleccionado && $('#selectPrograma').val() && String(gradoProgramaActual) !== String(gradoSeleccionado)) {
             $('#selectPrograma').val('').trigger('change');
             $('#infoProgramaSeleccionadoNuevo').hide();
-            $('#btnAbrirModalModulos').prop('disabled', true);
+            $('#btnAbrirModalModulos, #btnCopiarModulos').prop('disabled', true);
         }
     });
 
@@ -614,7 +679,7 @@ $(document).ready(function() {
     $('#selectPrograma').on('select2:clear', function(e) {
         console.log('>>> Evento select2:clear disparado');
         $('#infoProgramaSeleccionadoNuevo').hide();
-        $('#btnAbrirModalModulos').prop('disabled', true);
+        $('#btnAbrirModalModulos, #btnCopiarModulos').prop('disabled', true);
 
         // Limpiar tabla y volver al mensaje inicial
         $('#tablaModulosBody').html('<tr><td colspan="6" class="md-vacio"><i class="fa fa-hand-pointer"></i><strong>Selecciona un programa</strong><span>Sus módulos registrados aparecerán aquí.</span></td></tr>');
@@ -699,6 +764,9 @@ $(document).ready(function() {
         const pctRegistrados = modulosEsperados > 0 ? Math.min(100, Math.round(modulosRegistrados / modulosEsperados * 100)) : 0;
         $('#infoBarraModulos').css('width', pctRegistrados + '%');
 
+        // Copiar módulos solo a un programa que todavía no tiene ninguno
+        $('#btnCopiarModulos').prop('disabled', !(modulosEsperados > 0 && modulosRegistrados === 0));
+
         if (completos) {
             $('#btnAbrirModalModulos').prop('disabled', true).attr('title', 'Este programa ya tiene todos sus módulos registrados');
             $('#avisoModulosCompletos').show();
@@ -716,7 +784,8 @@ $(document).ready(function() {
             $('#tablaModulos').DataTable().destroy();
         }
 
-        // Mostrar mensaje de carga
+        // Mostrar mensaje de carga (copiar se habilita al saber cuántos módulos tiene)
+        $('#btnCopiarModulos').prop('disabled', true);
         $('#tablaModulosBody').html('<tr><td colspan="6" class="md-vacio"><i class="fa fa-spinner fa-spin"></i> Cargando módulos...</td></tr>');
 
         // Petición AJAX
@@ -810,6 +879,10 @@ $(document).ready(function() {
             return;
         }
 
+        // Abierto con "Agregar módulos" el modal va vacío (el aviso de copia se oculta)
+        $('#avisoCopiaModulos').hide();
+        $('#copiaNuevaFechaInicio').val('');
+
         // Actualizar información en el modal
         $('#modalNombrePrograma').text(nombrePrograma);
         $('#modalNumModulos').text(numModulos);
@@ -827,6 +900,152 @@ $(document).ready(function() {
         $('#modalRegistrarModulos').modal('show');
 
         console.log('✓ Modal abierto (Bootstrap show llamado)');
+    });
+
+    // ========================================
+    // COPIAR MÓDULOS DE OTRO PROGRAMA
+    // ========================================
+    // Para un programa nuevo (otra versión, otra sede...) que lleva los mismos
+    // módulos: se traen nombres y fechas del programa elegido, el docente no.
+    // Se guarda con el mismo registro de siempre (RegistrarModulosPorPrograma).
+    let fechasOrigenCopia = []; // [{inicio, fin}] del programa de origen, para correrlas
+
+    $('#btnCopiarModulos').on('click', function() {
+        const $destino = $('#selectPrograma').find('option:selected');
+        const destinoID = String($destino.val() || '');
+        if (!destinoID) return;
+
+        // Lista de origen: todos los programas menos el elegido
+        const $origen = $('#selectProgramaOrigen').empty().append('<option value=""></option>');
+        let sugerido = '';
+        $('#selectPrograma option').each(function() {
+            const id = String($(this).val() || '');
+            if (!id || id === destinoID) return;
+            $origen.append($(this).clone().prop('selected', false));
+            // Se sugiere la versión más reciente del mismo programa (la lista viene
+            // de la más nueva a la más antigua), primero en la misma sede
+            if ($(this).data('nombre') === $destino.data('nombre')) {
+                const mismaSede = $(this).data('sede') === $destino.data('sede');
+                if (!sugerido || (mismaSede && !sugerido.mismaSede)) {
+                    sugerido = { id: id, mismaSede: mismaSede };
+                }
+            }
+        });
+
+        if ($origen.data('select2')) $origen.select2('destroy');
+        $origen.select2({
+            placeholder: 'Buscar programa...',
+            allowClear: true,
+            width: '100%',
+            dropdownParent: $('#modalCopiarModulos .modal-content'),
+            templateResult: plantillaPrograma,
+            matcher: function(params, data) {
+                if (!data.id || $.trim(params.term || '') === '') return data;
+                const $op = $(data.element);
+                const texto = (data.text + ' ' + ($op.attr('data-codigo') || '') + ' ' +
+                    ($op.attr('data-grado') || '') + ' ' + ($op.attr('data-sede') || '')).toUpperCase();
+                return texto.indexOf(params.term.toUpperCase()) > -1 ? data : null;
+            },
+            language: {
+                noResults: function() { return 'No se encontraron resultados'; }
+            }
+        });
+        $origen.val(sugerido ? sugerido.id : '').trigger('change');
+
+        $('#copiarDestinoNombre').text($destino.text().trim() + ' (' + ($destino.data('codigo') || '') + ')');
+        $('#modalCopiarModulos').modal('show');
+    });
+
+    $('#btnConfirmarCopiarModulos').on('click', function() {
+        const $op = $('#selectProgramaOrigen').find('option:selected');
+        const origenID = $('#selectProgramaOrigen').val();
+        if (!origenID) {
+            Swal.fire('Elige un programa', 'Selecciona de qué programa se copian los módulos.', 'info');
+            return;
+        }
+
+        const $btn = $(this).prop('disabled', true);
+        $.ajax({
+            url: 'ajax/modulo.ajax.php',
+            method: 'POST',
+            data: { accion: 'modulosParaCopiar', origenID: origenID },
+            dataType: 'json'
+        }).done(function(modulos) {
+            if (!Array.isArray(modulos) || modulos.length === 0) {
+                Swal.fire('Sin módulos', 'Ese programa no tiene módulos registrados. Elige otro.', 'warning');
+                return;
+            }
+            $('#modalCopiarModulos').modal('hide');
+            const origenTexto = $op.text().trim() + ' (' + ($op.attr('data-codigo') || '') + ')';
+            // Se espera a que cierre este modal para no encimar dos backdrops
+            $('#modalCopiarModulos').one('hidden.bs.modal', function() {
+                abrirRegistroConCopia(modulos, origenTexto);
+            });
+        }).fail(function() {
+            Swal.fire('ERROR!', 'No se pudieron traer los módulos. Intente de nuevo.', 'error');
+        }).always(function() {
+            $btn.prop('disabled', false);
+        });
+    });
+
+    function abrirRegistroConCopia(modulos, origenTexto) {
+        // Se abre el modal de siempre (arma los campos vacíos) y luego se llenan
+        $('#btnAbrirModalModulos').trigger('click');
+
+        const numModulos = parseInt($('#modalTotalModulos').val()) || 0;
+        fechasOrigenCopia = [];
+        for (let i = 1; i <= numModulos; i++) {
+            const m = modulos[i - 1];
+            if (!m) break;
+            $(`input[name="nombremodulo_${i}"]`).val(m.nombremodulo || '').trigger('input');
+            $(`#fechainicio_${i}`).val(m.FechaInicio || '');
+            $(`#fechafin_${i}`).val(m.FechaFinal || '');
+            fechasOrigenCopia.push({ inicio: m.FechaInicio || '', fin: m.FechaFinal || '' });
+        }
+
+        // Aviso si el número de módulos no coincide
+        let nota = '';
+        if (modulos.length > numModulos) {
+            nota = ` Solo se copiaron los primeros ${numModulos} de ${modulos.length} módulos (este programa tiene ${numModulos}).`;
+        } else if (modulos.length < numModulos) {
+            nota = ` El original tiene ${modulos.length} módulos; los otros ${numModulos - modulos.length} quedan vacíos.`;
+        }
+        $('#copiaOrigenNombre').text(origenTexto);
+        $('#copiaOrigenNombre').parent().find('.md-nota-copia').remove();
+        if (nota) {
+            $('#copiaOrigenNombre').parent().append($('<div class="md-nota-copia">').text(nota.trim()));
+        }
+
+        // Correr fechas solo si el original tiene fecha de inicio en el módulo I
+        $('#copiaNuevaFechaInicio').val(fechasOrigenCopia.length ? fechasOrigenCopia[0].inicio : '');
+        $('#bloqueCorrerFechas').toggle(!!(fechasOrigenCopia[0] && fechasOrigenCopia[0].inicio));
+        $('#avisoCopiaModulos').show();
+    }
+
+    // Fechas 'AAAA-MM-DD' en UTC para que el cambio de hora no mueva días
+    function fechaADias(texto) {
+        const p = String(texto || '').split('-');
+        if (p.length !== 3) return null;
+        const t = Date.UTC(+p[0], +p[1] - 1, +p[2]);
+        return isNaN(t) ? null : Math.round(t / 86400000);
+    }
+    function diasAFecha(dias) {
+        return new Date(dias * 86400000).toISOString().slice(0, 10);
+    }
+
+    // Nueva fecha del módulo I: todas las demás se corren los mismos días
+    $('#copiaNuevaFechaInicio').on('change', function() {
+        const base = fechaADias(fechasOrigenCopia[0] && fechasOrigenCopia[0].inicio);
+        const nueva = fechaADias($(this).val());
+        if (base === null || nueva === null) return;
+        const diferencia = nueva - base;
+        fechasOrigenCopia.forEach(function(f, idx) {
+            const i = idx + 1;
+            const ini = fechaADias(f.inicio);
+            const fin = fechaADias(f.fin);
+            $(`#fechainicio_${i}`).val(ini === null ? '' : diasAFecha(ini + diferencia));
+            $(`#fechafin_${i}`).val(fin === null ? '' : diasAFecha(fin + diferencia));
+        });
     });
 
     // Inicializar Select2 cuando el modal se ha mostrado completamente
@@ -1729,6 +1948,25 @@ $(document).ready(function() {
 .md-btn-primario { background: var(--md-primario); color: #fff; }
 .md-btn-primario:hover:not(:disabled) { background: #16305c; }
 .md-btn:disabled { opacity: .45; cursor: not-allowed; }
+.md-btn-secundario { background: #fff; color: var(--md-primario); border-color: #c9d4e8; }
+.md-acciones-cabecera { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Copiar módulos de otro programa */
+.md-copiar-destino { font-size: 13px; color: var(--md-texto-2); margin-bottom: 12px; }
+.md-aviso-copia {
+    background: #eef6ff;
+    border: 1px solid #c9dcf5;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 1rem;
+    font-size: 13px;
+    color: #1e3c72;
+}
+.md-nota-copia { margin-top: 4px; color: #92400e; }
+.md-correr-fechas { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.md-correr-fechas label { margin: 0; font-weight: 600; }
+.md-correr-fechas input { width: auto; }
+.md-correr-fechas small { color: #64748b; flex-basis: 100%; }
 
 /* Filtros */
 .md-filtros {
@@ -1787,6 +2025,8 @@ $(document).ready(function() {
 .md-tabla th:first-child, .md-tabla td:first-child { padding-left: 20px; }
 .md-tabla th:last-child, .md-tabla td:last-child { padding-right: 20px; }
 .md-num { width: 44px; color: var(--md-texto-2); font-weight: 600; }
+.md-opcion-codigo { display: block; font-size: 11px; color: #94a3b8; }
+.select2-results__option--highlighted .md-opcion-codigo { color: inherit; opacity: .85; }
 .md-codigo { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: var(--md-primario-suave); color: var(--md-primario); }
 .md-nombre { font-weight: 600; line-height: 1.35; margin-top: 4px; }
 .md-periodo strong, .md-docente strong { display: block; font-weight: 600; white-space: nowrap; }

@@ -3,7 +3,7 @@ require_once __DIR__ . '/control-solicitud.php'; // corte de internet: sin enví
 require_once __DIR__ . '/validar-sesion.php';
 ExigirSesionAjax(['ADM', 'SEC', 'AUX']); // Solo el personal (no estudiantes ni docentes)
 // Crear y editar módulos: no el Auxiliar (solo los consulta en Matriculados)
-ExigirRolParaAcciones(['registrarModulosPorPrograma', 'actualizarModulo'], ['ADM', 'SEC']);
+ExigirRolParaAcciones(['registrarModulosPorPrograma', 'actualizarModulo', 'modulosParaCopiar'], ['ADM', 'SEC']);
 /**
  * AJAX para obtener módulos por programa
  */
@@ -28,6 +28,14 @@ if (isset($_POST["accion"]) && $_POST["accion"] == "actualizarModulo") {
 if (isset($_POST["accion"]) && $_POST["accion"] == "sugerirCorreccionesNombres") {
     $controlador = new ModuloControlador();
     $controlador->SugerirCorreccionesNombresAjaxControlador();
+}
+
+// Módulos de otro programa para copiarlos (nombre y fechas, sin docente).
+// Va antes de los bloques que responden a cualquier POST con "programaID".
+if (isset($_POST["accion"]) && $_POST["accion"] == "modulosParaCopiar") {
+    $origenID = isset($_POST["origenID"]) ? (int)$_POST["origenID"] : 0;
+    echo json_encode($origenID > 0 ? ModuloModelo::ObtenerModulosParaCopiarModelo($origenID) : []);
+    exit();
 }
 
 // Obtener módulos con estado de pago por inscripción

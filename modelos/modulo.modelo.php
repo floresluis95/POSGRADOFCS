@@ -328,6 +328,30 @@ class ModuloModelo
     }
 
     /**
+     * Módulos de un programa para copiarlos a otro (botón "Copiar módulos de…").
+     * Solo nombre y fechas: el docente no se copia.
+     * @param int $programaID programa de origen
+     * @return array
+     */
+    public static function ObtenerModulosParaCopiarModelo($programaID)
+    {
+        try {
+            $stmt = Conexion::Conectar()->prepare(
+                "SELECT nombremodulo, FechaInicio, FechaFinal
+                FROM modulos
+                WHERE ProgramaId = :programaID
+                ORDER BY Idmodulo ASC"
+            );
+            $stmt->bindValue(":programaID", (int)$programaID, PDO::PARAM_INT);
+            $stmt->execute();
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log("Error en ObtenerModulosParaCopiarModelo: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Nombres ya registrados de módulos y programas. Sirven como vocabulario
      * para detectar errores de tipeo al registrar/editar un módulo.
      * @param int|null $excluirIdModulo módulo que se está editando (su propio nombre no cuenta)
