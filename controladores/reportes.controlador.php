@@ -219,6 +219,21 @@ class ReportesControladores extends TCPDF
         return '';
     }
 
+    /**
+     * Compara textos en orden alfabético español. strcmp compara bytes y deja
+     * "ÁLVAREZ" o "ÑUFLO" después de "ZAPATA"; aquí las vocales con tilde valen
+     * como sin tilde y la Ñ va entre la N y la O. (Sin la extensión intl, que
+     * puede no estar en el servidor.)
+     */
+    private static function CompararAlfabetico($a, $b)
+    {
+        $clave = function ($t) {
+            $t = mb_strtoupper(trim((string)$t), 'UTF-8');
+            return strtr($t, ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N~']);
+        };
+        return strcmp($clave($a), $clave($b));
+    }
+
     // Etiqueta del grupo de una fila
     private static function EtiquetaGrupo($agrupar, array $r)
     {
@@ -308,12 +323,12 @@ class ReportesControladores extends TCPDF
 
         usort($filas, function ($a, $b) use ($agrupar, $orden, $monto) {
             if ($agrupar) {
-                $g = strcmp(self::EtiquetaGrupo($agrupar, $a), self::EtiquetaGrupo($agrupar, $b));
+                $g = self::CompararAlfabetico(self::EtiquetaGrupo($agrupar, $a), self::EtiquetaGrupo($agrupar, $b));
                 if ($g !== 0) return $g;
             }
             switch ($orden) {
                 case 'ci': $c = (int)$a['Ci'] <=> (int)$b['Ci']; break;
-                case 'programa': $c = strcmp((string)$a['NombrePrograma'], (string)$b['NombrePrograma']) ?: ((int)$b['Gestion'] <=> (int)$a['Gestion']); break;
+                case 'programa': $c = self::CompararAlfabetico($a['NombrePrograma'], $b['NombrePrograma']) ?: ((int)$b['Gestion'] <=> (int)$a['Gestion']); break;
                 case 'inscripcion': $c = strcmp((string)$a['FechaInscripcion'], (string)$b['FechaInscripcion']); break;
                 case 'saldo': // los abandonos al final: su saldo no se cobra (igual que en Saldos)
                     $c = ($a['Situacion'] === 'ABANDONO') <=> ($b['Situacion'] === 'ABANDONO')
@@ -321,7 +336,7 @@ class ReportesControladores extends TCPDF
                     break;
                 default: $c = 0;
             }
-            return $c ?: strcmp($a['NombreLista'], $b['NombreLista']);
+            return $c ?: self::CompararAlfabetico($a['NombreLista'], $b['NombreLista']);
         });
 
         $pdf = self::NuevoPdf($titulo, $orientacion);

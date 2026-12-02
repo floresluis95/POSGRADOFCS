@@ -391,7 +391,7 @@ class ReporteModulosModelo
                     ) pagado ON pagado.idinscripcion = ep.idInscripcion
                     WHERE ep.ProgramaID = :programaID
                     AND ep.Estado IN ('ACTIVO', 'CONFIRMADO', 'ABANDONO')
-                    ORDER BY (ep.Estado = 'ABANDONO') ASC, e.Apaterno ASC, e.Nombre ASC";
+                    ORDER BY (ep.Estado = 'ABANDONO') ASC, e.Apaterno ASC, e.Amaterno ASC, e.Nombre ASC";
 
             $stmt = Conexion::Conectar()->prepare($sql);
             $stmt->bindParam(":programaID", $programaID, PDO::PARAM_INT);

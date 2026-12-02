@@ -110,7 +110,8 @@ class InscripcionModuloModelos
                 $sql .= " HAVING RequisitosEntregados >= RequisitosTotal";
             }
 
-            $sql .= " ORDER BY ep.FechaInscripcion DESC, ep.idInscripcion DESC";
+            // Toda lista de estudiantes va por orden alfabético de apellido
+            $sql .= " ORDER BY e.Apaterno, e.Amaterno, e.Nombre, p.NombrePrograma, ep.idInscripcion";
 
             $stmt = Conexion::Conectar()->prepare($sql);
 

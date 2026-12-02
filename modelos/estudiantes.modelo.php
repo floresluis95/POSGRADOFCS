@@ -74,6 +74,7 @@ class EstudiantesModelos
             FROM estudianteprograma ep
             INNER JOIN estudiante e ON ep.EstudianteID = e.EstudianteID
             INNER JOIN programa p ON ep.ProgramaID = p.ProgramaID
+            ORDER BY e.Apaterno, e.Amaterno, e.Nombre
         ");
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);

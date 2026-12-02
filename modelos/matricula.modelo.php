@@ -164,7 +164,7 @@ class MatriculaModelos
                  FROM estudianteprograma i
                  INNER JOIN estudiante e ON i.EstudianteID = e.EstudianteID
                  INNER JOIN programa p ON i.ProgramaID = p.ProgramaID
-                 ORDER BY i.FechaInscripcion DESC"
+                 ORDER BY e.Apaterno, e.Amaterno, e.Nombre, p.NombrePrograma"
             );
             $stmt->execute();
             return $stmt->fetchAll(PDO::FETCH_ASSOC);

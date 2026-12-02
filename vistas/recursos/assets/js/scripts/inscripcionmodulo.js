@@ -30,7 +30,7 @@ $(document).ready(function() {
                 emptyTable: 'No hay estudiantes matriculados',
                 paginate: { first: 'Primero', previous: 'Anterior', next: 'Siguiente', last: 'Último' }
             },
-            order: [[0, 'asc']], // El modelo ya entrega las filas por fecha de inscripción descendente
+            order: [[0, 'asc']], // El modelo ya entrega las filas por apellido (alfabético)
             pageLength: 25,
             search: { search: buscarInicial }
         });

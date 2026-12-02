@@ -42,7 +42,7 @@ class ReportesModelos
             INNER JOIN programa pr ON ep.ProgramaID = pr.ProgramaID
             INNER JOIN profesion p ON e.IdProfesion = p.IdProfesion
             WHERE " . implode(' AND ', $condiciones) . "
-            ORDER BY pr.Sede, pr.NombrePrograma, e.Apaterno, e.Amaterno
+            ORDER BY pr.Sede, pr.NombrePrograma, e.Apaterno, e.Amaterno, e.Nombre
         ";
         $stmt = Conexion::Conectar()->prepare($sql);
         foreach ($params as $key => $val) {
