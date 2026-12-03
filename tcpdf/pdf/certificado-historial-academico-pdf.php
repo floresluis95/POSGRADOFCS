@@ -103,7 +103,8 @@ $timestampFecha = strtotime($fecha);
 $fechaTexto = (int) date('j', $timestampFecha) . ' de ' . $mesesEspanolMinuscula[(int) date('n', $timestampFecha)] . ' de ' . date('Y', $timestampFecha);
 
 // ===================================
-// COORDENADAS (mm) - Hoja OFICIO boliviano horizontal (330.2 x 215.9 mm)
+// COORDENADAS (mm) - Hoja OFICIO boliviano horizontal: papel real 33 x 21,5 cm
+// (2026-12-03: NO usar el tamaño del Word HISTORIAL_ACADEMICO.docx, que es 8,5 x 14").
 // Medidas tomadas del formato escaneado (img20261002_11102292.pdf, 2026-10-02).
 // Todo se escribe DENTRO de las celdas/líneas del papel, con margen interno,
 // y la letra se achica sola si el texto no entra.
@@ -114,6 +115,12 @@ const HIST_PADDING = 1.5;          // separación del texto respecto a las líne
 // Letra Cambria (negrita, cursiva y negrita cursiva, en tcpdf/fuentes/), como el
 // certificado de calificaciones
 const HIST_FUENTE = 'cambria';
+// Ajuste fino solo de los DATOS impresos (negativo = a la izquierda)
+const HIST_DX_DATOS = 18.0;         // TODOS los datos (encabezado y tabla) a la derecha
+const HIST_DX_ENCABEZADO = -2.0;    // nombre, N°, programa, nivel y fecha
+const HIST_DX_SIGLA = -1.5;         // columna Módulo (MOD.I, MOD.II...)
+// Interlineado sencillo para los nombres de módulo (y el renglón de toda la fila)
+const HIST_INTERLINEADO = 1.0;
 
 // Campos del encabezado: [x inicial, x final, línea base]
 $CAMPOS = [
@@ -162,7 +169,7 @@ function altosFilasHistorial($pdf, array $filas, array $bloque, $tamano)
 {
     $pdf->SetFont(HIST_FUENTE, 'I', $tamano);
     $anchoNombre = $bloque['nombre'][1] - $bloque['nombre'][0] - 2 * HIST_PADDING;
-    $altoLinea = $tamano * 0.3528 * 1.2;
+    $altoLinea = $tamano * 0.3528 * HIST_INTERLINEADO;
     $altos = [];
     foreach ($filas as $fila) {
         $lineas = max(1, $pdf->getNumLines($fila['nombre'], $anchoNombre, false, true, 0, 0));
@@ -199,14 +206,19 @@ foreach ($modulosPorHoja as $chunk) {
         dibujarFormatoHistorial($pdf, $CAMPOS, $BLOQUES, $Y_CUERPO_INI, $Y_CUERPO_FIN, $correlativo);
     }
     $pdf->SetTextColor(0, 0, 0);
+    // Todos los datos corridos HIST_DX_DATOS (el formato dibujado no se mueve)
+    $pdf->StartTransform();
+    $pdf->Translate(HIST_DX_DATOS, 0);
 
     // Encabezado (se repite en cada hoja)
     // Nombre en cursiva; N°, programa, nivel y fecha en negrita
-    campoHistorial($pdf, $CAMPOS['nombre'], mb_strtoupper($nombre, 'UTF-8'), 'I', 12);
-    campoHistorial($pdf, $CAMPOS['vaucher'], mb_strtoupper($vaucher, 'UTF-8'), 'B', 12);
-    campoHistorial($pdf, $CAMPOS['programa'], mb_strtoupper($programa, 'UTF-8'), 'B', 12);
-    campoHistorial($pdf, $CAMPOS['nivel'], mb_strtoupper($nivel, 'UTF-8'), 'B', 12);
-    campoHistorial($pdf, $CAMPOS['fecha'], $fechaTexto, 'B', 11);
+    // Los datos van HIST_DX_ENCABEZADO mm corridos (el formato dibujado no se mueve)
+    $correr = fn(array $c) => [$c[0] + HIST_DX_ENCABEZADO, $c[1] + HIST_DX_ENCABEZADO, $c[2]];
+    campoHistorial($pdf, $correr($CAMPOS['nombre']), mb_strtoupper($nombre, 'UTF-8'), 'I', 12);
+    campoHistorial($pdf, $correr($CAMPOS['vaucher']), mb_strtoupper($vaucher, 'UTF-8'), 'B', 12);
+    campoHistorial($pdf, $correr($CAMPOS['programa']), mb_strtoupper($programa, 'UTF-8'), 'B', 12);
+    campoHistorial($pdf, $correr($CAMPOS['nivel']), mb_strtoupper($nivel, 'UTF-8'), 'B', 12);
+    campoHistorial($pdf, $correr($CAMPOS['fecha']), $fechaTexto, 'B', 11);
 
     // Filas de cada bloque (6 módulos a la izquierda, 6 a la derecha)
     $altoDisponible = $Y_CUERPO_FIN - $Y_CUERPO_INI - 2 * HIST_PADDING;
@@ -240,7 +252,10 @@ foreach ($modulosPorHoja as $chunk) {
             $altos = array_fill(0, count($filas), $altoParejo);
         }
 
-        $altoLinea = $tamano * 0.3528 * 1.2;
+        // Interlineado sencillo y todo alineado arriba: el primer renglón del nombre
+        // queda en la misma línea recta que la sigla, la nota y la fecha.
+        $pdf->setCellHeightRatio(HIST_INTERLINEADO);
+        $altoLinea = $tamano * 0.3528 * HIST_INTERLINEADO;
         $y = $Y_CUERPO_INI + HIST_PADDING;
         foreach ($filas as $k => $fila) {
             $yTexto = $y + HIST_PADDING;
@@ -248,26 +263,31 @@ foreach ($modulosPorHoja as $chunk) {
             // Sigla y nombre del módulo en cursiva; calificación y fecha en negrita
             $pdf->SetFont(HIST_FUENTE, 'I', $tamano);
             [$x0, $x1] = $bloque['sigla'];
+            $x0 += HIST_DX_SIGLA;
+            $x1 += HIST_DX_SIGLA;
             $pdf->SetXY($x0 + HIST_PADDING, $yTexto);
-            $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['sigla'], 0, 0, 'L', false, '', 1);
+            $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['sigla'], 0, 0, 'L', false, '', 1, false, 'T', 'T');
 
             $pdf->SetFont(HIST_FUENTE, 'I', $tamano);
             [$x0, $x1] = $bloque['nombre'];
-            $pdf->MultiCell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['nombre'], 0, 'L', false, 0, $x0 + HIST_PADDING, $yTexto);
+            $pdf->MultiCell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['nombre'], 0, 'L', false, 0, $x0 + HIST_PADDING, $yTexto,
+                true, 0, false, true, 0, 'T');
 
             $pdf->SetFont(HIST_FUENTE, 'B', $tamano);
             [$x0, $x1] = $bloque['nota'];
             $pdf->SetXY($x0 + HIST_PADDING, $yTexto);
-            $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['nota'], 0, 0, 'C', false, '', 1);
+            $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['nota'], 0, 0, 'C', false, '', 1, false, 'T', 'T');
 
             $pdf->SetFont(HIST_FUENTE, 'B', $tamano);
             [$x0, $x1] = $bloque['fecha'];
             $pdf->SetXY($x0 + HIST_PADDING, $yTexto);
-            $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['fecha'], 0, 0, 'C', false, '', 1);
+            $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['fecha'], 0, 0, 'C', false, '', 1, false, 'T', 'T');
 
             $y += $altos[$k];
         }
+        $pdf->setCellHeightRatio(1.25);
     }
+    $pdf->StopTransform();
 }
 
 if (CertificadoModelo::EsVistaPrevia()) {

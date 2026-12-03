@@ -250,6 +250,18 @@ foreach ($modulos as $mod) {
 }
 $pdf->setCellHeightRatio(INTERLINEADO_NORMAL);
 
+// Siglas (MOD. I, MOD. II...): todas alineadas a la izquierda desde donde empieza
+// "MOD. I" (centrado en su casilla, con la casilla corrida 3 mm a la izquierda
+// como se pidió el 2026-12-03), con un solo tamaño de letra para todas.
+$TAMANO_SIGLA = 10;
+$pdf->SetFont(FUENTE_CERT, 'I', $TAMANO_SIGLA);
+$X_SIGLA_TEXTO = ($X_SIGLA - 3) + $MARGEN_CASILLA
+    + ($W_SIGLA - 2 * $MARGEN_CASILLA - $pdf->GetStringWidth('MOD. I')) / 2;
+$W_SIGLA_TEXTO = $X_SIGLA + $W_SIGLA - $MARGEN_CASILLA - $X_SIGLA_TEXTO;   // hasta la línea del nombre
+foreach ($modulos as $mod) {
+    $TAMANO_SIGLA = min($TAMANO_SIGLA, tamanoQueEntra($pdf, siglaModulo($mod['codigomodulo']), 'I', $TAMANO_SIGLA, $W_SIGLA_TEXTO));
+}
+
 $modulosPorHoja = array_chunk($modulos, 6);
 $coordenadas = compact('Y_NOMBRE', 'Y_VAUCHER', 'Y_PROGRAMA', 'Y_NIVEL', 'Y_ANIO', 'Y_TABLA', 'ALTO_FILA',
     'X_SIGLA', 'X_NOMBREMOD', 'X_NUM', 'X_LITERAL', 'W_LITERAL', 'X_DIA', 'ANCHO_DIA', 'X_MES', 'ANCHO_MES',
@@ -263,7 +275,6 @@ $Y_DATO_VAUCHER  = $Y_VAUCHER - 2.7;  // N°
 $Y_DATO_PROGRAMA = $Y_PROGRAMA - 1.7;
 $Y_DATO_NIVEL    = $Y_NIVEL - 0.8;
 $Y_DATO_ANIO     = $Y_ANIO - 0.8;
-$X_DATO_SIGLA    = $X_SIGLA - 3;
 
 foreach ($modulosPorHoja as $chunk) {
     $pdf->AddPage();
@@ -287,8 +298,9 @@ foreach ($modulosPorHoja as $chunk) {
         $y = $Y_TABLA + $i * $ALTO_FILA;
         $altoUtil = $ALTO_FILA - 2 * $m;
 
-        casillaTabla($pdf, $X_DATO_SIGLA + $m, $y + $m, $W_SIGLA - 2 * $m, $altoUtil,
-            siglaModulo($mod['codigomodulo']), 'I', 10, 'C');
+        $pdf->SetFont(FUENTE_CERT, 'I', $TAMANO_SIGLA);
+        $pdf->MultiCell($W_SIGLA_TEXTO, $altoUtil, siglaModulo($mod['codigomodulo']), 0, 'L', false, 0,
+            $X_SIGLA_TEXTO, $y + $m, true, 0, false, false, $altoUtil, 'M');
         // Nombre del módulo: todos al mismo tamaño (el que entra para el más largo),
         // a la izquierda desde la misma sangría, centrados en alto y más juntos
         $pdf->setCellHeightRatio(INTERLINEADO_NOMBRES);
