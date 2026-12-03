@@ -256,6 +256,15 @@ $coordenadas = compact('Y_NOMBRE', 'Y_VAUCHER', 'Y_PROGRAMA', 'Y_NIVEL', 'Y_ANIO
     'X_ANIOFECHA', 'ANCHO_ANIOFECHA', 'Y_FECHA');
 $correlativo = $completo ? CertificadoModelo::ContarEmitidosModelo('CALIFICACIONES') + 1 : 0;
 
+// Ajuste fino solo de los DATOS impresos (el formato dibujado no se mueve).
+// Negativo en Y = más arriba; negativo en X = más a la izquierda.
+$Y_DATO_NOMBRE   = $Y_NOMBRE - 4;     // nombres y apellidos
+$Y_DATO_VAUCHER  = $Y_VAUCHER - 4;    // N°
+$Y_DATO_PROGRAMA = $Y_PROGRAMA - 3;
+$Y_DATO_NIVEL    = $Y_NIVEL - 2;
+$Y_DATO_ANIO     = $Y_ANIO - 2;
+$X_DATO_SIGLA    = $X_SIGLA - 3;
+
 foreach ($modulosPorHoja as $chunk) {
     $pdf->AddPage();
     if ($completo) {
@@ -264,11 +273,11 @@ foreach ($modulosPorHoja as $chunk) {
     $pdf->SetTextColor(0, 0, 0);
 
     // Bloque de datos del encabezado (se repite en cada hoja)
-    campoEnLinea($pdf, $X_NOMBRE, $Y_NOMBRE, $W_NOMBRE, mb_strtoupper($nombre, 'UTF-8'), 'I', 12);
-    campoEnLinea($pdf, $X_VAUCHER, $Y_VAUCHER, $W_VAUCHER, mb_strtoupper($vaucher, 'UTF-8'), 'B', 12);
-    campoEnLinea($pdf, $X_PROGRAMA, $Y_PROGRAMA, $W_PROGRAMA, mb_strtoupper($programa, 'UTF-8'), 'B', 13);
-    campoEnLinea($pdf, $X_NIVEL, $Y_NIVEL, $W_NIVEL, mb_strtoupper($nivel, 'UTF-8'), 'B', 13);
-    campoEnLinea($pdf, $X_ANIO, $Y_ANIO, $W_ANIO, mb_strtoupper($anio, 'UTF-8'), 'B', 13, 'C');
+    campoEnLinea($pdf, $X_NOMBRE, $Y_DATO_NOMBRE, $W_NOMBRE, mb_strtoupper($nombre, 'UTF-8'), 'I', 12);
+    campoEnLinea($pdf, $X_VAUCHER, $Y_DATO_VAUCHER, $W_VAUCHER, mb_strtoupper($vaucher, 'UTF-8'), 'B', 12);
+    campoEnLinea($pdf, $X_PROGRAMA, $Y_DATO_PROGRAMA, $W_PROGRAMA, mb_strtoupper($programa, 'UTF-8'), 'B', 13);
+    campoEnLinea($pdf, $X_NIVEL, $Y_DATO_NIVEL, $W_NIVEL, mb_strtoupper($nivel, 'UTF-8'), 'B', 13);
+    campoEnLinea($pdf, $X_ANIO, $Y_DATO_ANIO, $W_ANIO, mb_strtoupper($anio, 'UTF-8'), 'B', 13, 'C');
 
     // Tabla de módulos (sin bordes: la cuadrícula ya está impresa en el papel).
     // Cada módulo ocupa su renglón fijo; la letra se achica si no entra.
@@ -278,7 +287,7 @@ foreach ($modulosPorHoja as $chunk) {
         $y = $Y_TABLA + $i * $ALTO_FILA;
         $altoUtil = $ALTO_FILA - 2 * $m;
 
-        casillaTabla($pdf, $X_SIGLA + $m, $y + $m, $W_SIGLA - 2 * $m, $altoUtil,
+        casillaTabla($pdf, $X_DATO_SIGLA + $m, $y + $m, $W_SIGLA - 2 * $m, $altoUtil,
             siglaModulo($mod['codigomodulo']), 'I', 10, 'C');
         // Nombre del módulo: todos al mismo tamaño (el que entra para el más largo),
         // a la izquierda desde la misma sangría, centrados en alto y más juntos
