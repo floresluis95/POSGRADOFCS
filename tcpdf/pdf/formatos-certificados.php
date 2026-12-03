@@ -199,8 +199,9 @@ function dibujarFormatoHistorial($pdf, array $campos, array $bloques, $yCuerpoIn
     $pdf->SetFont('times', '', 15);
     $pdf->Text(239.7, 25.0, 'N° ' . sprintf('%05d', $correlativo));
 
-    // Etiquetas y líneas de puntos (sobre el mismo renglón que los datos)
-    $ajuste = 0.9;
+    // Etiquetas y líneas de puntos (sobre el mismo renglón que los datos: los
+    // puntos quedan en base + 1,5 mm, como en el papel escaneado)
+    $ajuste = 1.2;
     formatoEtiquetaPuntos($pdf, 15.6, $campos['nombre'][2] + $ajuste, 'NOMBRES Y APELLIDOS:', 10, $campos['nombre'][1]);
     formatoEtiquetaPuntos($pdf, $campos['vaucher'][0] - 4.2, $campos['vaucher'][2] + $ajuste, 'N°', 10, $campos['vaucher'][1], $campos['vaucher'][0]);
     formatoEtiquetaPuntos($pdf, 15.6, $campos['programa'][2] + $ajuste, 'PROGRAMA:', 10, $campos['programa'][1]);

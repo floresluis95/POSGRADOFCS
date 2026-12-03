@@ -114,7 +114,8 @@ include __DIR__ . '/modulos/certificado-encabezado.php';
         var modulosActuales = [];
 
         // ===== Fechas de aprobación =====
-        // Por defecto, la fecha en que se registró la nota (calificacion.FechaRegistro).
+        // Por defecto, la fecha de aprobación del módulo que el ADM fijó en Reporte de
+        // Notas, o si no la cambió, la fecha en que se registró la nota (FechaRegistro).
         // "Editar fechas" permite cambiarlas solo para este historial: se envían al PDF en
         // fechasAprobacion y quedan guardadas con el documento (se reimprime igual).
         // No cambian las notas ni la base de datos.

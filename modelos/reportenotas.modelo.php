@@ -53,6 +53,7 @@ class ReporteNotasModelo
     {
         try {
             $conexion = Conexion::Conectar();
+            $fechaAprobacion = self::HayFechaAprobacionNotas() ? 'm.FechaAprobacionNotas' : 'NULL';
 
             $stmt = $conexion->prepare("
                 SELECT
@@ -63,6 +64,8 @@ class ReporteNotasModelo
                     m.ProgramaId,
                     m.FechaInicio,
                     m.FechaFinal,
+                    $fechaAprobacion AS FechaAprobacionNotas,
+                    DATE(MAX(c.FechaRegistro)) AS FechaUltimaNota,
                     CONCAT(d.Nombre, ' ', d.Apaterno, ' ', d.Amaterno) as NombreDocente,
                     d.Especialidad as EspecialidadDocente,
                     d.Menciones as MencionesDocente,
@@ -355,6 +358,47 @@ class ReporteNotasModelo
         } catch (PDOException $e) {
             error_log("Error en ObtenerResumenAuditoriaModelo: " . $e->getMessage());
             return null;
+        }
+    }
+
+    /**
+     * ¿Ya existe modulos.FechaAprobacionNotas? (migración 45, modulo_fecha_aprobacion.sql).
+     * Sin la migración todo sigue funcionando con la fecha de registro de cada nota.
+     */
+    public static function HayFechaAprobacionNotas()
+    {
+        static $hay = null;
+        if ($hay === null) {
+            try {
+                $hay = (bool) Conexion::Conectar()->query("SHOW COLUMNS FROM modulos LIKE 'FechaAprobacionNotas'")->fetch();
+            } catch (PDOException $e) {
+                $hay = false;
+            }
+        }
+        return $hay;
+    }
+
+    /**
+     * Guarda la fecha de aprobación de las notas de un módulo (la que sale en
+     * "Fecha de Aprob." del Historial Académico). $fecha = 'AAAA-MM-DD' o null
+     * para volver a la fecha en que se registró cada nota.
+     * @return bool
+     */
+    public static function GuardarFechaAprobacionNotasModelo($moduloID, $programaID, $fecha)
+    {
+        try {
+            $stmt = Conexion::Conectar()->prepare("
+                UPDATE modulos SET FechaAprobacionNotas = :fecha
+                WHERE Idmodulo = :moduloID AND ProgramaId = :programaID
+            ");
+            $stmt->bindValue(':fecha', $fecha, $fecha === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $stmt->bindValue(':moduloID', (int) $moduloID, PDO::PARAM_INT);
+            $stmt->bindValue(':programaID', (int) $programaID, PDO::PARAM_INT);
+            $stmt->execute();
+            return true;
+        } catch (PDOException $e) {
+            error_log("Error en GuardarFechaAprobacionNotasModelo: " . $e->getMessage());
+            return false;
         }
     }
 

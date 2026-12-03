@@ -51,13 +51,19 @@ class CertificadoModelo
     /* Módulos calificados de un estudiante en un programa, en orden de cursado */
     public static function ObtenerModulosCalificadosModelo($estudianteID, $programaID)
     {
+        // FechaRegistro = fecha de aprobación del módulo si el ADM la cambió en Reporte de
+        // Notas (migración 45); si no, la fecha en que se registró la nota.
+        require_once __DIR__ . '/reportenotas.modelo.php';
+        $fechaAprobacion = ReporteNotasModelo::HayFechaAprobacionNotas()
+            ? 'COALESCE(m.FechaAprobacionNotas, c.FechaRegistro)'
+            : 'c.FechaRegistro';
         $stmt = Conexion::Conectar()->prepare("
             SELECT
                 m.Idmodulo,
                 m.codigomodulo,
                 m.nombremodulo,
                 c.Nota,
-                c.FechaRegistro,
+                $fechaAprobacion AS FechaRegistro,
                 m.FechaInicio,
                 m.FechaFinal
             FROM calificacion c

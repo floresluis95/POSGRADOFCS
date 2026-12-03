@@ -105,42 +105,57 @@ $fechaTexto = (int) date('j', $timestampFecha) . ' de ' . $mesesEspanolMinuscula
 // ===================================
 // COORDENADAS (mm) - Hoja OFICIO boliviano horizontal: papel real 33 x 21,5 cm
 // (2026-12-03: NO usar el tamaño del Word HISTORIAL_ACADEMICO.docx, que es 8,5 x 14").
-// Medidas tomadas del formato escaneado (img20261002_11102292.pdf, 2026-10-02).
+// Medidas tomadas del papel pre-impreso escaneado a 200 ppp
+// (img20261203_15481765.pdf, 2026-12-03), medidas desde el borde izquierdo y el
+// borde de arriba del papel. Ese escaneo no alcanza los últimos ~15 mm de la
+// derecha: el final de los renglones y de la tabla se completó por simetría.
 // Todo se escribe DENTRO de las celdas/líneas del papel, con margen interno,
 // y la letra se achica sola si el texto no entra.
 // ===================================
 const HIST_ANCHO_HOJA = 330.2;
 const HIST_ALTO_HOJA = 215.9;
 const HIST_PADDING = 1.5;          // separación del texto respecto a las líneas impresas
-// Letra Cambria (negrita, cursiva y negrita cursiva, en tcpdf/fuentes/), como el
-// certificado de calificaciones
-const HIST_FUENTE = 'cambria';
-// Ajuste fino solo de los DATOS impresos (negativo = a la izquierda)
-const HIST_DX_DATOS = 18.0;         // TODOS los datos (encabezado y tabla) a la derecha
-const HIST_DX_ENCABEZADO = -2.0;    // nombre, N°, programa, nivel y fecha
-const HIST_DX_SIGLA = -1.5;         // columna Módulo (MOD.I, MOD.II...)
+// Letra Times New Roman (fuente base de TCPDF, no necesita archivos), tamaño 12;
+// solo se achica si el texto no entra en su casilla o renglón.
+const HIST_FUENTE = 'times';
+const HIST_TAMANO = 12;
+// Corrección de la IMPRESORA: cuánto corre el papel al imprimir (positivo = los datos
+// van más a la derecha; negativo = a la izquierda). El formato dibujado
+// (demostración) no se mueve. Las coordenadas de abajo son las del papel real.
+// 2026-12-03: encabezado 3 cm y tabla 5 cm a la izquierda de 16,2 mm, luego todo
+// 3 cm a la derecha, según las impresiones de Luis. Después, la tabla de modo que
+// "MOD.I" empiece a 2 cm del borde izquierdo de la hoja (15,7 + 1,5 + 2,8 = 20 mm),
+// y luego 1,4 cm más a la derecha (MOD.I a 3,4 cm del borde).
+const HIST_DX_ENCABEZADO = 16.2 - 30 + 30;   // nombre, N°, programa, nivel y fecha
+const HIST_DX_TABLA = 2.8 + 14;              // módulo, nombre del módulo, calif. y fecha de aprob.
+// Ajustes por columna dentro de la tabla (mm, negativo = a la izquierda)
+const HIST_RECORTE_NOMBRE = 7.0;   // el nombre del módulo termina 0,7 cm antes (empieza igual)
+const HIST_DX_NOTA = -5.0;         // calificación
+const HIST_DX_FECHA = -5.0;        // fecha de aprobación
 // Interlineado sencillo para los nombres de módulo (y el renglón de toda la fila)
 const HIST_INTERLINEADO = 1.0;
 
-// Campos del encabezado: [x inicial, x final, línea base]
+// Campos del encabezado: [x inicial, x final, línea base]. Cada campo empieza
+// ~1,3 mm después de su etiqueta y termina antes de la etiqueta siguiente; la
+// letra queda ~0,9 mm por encima de los puntos (los puntos van en base + 1,5).
 $CAMPOS = [
-    'nombre'   => [60.0, 212.0, 46.0],
-    'vaucher'  => [223.0, 314.0, 46.0],
-    'programa' => [39.0, 314.0, 53.0],
-    'nivel'    => [27.0, 189.0, 59.5],
-    'fecha'    => [206.0, 314.0, 59.5],
+    'nombre'   => [62.0, 218.5, 46.1],   // "NOMBRES Y APELLIDOS:" termina en 60,7; "N°" empieza en 220,2
+    'vaucher'  => [225.5, 315.0, 46.8],  // "N°" termina en 224,0
+    'programa' => [40.0, 315.0, 52.6],   // "PROGRAMA:" termina en 38,4
+    'nivel'    => [28.8, 193.0, 58.8],   // "NIVEL:" termina en 27,3; "FECHA:" empieza en 194,6
+    'fecha'    => [208.8, 315.0, 59.3],  // "FECHA:" termina en 207,3
 ];
 
 // Cuerpo de la tabla (debajo de la cabecera "Módulo / Asignatura / Calif. / Fecha")
 $Y_CUERPO_INI = 76.5;
 $Y_CUERPO_FIN = 176.0;
 
-// Columnas de cada bloque: [x inicial, x final]
+// Columnas de cada bloque: [x inicial, x final] = las líneas verticales impresas
 $BLOQUES = [
     // Bloque izquierdo: MOD.I - MOD.VI
-    ['sigla' => [14.0, 40.0], 'nombre' => [40.0, 122.5], 'nota' => [122.5, 139.0], 'fecha' => [139.0, 164.5]],
+    ['sigla' => [15.7, 41.9], 'nombre' => [41.9, 123.8], 'nota' => [123.8, 139.9], 'fecha' => [139.9, 166.0]],
     // Bloque derecho: MOD.VII - MOD.XII
-    ['sigla' => [164.5, 190.5], 'nombre' => [190.5, 273.0], 'nota' => [273.0, 289.5], 'fecha' => [289.5, 315.5]],
+    ['sigla' => [166.0, 192.2], 'nombre' => [192.2, 274.7], 'nota' => [274.7, 290.4], 'fecha' => [290.4, 316.4]],
 ];
 $MODULOS_POR_BLOQUE = 6;
 
@@ -193,12 +208,21 @@ $pdf->setPrintFooter(false);
 $pdf->SetMargins(0, 0, 0);
 $pdf->SetAutoPageBreak(false);
 $pdf->setCellPaddings(0, 0, 0, 0);
-$dirFuentes = __DIR__ . '/../fuentes/';
-$pdf->AddFont(HIST_FUENTE, 'B', $dirFuentes . 'cambriab.php');
-$pdf->AddFont(HIST_FUENTE, 'I', $dirFuentes . 'cambriai.php');
-$pdf->AddFont(HIST_FUENTE, 'BI', $dirFuentes . 'cambriaz.php');
 
 $modulosPorHoja = array_chunk($modulos, $MODULOS_POR_BLOQUE * count($BLOQUES));
+
+// Columnas donde se escriben los datos: sobre el papel pre-impreso, con los ajustes
+// por columna (HIST_RECORTE_NOMBRE, HIST_DX_NOTA, HIST_DX_FECHA); en la demostración,
+// las mismas del formato dibujado.
+$BLOQUES_DATOS = $BLOQUES;
+if (!$completo) {
+    foreach ($BLOQUES_DATOS as &$b) {
+        $b['nombre'][1] -= HIST_RECORTE_NOMBRE;
+        $b['nota'] = [$b['nota'][0] + HIST_DX_NOTA, $b['nota'][1] + HIST_DX_NOTA];
+        $b['fecha'] = [$b['fecha'][0] + HIST_DX_FECHA, $b['fecha'][1] + HIST_DX_FECHA];
+    }
+    unset($b);
+}
 
 foreach ($modulosPorHoja as $chunk) {
     $pdf->AddPage();
@@ -206,24 +230,37 @@ foreach ($modulosPorHoja as $chunk) {
         dibujarFormatoHistorial($pdf, $CAMPOS, $BLOQUES, $Y_CUERPO_INI, $Y_CUERPO_FIN, $correlativo);
     }
     $pdf->SetTextColor(0, 0, 0);
-    // Todos los datos corridos HIST_DX_DATOS (el formato dibujado no se mueve)
+    // Sobre el papel pre-impreso, los datos se corren HIST_DX_* (corrección de la
+    // impresora). En la demostración el formato y los datos salen juntos: no se corren.
     $pdf->StartTransform();
-    $pdf->Translate(HIST_DX_DATOS, 0);
+    $pdf->Translate($completo ? 0 : HIST_DX_ENCABEZADO, 0);
 
     // Encabezado (se repite en cada hoja)
     // Nombre en cursiva; N°, programa, nivel y fecha en negrita
-    // Los datos van HIST_DX_ENCABEZADO mm corridos (el formato dibujado no se mueve)
-    $correr = fn(array $c) => [$c[0] + HIST_DX_ENCABEZADO, $c[1] + HIST_DX_ENCABEZADO, $c[2]];
-    campoHistorial($pdf, $correr($CAMPOS['nombre']), mb_strtoupper($nombre, 'UTF-8'), 'I', 12);
-    campoHistorial($pdf, $correr($CAMPOS['vaucher']), mb_strtoupper($vaucher, 'UTF-8'), 'B', 12);
-    campoHistorial($pdf, $correr($CAMPOS['programa']), mb_strtoupper($programa, 'UTF-8'), 'B', 12);
-    campoHistorial($pdf, $correr($CAMPOS['nivel']), mb_strtoupper($nivel, 'UTF-8'), 'B', 12);
-    campoHistorial($pdf, $correr($CAMPOS['fecha']), $fechaTexto, 'B', 11);
+    // Ajuste propio de cada campo (mm, positivo = a la derecha), sobre HIST_DX_ENCABEZADO;
+    // el ancho se acorta lo mismo para no pasarse del final del renglón.
+    $correr = function (array $c, $dx = 0) use ($completo) {
+        if ($completo) {
+            return $c;
+        }
+        // sin pasar de 5 mm antes del borde derecho de la hoja
+        return [$c[0] + $dx, min($c[1], HIST_ANCHO_HOJA - 5 - HIST_DX_ENCABEZADO), $c[2]];
+    };
+    campoHistorial($pdf, $correr($CAMPOS['nombre'], 10), mb_strtoupper($nombre, 'UTF-8'), 'I', HIST_TAMANO);
+    campoHistorial($pdf, $correr($CAMPOS['vaucher']), mb_strtoupper($vaucher, 'UTF-8'), 'B', HIST_TAMANO);
+    campoHistorial($pdf, $correr($CAMPOS['programa'], 15), mb_strtoupper($programa, 'UTF-8'), 'B', HIST_TAMANO);
+    campoHistorial($pdf, $correr($CAMPOS['nivel'], 15), mb_strtoupper($nivel, 'UTF-8'), 'B', HIST_TAMANO);
+    campoHistorial($pdf, $correr($CAMPOS['fecha'], 15), $fechaTexto, 'B', HIST_TAMANO);
+    $pdf->StopTransform();
+    $pdf->StartTransform();
+    $pdf->Translate($completo ? 0 : HIST_DX_TABLA, 0);
 
     // Filas de cada bloque (6 módulos a la izquierda, 6 a la derecha)
     $altoDisponible = $Y_CUERPO_FIN - $Y_CUERPO_INI - 2 * HIST_PADDING;
 
-    foreach ($BLOQUES as $i => $bloque) {
+    // Filas de cada bloque
+    $filasPorBloque = [];
+    foreach ($BLOQUES_DATOS as $i => $bloque) {
         $filas = [];
         foreach (array_slice($chunk, $i * $MODULOS_POR_BLOQUE, $MODULOS_POR_BLOQUE) as $mod) {
             $filas[] = [
@@ -233,24 +270,27 @@ foreach ($modulosPorHoja as $chunk) {
                 'fecha' => !empty($mod['FechaRegistro']) ? date('d/m/Y', strtotime($mod['FechaRegistro'])) : '-',
             ];
         }
+        $filasPorBloque[$i] = $filas;
+    }
+
+    // Seis renglones iguales por bloque, a la misma altura en los dos bloques
+    // (MOD.I al lado de MOD.VII...). Un solo tamaño de letra para toda la hoja:
+    // el más grande (hasta HIST_TAMANO) con el que cada nombre entra en su renglón.
+    $altoParejo = $altoDisponible / $MODULOS_POR_BLOQUE;
+    $tamano = HIST_TAMANO;
+    foreach ($BLOQUES_DATOS as $i => $bloque) {
+        while ($filasPorBloque[$i] && $tamano > 6
+            && max(altosFilasHistorial($pdf, $filasPorBloque[$i], $bloque, $tamano)) > $altoParejo) {
+            $tamano -= 0.5;
+        }
+    }
+
+    foreach ($BLOQUES_DATOS as $i => $bloque) {
+        $filas = $filasPorBloque[$i];
         if (!$filas) {
             continue;
         }
-
-        // Letra más grande con la que las filas entran en el cuerpo de la tabla
-        $tamano = 10;
-        $altos = altosFilasHistorial($pdf, $filas, $bloque, $tamano);
-        while ($tamano > 6 && array_sum($altos) > $altoDisponible) {
-            $tamano -= 0.5;
-            $altos = altosFilasHistorial($pdf, $filas, $bloque, $tamano);
-        }
-
-        // Si sobra espacio, las filas se reparten parejas (como renglones);
-        // si no, cada una ocupa lo que necesita.
-        $altoParejo = $altoDisponible / $MODULOS_POR_BLOQUE;
-        if (max($altos) <= $altoParejo) {
-            $altos = array_fill(0, count($filas), $altoParejo);
-        }
+        $altos = array_fill(0, count($filas), $altoParejo);
 
         // Interlineado sencillo y todo alineado arriba: el primer renglón del nombre
         // queda en la misma línea recta que la sigla, la nota y la fecha.
@@ -263,8 +303,6 @@ foreach ($modulosPorHoja as $chunk) {
             // Sigla y nombre del módulo en cursiva; calificación y fecha en negrita
             $pdf->SetFont(HIST_FUENTE, 'I', $tamano);
             [$x0, $x1] = $bloque['sigla'];
-            $x0 += HIST_DX_SIGLA;
-            $x1 += HIST_DX_SIGLA;
             $pdf->SetXY($x0 + HIST_PADDING, $yTexto);
             $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['sigla'], 0, 0, 'L', false, '', 1, false, 'T', 'T');
 

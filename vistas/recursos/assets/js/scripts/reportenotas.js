@@ -92,6 +92,36 @@ $(document).ready(function() {
     // Último "Ver Módulos" pulsado: para recargar la lista tras resetear notas
     let $ultimoVerModulos = null;
 
+    // 'AAAA-MM-DD' -> 'DD/MM/AAAA'
+    function fechaCorta(ymd) {
+        const p = String(ymd || '').substring(0, 10).split('-');
+        return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '';
+    }
+
+    // Celda "Fecha de aprobación": la que sale en el Historial Académico. Si el ADM
+    // no la cambió, es la fecha en que se registraron las notas (la última).
+    function celdaFechaAprobacion(modulo, programaID, calificados) {
+        if (calificados === 0) {
+            return '<span class="text-muted">—</span>';
+        }
+        const editada = modulo.FechaAprobacionNotas || '';
+        let html = editada
+            ? '<strong>' + fechaCorta(editada) + '</strong><br><small class="text-muted">cambiada</small>'
+            : fechaCorta(modulo.FechaUltimaNota) + '<br><small class="text-muted">registro de notas</small>';
+        if (window.esAdminReporteNotas) {
+            html += '<br><button type="button" class="btn btn-outline-primary btn-sm mt-1 btnEditarFechaAprobacion" ' +
+                    'data-modulo-id="' + modulo.Idmodulo + '" ' +
+                    'data-programa-id="' + (modulo.ProgramaId || programaID) + '" ' +
+                    'data-modulo-nombre="' + escAttr(modulo.nombremodulo) + '" ' +
+                    'data-fecha-editada="' + escAttr(editada) + '" ' +
+                    'data-fecha-registro="' + escAttr(modulo.FechaUltimaNota || '') + '" ' +
+                    'title="Cambiar la fecha de aprobación (Historial Académico)">' +
+                    '<i class="fas fa-calendar-alt"></i> Editar' +
+                    '</button>';
+        }
+        return html;
+    }
+
     $(document).on('click', '.btnVerModulos', function() {
         $ultimoVerModulos = $(this);
         const programaID = $(this).data('programa-id');
@@ -124,6 +154,7 @@ $(document).ready(function() {
                     html += '<th class="text-center">Inscritos</th>';
                     html += '<th class="text-center">Calificados</th>';
                     html += '<th class="text-center">Estado</th>';
+                    html += '<th class="text-center" title="La que sale en Fecha de Aprob. del Historial Académico">Fecha de aprobación</th>';
                     html += '<th class="text-center">Acciones</th>';
                     html += '</tr>';
                     html += '</thead><tbody>';
@@ -152,6 +183,7 @@ $(document).ready(function() {
                         html += '<td class="text-center"><span class="badge badge-info">' + inscritos + '</span></td>';
                         html += '<td class="text-center"><span class="badge badge-primary">' + calificados + '</span></td>';
                         html += '<td class="text-center">' + estadoBadge + '</td>';
+                        html += '<td class="text-center rnt-fecha-aprob">' + celdaFechaAprobacion(modulo, programaID, calificados) + '</td>';
                         html += '<td class="text-center">';
 
                         if (calificados > 0) {
@@ -377,6 +409,87 @@ $(document).ready(function() {
                 }
             }).then(function() {
                 $modalModulos.modal('show');
+            });
+        });
+
+        $modalModulos.modal('hide');
+    });
+
+    // Evento: Editar la fecha de aprobación de las notas del módulo (la que sale en
+    // "Fecha de Aprob." del Historial Académico de todos sus estudiantes). Solo ADM.
+    // Igual que al imprimir, se cierra primero el modal de módulos para que
+    // Bootstrap no le robe el foco al cuadro de la fecha.
+    $(document).on('click', '.btnEditarFechaAprobacion', function() {
+        const $btn = $(this);
+        const moduloID = $btn.data('modulo-id');
+        const programaID = $btn.data('programa-id');
+        const moduloNombre = $btn.data('modulo-nombre');
+        const fechaEditada = String($btn.data('fecha-editada') || '');
+        const fechaRegistro = String($btn.data('fecha-registro') || '');
+        const hoyISO = new Date().toLocaleDateString('sv-SE');
+        const $modalModulos = $('#ModalModulosPrograma');
+
+        $modalModulos.one('hidden.bs.modal', function() {
+            Swal.fire({
+                title: '<i class="fas fa-calendar-alt"></i> Fecha de aprobación',
+                html:
+                    '<div style="text-align:left">' +
+                    '<p style="margin-bottom:12px"><strong>' + escAttr(moduloNombre) + '</strong></p>' +
+                    '<label for="fechaAprobacionNotas" style="font-weight:600;display:block;margin-bottom:5px">' +
+                    'Fecha en que se aprobaron las calificaciones:</label>' +
+                    '<input type="date" id="fechaAprobacionNotas" class="swal2-input" style="width:100%;margin:0" ' +
+                    'max="' + hoyISO + '" value="' + escAttr(fechaEditada || fechaRegistro) + '">' +
+                    '<small class="text-muted" style="display:block;margin-top:8px">Sale en <strong>Fecha de Aprob.</strong> del ' +
+                    'Historial Académico de todos los estudiantes del módulo.' +
+                    (fechaRegistro ? ' Las notas se registraron el ' + fechaCorta(fechaRegistro) + '.' : '') + '</small>' +
+                    (fechaEditada
+                        ? '<label style="display:flex;align-items:center;gap:6px;margin-top:12px;font-weight:normal">' +
+                          '<input type="checkbox" id="volverFechaRegistro"> Volver a la fecha en que se registró cada nota</label>'
+                        : '') +
+                    '</div>',
+                showCancelButton: true,
+                confirmButtonText: '<i class="fas fa-save"></i> Guardar',
+                cancelButtonText: 'Cancelar',
+                focusConfirm: false,
+                showLoaderOnConfirm: true,
+                preConfirm: function() {
+                    const volver = $('#volverFechaRegistro').is(':checked');
+                    const fecha = volver ? '' : $('#fechaAprobacionNotas').val();
+                    if (!volver && !fecha) {
+                        Swal.showValidationMessage('Elija una fecha');
+                        return false;
+                    }
+                    if (fecha && fecha > hoyISO) {
+                        Swal.showValidationMessage('La fecha no puede ser posterior a hoy');
+                        return false;
+                    }
+                    return $.ajax({
+                        url: 'ajax/reportenotas.ajax.php',
+                        type: 'POST',
+                        dataType: 'json',
+                        data: { action: 'guardarFechaAprobacion', moduloID: moduloID, programaID: programaID, fecha: fecha }
+                    }).then(function(resp) {
+                        if (!resp || resp.status !== 'success') {
+                            Swal.showValidationMessage((resp && resp.message) || 'No se pudo guardar la fecha');
+                            return false;
+                        }
+                        return resp;
+                    }, function() {
+                        Swal.showValidationMessage('No se pudo guardar la fecha');
+                        return false;
+                    });
+                },
+                allowOutsideClick: function() { return !Swal.isLoading(); }
+            }).then(function(result) {
+                if (result.value) {
+                    Swal.fire({ type: 'success', title: 'Listo', text: result.value.message, timer: 1800, showConfirmButton: false });
+                }
+                // Volver al modal de módulos con la lista recargada
+                if ($ultimoVerModulos) {
+                    $ultimoVerModulos.trigger('click');
+                } else {
+                    $modalModulos.modal('show');
+                }
             });
         });
 

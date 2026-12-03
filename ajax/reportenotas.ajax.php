@@ -40,6 +40,12 @@ if (isset($_POST['action'])) {
             $controller->ListarPlanillasGuardadasControlador();
             break;
 
+        case 'guardarFechaAprobacion':
+            // Fecha de aprobación de las notas del módulo (Historial Académico). Solo ADM.
+            $controller = new ReporteNotasControlador();
+            $controller->GuardarFechaAprobacionNotasControlador();
+            break;
+
         case 'resetearCalificaciones':
             // Solo ADM (lo valida el controlador); SEC y AUX solo consultan
             $controller = new ReporteNotasControlador();

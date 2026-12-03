@@ -182,6 +182,55 @@ class ReporteNotasControlador
      * Resetear (borrar) las calificaciones de un módulo (AJAX). Solo ADM y con
      * motivo: la copia de las notas queda en calificacionreseteo.
      */
+    /**
+     * Cambiar la fecha de aprobación de las notas de un módulo (la que sale en el
+     * Historial Académico). Solo ADM. fecha vacía = volver a la fecha de registro.
+     */
+    public function GuardarFechaAprobacionNotasControlador()
+    {
+        if (($_SESSION['Tipo'] ?? '') !== 'ADM') {
+            echo json_encode(['status' => 'error', 'message' => 'Solo un administrador puede cambiar la fecha de aprobación']);
+            return;
+        }
+        if (!ReporteNotasModelo::HayFechaAprobacionNotas()) {
+            echo json_encode(['status' => 'error', 'message' => 'Falta ejecutar la migración 45 (mantenimiento/modulo_fecha_aprobacion.sql)']);
+            return;
+        }
+
+        $moduloID = intval($_POST['moduloID'] ?? 0);
+        $programaID = intval($_POST['programaID'] ?? 0);
+        $fecha = trim($_POST['fecha'] ?? '');
+
+        if ($moduloID <= 0 || $programaID <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Parámetros incompletos']);
+            return;
+        }
+        if ($fecha === '') {
+            $fecha = null;
+        } else {
+            $valida = DateTime::createFromFormat('Y-m-d', $fecha);
+            if (!$valida || $valida->format('Y-m-d') !== $fecha) {
+                echo json_encode(['status' => 'error', 'message' => 'La fecha no es válida']);
+                return;
+            }
+            if ($fecha > date('Y-m-d')) {
+                echo json_encode(['status' => 'error', 'message' => 'La fecha de aprobación no puede ser posterior a hoy']);
+                return;
+            }
+        }
+
+        if (!ReporteNotasModelo::GuardarFechaAprobacionNotasModelo($moduloID, $programaID, $fecha)) {
+            echo json_encode(['status' => 'error', 'message' => 'No se pudo guardar la fecha']);
+            return;
+        }
+        echo json_encode([
+            'status' => 'success',
+            'message' => $fecha === null
+                ? 'Se volvió a usar la fecha en que se registró cada nota'
+                : 'Fecha de aprobación guardada: ' . date('d/m/Y', strtotime($fecha)),
+        ]);
+    }
+
     public function ResetearCalificacionesModuloControlador()
     {
         if (($_SESSION['Tipo'] ?? '') !== 'ADM') {
