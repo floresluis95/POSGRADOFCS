@@ -258,11 +258,11 @@ $correlativo = $completo ? CertificadoModelo::ContarEmitidosModelo('CALIFICACION
 
 // Ajuste fino solo de los DATOS impresos (el formato dibujado no se mueve).
 // Negativo en Y = más arriba; negativo en X = más a la izquierda.
-$Y_DATO_NOMBRE   = $Y_NOMBRE - 4;     // nombres y apellidos
-$Y_DATO_VAUCHER  = $Y_VAUCHER - 4;    // N°
-$Y_DATO_PROGRAMA = $Y_PROGRAMA - 3;
-$Y_DATO_NIVEL    = $Y_NIVEL - 2;
-$Y_DATO_ANIO     = $Y_ANIO - 2;
+$Y_DATO_NOMBRE   = $Y_NOMBRE - 2.7;   // nombres y apellidos
+$Y_DATO_VAUCHER  = $Y_VAUCHER - 2.7;  // N°
+$Y_DATO_PROGRAMA = $Y_PROGRAMA - 1.7;
+$Y_DATO_NIVEL    = $Y_NIVEL - 0.8;
+$Y_DATO_ANIO     = $Y_ANIO - 0.8;
 $X_DATO_SIGLA    = $X_SIGLA - 3;
 
 foreach ($modulosPorHoja as $chunk) {
