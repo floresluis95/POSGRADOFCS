@@ -251,11 +251,11 @@ foreach ($modulos as $mod) {
 $pdf->setCellHeightRatio(INTERLINEADO_NORMAL);
 
 // Siglas (MOD. I, MOD. II...): todas alineadas a la izquierda desde donde empieza
-// "MOD. I" (centrado en su casilla, con la casilla corrida 3 mm a la izquierda
-// como se pidió el 2026-12-03), con un solo tamaño de letra para todas.
+// "MOD. I" (centrado en su casilla, con la casilla corrida 1,8 mm a la izquierda:
+// -3 y luego +1,2 pedidos el 2026-12-03), con un solo tamaño de letra para todas.
 $TAMANO_SIGLA = 10;
 $pdf->SetFont(FUENTE_CERT, 'I', $TAMANO_SIGLA);
-$X_SIGLA_TEXTO = ($X_SIGLA - 3) + $MARGEN_CASILLA
+$X_SIGLA_TEXTO = ($X_SIGLA - 1.8) + $MARGEN_CASILLA
     + ($W_SIGLA - 2 * $MARGEN_CASILLA - $pdf->GetStringWidth('MOD. I')) / 2;
 $W_SIGLA_TEXTO = $X_SIGLA + $W_SIGLA - $MARGEN_CASILLA - $X_SIGLA_TEXTO;   // hasta la línea del nombre
 foreach ($modulos as $mod) {
