@@ -134,6 +134,10 @@ const HIST_DX_NOTA = -5.0;         // calificación
 const HIST_DX_FECHA = -5.0;        // fecha de aprobación
 // Interlineado sencillo para los nombres de módulo (y el renglón de toda la fila)
 const HIST_INTERLINEADO = 1.0;
+// Si un nombre de módulo es tan largo que no entra en su renglón, se junta el
+// interlineado SOLO de ese nombre, hasta este mínimo, sin cambiar la letra; la letra
+// se achica únicamente si ni con el interlineado mínimo entra.
+const HIST_INTERLINEADO_MINIMO = 0.8;
 
 // Campos del encabezado: [x inicial, x final, línea base]. Cada campo empieza
 // ~1,3 mm después de su etiqueta y termina antes de la etiqueta siguiente; la
@@ -178,13 +182,13 @@ function campoHistorial($pdf, array $campo, $texto, $estilo, $tamano)
 }
 
 /**
- * Alto que necesita cada fila (módulo) de un bloque con la letra dada.
+ * Alto que necesita cada fila (módulo) de un bloque con la letra y el interlineado dados.
  */
-function altosFilasHistorial($pdf, array $filas, array $bloque, $tamano)
+function altosFilasHistorial($pdf, array $filas, array $bloque, $tamano, $interlineado = HIST_INTERLINEADO)
 {
     $pdf->SetFont(HIST_FUENTE, 'I', $tamano);
     $anchoNombre = $bloque['nombre'][1] - $bloque['nombre'][0] - 2 * HIST_PADDING;
-    $altoLinea = $tamano * 0.3528 * HIST_INTERLINEADO;
+    $altoLinea = $tamano * 0.3528 * $interlineado;
     $altos = [];
     foreach ($filas as $fila) {
         $lineas = max(1, $pdf->getNumLines($fila['nombre'], $anchoNombre, false, true, 0, 0));
@@ -275,13 +279,26 @@ foreach ($modulosPorHoja as $chunk) {
 
     // Seis renglones iguales por bloque, a la misma altura en los dos bloques
     // (MOD.I al lado de MOD.VII...). Un solo tamaño de letra para toda la hoja:
-    // el más grande (hasta HIST_TAMANO) con el que cada nombre entra en su renglón.
+    // HIST_TAMANO, y solo se achica si algún nombre no entra en su renglón ni con el
+    // interlineado mínimo (los largos primero se acomodan juntando su interlineado).
     $altoParejo = $altoDisponible / $MODULOS_POR_BLOQUE;
     $tamano = HIST_TAMANO;
     foreach ($BLOQUES_DATOS as $i => $bloque) {
         while ($filasPorBloque[$i] && $tamano > 6
-            && max(altosFilasHistorial($pdf, $filasPorBloque[$i], $bloque, $tamano)) > $altoParejo) {
+            && max(altosFilasHistorial($pdf, $filasPorBloque[$i], $bloque, $tamano, HIST_INTERLINEADO_MINIMO)) > $altoParejo) {
             $tamano -= 0.5;
+        }
+    }
+    // Interlineado de cada nombre: el sencillo si entra; si no, el más grande que lo
+    // deja dentro de su renglón (sin bajar de HIST_INTERLINEADO_MINIMO).
+    foreach ($BLOQUES_DATOS as $i => $bloque) {
+        foreach ($filasPorBloque[$i] as $k => $fila) {
+            $r = HIST_INTERLINEADO;
+            while ($r > HIST_INTERLINEADO_MINIMO + 0.001
+                && altosFilasHistorial($pdf, [$fila], $bloque, $tamano, $r)[0] > $altoParejo) {
+                $r -= 0.05;
+            }
+            $filasPorBloque[$i][$k]['interlineado'] = max($r, HIST_INTERLINEADO_MINIMO);
         }
     }
 
@@ -308,8 +325,10 @@ foreach ($modulosPorHoja as $chunk) {
 
             $pdf->SetFont(HIST_FUENTE, 'I', $tamano);
             [$x0, $x1] = $bloque['nombre'];
-            $pdf->MultiCell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['nombre'], 0, 'L', false, 0, $x0 + HIST_PADDING, $yTexto,
-                true, 0, false, true, 0, 'T');
+            $pdf->setCellHeightRatio($fila['interlineado']);
+            $pdf->MultiCell($x1 - $x0 - 2 * HIST_PADDING, $tamano * 0.3528 * $fila['interlineado'], $fila['nombre'], 0, 'L', false, 0,
+                $x0 + HIST_PADDING, $yTexto, true, 0, false, true, 0, 'T');
+            $pdf->setCellHeightRatio(HIST_INTERLINEADO);
 
             $pdf->SetFont(HIST_FUENTE, 'B', $tamano);
             [$x0, $x1] = $bloque['nota'];

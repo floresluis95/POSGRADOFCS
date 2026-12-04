@@ -234,21 +234,38 @@ $pdf->AddFont(FUENTE_CERT, 'B', $dirFuentes . 'cambriab.php');
 $pdf->AddFont(FUENTE_CERT, 'I', $dirFuentes . 'cambriai.php');
 $pdf->AddFont(FUENTE_CERT, 'BI', $dirFuentes . 'cambriaz.php');
 
-// Nombres de los módulos: un solo tamaño para todos (en todas las hojas), el más
-// grande con el que entra el nombre más largo en su renglón; alineados a la
-// izquierda desde la misma sangría (para no pisar la línea vertical del formato),
-// centrados en alto y con el interlineado más junto que el normal.
+// Nombres de los módulos: un solo tamaño para todos (en todas las hojas), alineados
+// a la izquierda desde la misma sangría (para no pisar la línea vertical del formato)
+// y centrados en alto. Si un nombre es tan largo que no entra en su renglón, se junta
+// el interlineado SOLO de ese nombre (hasta INTERLINEADO_MINIMO) y la letra queda
+// igual; la letra se achica únicamente si ni con el interlineado mínimo entra.
 const INTERLINEADO_NORMAL = 1.25;   // el de TCPDF
 const INTERLINEADO_NOMBRES = 1.0;
+const INTERLINEADO_MINIMO = 0.8;    // más junto ya se tocan las letras de un renglón y otro
 $MARGEN_NOMBRE_DER = 2.5;           // margen derecho dentro de la columna
 $W_NOMBRE_UTIL = $W_NOMBREMOD - $SANGRIA_NOMBREMOD - $MARGEN_NOMBRE_DER;
-$pdf->setCellHeightRatio(INTERLINEADO_NOMBRES);
+$pdf->setCellHeightRatio(INTERLINEADO_MINIMO);
 $tamanoNombres = 10;
 foreach ($modulos as $mod) {
     $tamanoNombres = min($tamanoNombres, tamanoQueEntra($pdf, mb_strtoupper($mod['nombremodulo'], 'UTF-8'), 'I', $tamanoNombres,
         $W_NOMBRE_UTIL, $ALTO_FILA - 2 * $MARGEN_CASILLA));
 }
 $pdf->setCellHeightRatio(INTERLINEADO_NORMAL);
+
+/**
+ * Interlineado de un nombre de módulo: el de siempre (INTERLINEADO_NOMBRES) si entra
+ * en el renglón; si no, el más grande que lo deja dentro, sin bajar de INTERLINEADO_MINIMO.
+ */
+function interlineadoQueEntra($pdf, $texto, $ancho, $alto)
+{
+    for ($r = INTERLINEADO_NOMBRES; $r > INTERLINEADO_MINIMO + 0.001; $r -= 0.05) {
+        $pdf->setCellHeightRatio($r);
+        if ($pdf->getStringHeight($ancho, $texto) <= $alto) {
+            return $r;
+        }
+    }
+    return INTERLINEADO_MINIMO;
+}
 
 // Siglas (MOD. I, MOD. II...): todas alineadas a la izquierda desde donde empieza
 // "MOD. I" (centrado en su casilla, con la casilla corrida 1,8 mm a la izquierda:
@@ -302,10 +319,12 @@ foreach ($modulosPorHoja as $chunk) {
         $pdf->MultiCell($W_SIGLA_TEXTO, $altoUtil, siglaModulo($mod['codigomodulo']), 0, 'L', false, 0,
             $X_SIGLA_TEXTO, $y + $m, true, 0, false, false, $altoUtil, 'M');
         // Nombre del módulo: todos al mismo tamaño (el que entra para el más largo),
-        // a la izquierda desde la misma sangría, centrados en alto y más juntos
-        $pdf->setCellHeightRatio(INTERLINEADO_NOMBRES);
+        // a la izquierda desde la misma sangría, centrados en alto; si es muy largo,
+        // con el interlineado más junto que lo deja dentro de su renglón
+        $nombreMod = mb_strtoupper($mod['nombremodulo'], 'UTF-8');
         $pdf->SetFont(FUENTE_CERT, 'I', $tamanoNombres);
-        $pdf->MultiCell($W_NOMBRE_UTIL, $altoUtil, mb_strtoupper($mod['nombremodulo'], 'UTF-8'), 0, 'L', false, 0,
+        $pdf->setCellHeightRatio(interlineadoQueEntra($pdf, $nombreMod, $W_NOMBRE_UTIL, $altoUtil));
+        $pdf->MultiCell($W_NOMBRE_UTIL, $altoUtil, $nombreMod, 0, 'L', false, 0,
             $X_NOMBREMOD + $SANGRIA_NOMBREMOD, $y + $m, true, 0, false, false, $altoUtil, 'M');
         $pdf->setCellHeightRatio(INTERLINEADO_NORMAL);
         casillaTabla($pdf, $X_NUM + $m, $y + $m, $W_NUM - 2 * $m, $altoUtil,

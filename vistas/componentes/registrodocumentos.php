@@ -93,6 +93,7 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
     background: #fff; border: 1px solid var(--rd-borde); color: var(--rd-texto); border-radius: 6px; font-weight: 600; font-size: 13px; white-space: nowrap;
 }
 .rd-btn-secundario:hover { border-color: var(--rd-primario); color: var(--rd-primario); }
+.rd-buscar .rd-btn-atras { height: 46px; font-size: 14px; }
 
 /* ---------- Buscador ---------- */
 .rd-buscar { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
@@ -370,6 +371,7 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                                                 <input type="text" class="form-control" id="input-buscar-ci" placeholder="C.I. o nombre del estudiante" autocomplete="off" aria-label="C.I. o nombre del estudiante">
                                             </div>
                                             <button type="button" class="btn rd-btn-primario" id="btn-buscar-ci"><i class="fas fa-search"></i> Buscar</button>
+                                            <button type="button" class="btn rd-btn-secundario rd-btn-atras" id="btn-atras-ci" style="display:none;" title="Quitar el filtro y buscar otro estudiante"><i class="fas fa-arrow-left"></i> Nueva búsqueda</button>
                                             <div class="rd-buscar-programa" id="col-resultado-busqueda" style="display:none;">
                                                 <label class="rd-label" for="select-inscripcion">Estudiante y programa</label>
                                                 <select class="form-control" id="select-inscripcion"></select>
@@ -806,6 +808,7 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                 Swal.fire({ type: 'warning', title: 'Escriba el C.I. o el nombre del estudiante' });
                 return;
             }
+            $('#btn-atras-ci').show();
 
             $.ajax({
                 url: 'ajax/certificado.ajax.php',
@@ -862,6 +865,17 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                 docResaltado = null;
                 buscarPorCI();
             }
+        });
+
+        // "Nueva búsqueda": quita el filtro del estudiante (buscador, lista y dirección) para buscar otro
+        $('#btn-atras-ci').on('click', function() {
+            docResaltado = null;
+            $('#input-buscar-ci').val('').trigger('focus');
+            $('#select-inscripcion').empty();
+            $('#col-resultado-busqueda, #alerta-sin-resultado').hide();
+            limpiarEstudiante();
+            history.replaceState(null, '', window.location.pathname);
+            $(this).hide();
         });
 
         $('#select-inscripcion').on('change', function() {

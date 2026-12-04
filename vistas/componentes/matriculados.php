@@ -1786,6 +1786,17 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
 
 <!-- Script para filtro por programa -->
 <script>
+// Filtros guardados en esta pestaña del navegador (2026-12-04): al ir a otra pantalla y
+// volver, la lista se vuelve a mostrar con los mismos filtros, la misma búsqueda y página.
+// Se leen aquí, antes de que la tabla se arme, para que nada los pise. "Limpiar filtros"
+// los deja en blanco; llegando desde Inscripción (?buscar=CI) no se reponen.
+const MT_CLAVE_FILTROS = 'matriculados.filtros';
+const mtFiltrosGuardados = (function() {
+    if (new URLSearchParams(window.location.search).get('buscar')) return null;
+    try { return JSON.parse(sessionStorage.getItem(MT_CLAVE_FILTROS) || 'null'); } catch (e) { return null; }
+})();
+// Búsqueda, página y tamaño de página que se aplican una vez, al reponer la lista
+let mtTablaPendiente = null;
 $(document).ready(function() {
     console.log('=== FILTRO DE MATRICULADOS POR PROGRAMA ===');
 
@@ -1875,7 +1886,9 @@ $(document).ready(function() {
                                 }
                             },
                             order: [[0, 'asc']],
-                            pageLength: 25,
+                            pageLength: mtTablaPendiente ? mtTablaPendiente.largo : 25,
+                            displayStart: mtTablaPendiente ? mtTablaPendiente.pagina * mtTablaPendiente.largo : 0,
+                            search: { search: mtTablaPendiente ? mtTablaPendiente.buscar : '' },
                             responsive: true
                         });
                         console.log('✓ DataTable inicializado');
@@ -1883,8 +1896,10 @@ $(document).ready(function() {
                         console.error('✗ Error al inicializar DataTable:', error);
                     }
                 }
+                mtTablaPendiente = null;   // búsqueda/página repuestas: desde aquí se guarda cada cambio
             },
             error: function(xhr, status, error) {
+                mtTablaPendiente = null;
                 console.error('✗ Error al cargar estudiantes:', error);
                 $('#tablaMatriculadosBody').html('<tr><td colspan="8" class="text-center text-danger"><i class="fa fa-exclamation-triangle"></i> Error al cargar los estudiantes</td></tr>');
             }
@@ -1983,6 +1998,54 @@ $(document).ready(function() {
             $('#selectEstadoFiltro').val()
         );
     };
+
+    // ===== Guardar y reponer los filtros (ver MT_CLAVE_FILTROS arriba) =====
+    function guardarFiltros() {
+        const dt = $.fn.DataTable.isDataTable('#tablaMatriculados') ? $('#tablaMatriculados').DataTable() : null;
+        const datos = {
+            sede: $('#selectSedeFiltro').val() || '',
+            grado: $('#selectGradoFiltro').val() || '',
+            programa: $('#selectProgramaFiltro').val() || '',
+            estado: $('#selectEstadoFiltro').val() || 'ACTIVO',
+            requisitos: $('#selectRequisitosFiltro').val() || '',
+            titulacion: $('#selectTitulacionFiltro').val() || '',
+            buscar: dt ? dt.search() : '',
+            pagina: dt ? dt.page() : 0,
+            largo: dt ? dt.page.len() : 25
+        };
+        try { sessionStorage.setItem(MT_CLAVE_FILTROS, JSON.stringify(datos)); } catch (e) { /* navegador sin almacenamiento */ }
+    }
+    $('#selectSedeFiltro, #selectGradoFiltro, #selectProgramaFiltro, #selectEstadoFiltro, #selectRequisitosFiltro, #selectTitulacionFiltro')
+        .on('change', guardarFiltros);
+    // La tabla se vuelve a crear con cada filtro: se escucha desde el documento
+    $(document).on('search.dt page.dt length.dt', '#tablaMatriculados', function() {
+        if (!mtTablaPendiente) guardarFiltros();
+    });
+
+    (function reponerFiltros(g) {
+        if (!g) return;
+        const cambiado = g.sede || g.grado || g.programa || g.requisitos || g.titulacion || g.buscar
+            || (g.estado && g.estado !== 'ACTIVO') || g.pagina > 0 || (g.largo && g.largo !== 25);
+        if (!cambiado) return;
+        const poner = function(id, valor) {
+            const $s = $(id);
+            if (valor && $s.find('option[value="' + String(valor).replace(/"/g, '') + '"]').length) {
+                $s.val(valor).trigger('change.select2');
+            }
+        };
+        poner('#selectSedeFiltro', g.sede);
+        poner('#selectGradoFiltro', g.grado);
+        programasDelFiltro();                    // lista de programas de esa sede y grado
+        poner('#selectProgramaFiltro', g.programa);
+        poner('#selectEstadoFiltro', g.estado);
+        poner('#selectRequisitosFiltro', g.requisitos);
+        poner('#selectTitulacionFiltro', g.titulacion);
+        contarSecundarios();
+        if (g.requisitos || g.titulacion) mostrarSecundarios(true);
+        mtTablaPendiente = { buscar: g.buscar || '', pagina: parseInt(g.pagina, 10) || 0, largo: parseInt(g.largo, 10) || 25 };
+        window.refrescarTablaMatriculados();
+    })(mtFiltrosGuardados);
+    if (!mtFiltrosGuardados) guardarFiltros();   // llegando con ?buscar=: se empieza de cero
 
     console.log('=== FILTRO INICIALIZADO ===');
 });

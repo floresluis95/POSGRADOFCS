@@ -376,6 +376,10 @@
             elegidoActual = null;
             cerrarVentana();
             $select.empty().append('<option value="">-- Seleccione --</option>').val('').trigger('change');
+            // Sin estudiante: la dirección y "Volver a Certificados" ya no llevan su C.I.
+            // (si no, al recargar o volver se seguía filtrando por él)
+            $('#cert-volver').attr('href', 'registrodocumentos');
+            if (window.location.search) history.replaceState(null, '', window.location.pathname);
             if (op.alLimpiar) op.alLimpiar();
         }
 
@@ -392,12 +396,19 @@
                     '<small>C.I. ' + escapar(ciCompleto(insc)) + ' · ' + escapar(insc.GradoLegible || textoGrado(insc.GradoAcademico)) + '</small>' +
                     '<span class="cert-programa">' + escapar(insc.NombrePrograma) + '</span>' +
                 '</span>' +
-                '<button type="button" class="btn btn-sm cert-cambiar" title="Elegir otro estudiante"><i class="fas fa-exchange-alt"></i> Cambiar</button>'
+                (resultados.length > 1
+                    ? '<button type="button" class="btn btn-sm cert-cambiar" title="Elegir otro de la misma búsqueda"><i class="fas fa-exchange-alt"></i> Cambiar</button>'
+                    : '') +
+                '<button type="button" class="btn btn-sm cert-cambiar cert-atras" title="Quitar el filtro y buscar otro estudiante"><i class="fas fa-arrow-left"></i> Nueva búsqueda</button>'
             ).show();
 
             // "Volver a Certificados" regresa con este mismo estudiante y programa
-            $('#cert-volver').attr('href', 'registrodocumentos?ci=' + encodeURIComponent(insc.Ci || '') +
-                '&inscripcion=' + encodeURIComponent(insc.EstudianteID + '-' + insc.ProgramaID));
+            const consulta = '?ci=' + encodeURIComponent(insc.Ci || '') +
+                '&inscripcion=' + encodeURIComponent(insc.EstudianteID + '-' + insc.ProgramaID);
+            $('#cert-volver').attr('href', 'registrodocumentos' + consulta);
+            // La dirección lleva al estudiante ELEGIDO (no a uno de una búsqueda anterior):
+            // al recargar vuelve este, y con "Nueva búsqueda" se quita
+            history.replaceState(null, '', window.location.pathname + consulta);
 
             const $opcion = op.opcion(insc);
             $opcion.attr('data-grado-clave', claveGrado(insc.GradoAcademico));
@@ -457,15 +468,17 @@
             buscar();
         }
         $cont.on('click', '.cert-resultado', function () { elegir(parseInt(this.getAttribute('data-i'), 10)); });
-        $cont.on('click', '.cert-cambiar', function () {
-            if (resultados.length > 1) {
-                $('#cert-elegido').hide();
-                $('#cert-resultados').show();
-                estado('<span>' + resultados.length + ' resultados · elija uno</span>');
-            } else {
-                $('#cert-termino').val('').trigger('focus');
-                limpiar();
-            }
+        $cont.on('click', '.cert-cambiar:not(.cert-atras)', function () {
+            $('#cert-elegido').hide();
+            $('#cert-resultados').show();
+            estado('<span>' + resultados.length + ' resultados · elija uno</span>');
+        });
+        // "Nueva búsqueda": quita el filtro del estudiante (buscador, resultados y dirección) para buscar otro
+        $cont.on('click', '.cert-atras', function () {
+            if (peticion) peticion.abort();
+            clearTimeout(temporizador);
+            $('#cert-termino').val('').trigger('focus');
+            limpiar();
         });
 
         return { limpiar: limpiar };
