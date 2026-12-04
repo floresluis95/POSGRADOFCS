@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var abierto = null;        // idInscripcion con el editor abierto
     var fotosNuevas = {};      // clave → Blob (foto ya achicada) del editor abierto
     var borradas = {};         // Idpagomodulo marcados para quitar
+    var borradasClinicas = {}; // IdPagoClinica marcados para quitar
     var consecutivo = 0;       // claves de filas nuevas
     var cambios = false;       // se escribió algo en el editor abierto
 
@@ -47,6 +48,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (conMatricula && sinVoucher(i.VoucherMatricula)) f.push('Matrícula sin voucher');
         else if (num(i.MontoMatricula) > 0 && !i.FotoMatricula) f.push('Matrícula sin foto');
         if (i.Historica && cuotas.length && pagado < num(i.TotalPagar) - 0.009) f.push('Saldo ' + bs(num(i.TotalPagar) - pagado));
+        // Clínicas confirmadas sin voucher o sin foto
+        var clinicas = i.Clinicas || [];
+        var cliV = clinicas.filter(function (c) { return sinVoucher(c.Voucher); }).length;
+        var cliF = clinicas.filter(function (c) { return !c.TieneFoto; }).length;
+        if (cliV) f.push(cliV + ' clínica' + (cliV === 1 ? '' : 's') + ' sin voucher');
+        if (cliF) f.push(cliF + ' clínica' + (cliF === 1 ? '' : 's') + ' sin foto');
         return f;
     }
     function pagadoDe(i) { return (i.Cuotas || []).reduce(function (s, c) { return s + num(c.Monto); }, 0); }
@@ -149,9 +156,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // ---------- Editor ----------
-    function celdaFoto(clave, tieneFoto, urlFoto) {
+    function celdaFoto(clave, tieneFoto, urlFoto, esPdf) {
         return '<div class="pr-foto" data-clave="' + clave + '">' +
-            (tieneFoto ? '<img src="' + urlFoto + '&thumb=1&v=' + Date.now() + '" data-url="' + urlFoto + '" alt="Foto del voucher">' : '<span class="pr-sin-foto">Sin foto</span>') +
+            (tieneFoto && esPdf ? '<a href="' + urlFoto + '" target="_blank" rel="noopener" class="pr-btn" title="Ver el PDF del voucher"><i class="fa fa-file-pdf"></i> PDF</a>' :
+             tieneFoto ? '<img src="' + urlFoto + '&thumb=1&v=' + Date.now() + '" data-url="' + urlFoto + '" alt="Foto del voucher">' : '<span class="pr-sin-foto">Sin foto</span>') +
             '<input type="file" accept="image/*" id="prFoto_' + clave + '">' +
             '<label for="prFoto_' + clave + '" class="pr-btn"><i class="fa fa-camera"></i> ' + (tieneFoto ? 'Cambiar' : 'Subir') + '</label>' +
             '</div>';
@@ -170,6 +178,35 @@ document.addEventListener('DOMContentLoaded', function () {
             '<td class="pr-c-quitar">' + (historica && !conOrden
                 ? '<button type="button" class="pr-btn peligro pr-quitar" title="Quitar esta cuota"><i class="fa fa-trash"></i></button>' : '') + '</td>' +
             '</tr>';
+    }
+
+    // Pago de clínica: claves "cl…" (las fotos se envían como foto_clinica_<clave>)
+    function filaClinica(c, n, historica) {
+        var clave = c.IdPagoClinica ? 'clk' + c.IdPagoClinica : 'cln' + (++consecutivo);
+        var quitar = historica && (!c.IdPagoClinica || c.DeCargaRapida);
+        return '<tr data-tipo="clinica" data-id="' + (c.IdPagoClinica || '') + '" data-clave="' + clave + '">' +
+            '<td class="pr-n">' + n + '</td>' +
+            '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto-clinica" value="' + (c.Monto != null ? num(c.Monto).toFixed(2) : '') + '"></td>' +
+            '<td class="pr-c-fecha"><input type="date" class="form-control pr-fecha" max="' + hoy() + '" value="' + esc(String(c.FechaPago || '').slice(0, 10)) + '"></td>' +
+            '<td><input type="text" class="form-control pr-voucher" data-voucher-partes value="' + (sinVoucher(c.Voucher) ? '' : esc(c.Voucher)) + '"' +
+                (sinVoucher(c.Voucher) ? ' placeholder="Sin voucher"' : '') + '>' +
+                (c.NumeroOrden ? '<small class="text-muted">Orden ' + esc(c.NumeroOrden) + '</small>' : '') + '</td>' +
+            '<td class="pr-c-foto">' + celdaFoto(clave, !!c.TieneFoto, c.IdPagoClinica ? 'ajax/obtener-voucher-clinica.php?id=' + c.IdPagoClinica : '', !!c.EsPdf) + '</td>' +
+            '<td class="pr-c-quitar">' + (quitar ? '<button type="button" class="pr-btn peligro pr-quitar" title="Quitar este pago de clínica"><i class="fa fa-trash"></i></button>' : '') + '</td>' +
+            '</tr>';
+    }
+
+    // Sección Clínicas: si el programa cobra clínicas o el estudiante ya tiene pagos de clínica
+    function seccionClinicas(i) {
+        var clinicas = i.Clinicas || [];
+        if (!(datos.programa.TieneClinica || clinicas.length)) return '';
+        var filas = clinicas.map(function (c, k) { return filaClinica(c, k + 1, i.Historica); }).join('');
+        return '<h4><i class="fa fa-tooth"></i> Pagos de clínica <span class="text-muted" style="font-weight:400">(no cuentan para el saldo del programa)</span></h4>' +
+            '<table class="pr-subtabla" id="prClinicas"><thead><tr><th>N°</th><th class="pr-c-monto">Monto</th><th class="pr-c-fecha">Fecha de pago</th><th>N° de voucher</th><th class="pr-c-foto">Foto</th><th class="pr-c-quitar"></th></tr></thead>' +
+            '<tbody>' + (filas || '<tr class="pr-sin-clinicas"><td colspan="6" class="text-center text-muted">Sin pagos de clínica</td></tr>') + '</tbody></table>' +
+            (i.Historica
+                ? '<div style="margin-top:8px"><button type="button" class="pr-btn" id="prAgregarClinica"><i class="fa fa-plus"></i> Agregar pago de clínica</button></div>'
+                : '<p class="pr-nota"><i class="fa fa-info-circle"></i> Los pagos de clínica nuevos de este estudiante se registran con su orden de clínica (Matriculados). Aquí se corrigen los ya confirmados.</p>');
     }
 
     function editorHtml(i) {
@@ -199,6 +236,7 @@ document.addEventListener('DOMContentLoaded', function () {
             '<table class="pr-subtabla" id="prCuotas"><thead><tr><th>N°</th><th class="pr-c-monto">Monto</th><th class="pr-c-fecha">Fecha de pago</th><th>N° de voucher</th><th class="pr-c-foto">Foto</th><th class="pr-c-quitar"></th></tr></thead>' +
             '<tbody>' + (filas || '<tr class="pr-sin-cuotas"><td colspan="6" class="text-center text-muted">Sin cuotas pagadas</td></tr>') + '</tbody></table>' +
             (i.Historica ? '' : '<p class="pr-nota"><i class="fa fa-info-circle"></i> Las cuotas nuevas de este estudiante se registran con su orden de pago (Matriculados). Aquí se corrigen las ya pagadas.</p>') +
+            seccionClinicas(i) +
             '<div class="pr-error" id="prError" style="display:none"></div>' +
             '<div class="pr-acciones">' +
                 '<div class="pr-grupo">' + (i.Historica
@@ -224,6 +262,7 @@ document.addEventListener('DOMContentLoaded', function () {
         cambios = false;
         fotosNuevas = {};
         borradas = {};
+        borradasClinicas = {};
         pintarLista();
         renumerar();
         var $fila = $('.pr-fila[data-id="' + id + '"]');
@@ -235,6 +274,7 @@ document.addEventListener('DOMContentLoaded', function () {
         cambios = false;
         fotosNuevas = {};
         borradas = {};
+        borradasClinicas = {};
     }
 
     // N° de cada cuota y resumen pagado/saldo mientras se escribe
@@ -247,6 +287,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 pagado += num($(this).find('.pr-monto').val());
             }
             $(this).find('.pr-n').text(borrada ? '–' : n);
+        });
+        var nc = 0;
+        $('#prClinicas tbody tr[data-clave]').each(function () {
+            var borrada = $(this).hasClass('pr-borrada');
+            if (!borrada) nc++;
+            $(this).find('.pr-n').text(borrada ? '–' : nc);
         });
         var i = inscripcionAbierta();
         if (!i) return;
@@ -298,7 +344,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Datos del editor para enviar
     function leerEditor() {
         var i = inscripcionAbierta();
-        var d = { cuotas: [], borrar: Object.keys(borradas) };
+        var d = { cuotas: [], borrar: Object.keys(borradas), clinicas: [], borrarClinicas: Object.keys(borradasClinicas) };
         if (i.Historica) d.total = $('#prTotal').val();
         var $m = $('#prMatricula tbody tr');
         if ($m.length) d.matricula = { monto: $m.find('.pr-monto').val(), fecha: $m.find('.pr-fecha').val(), voucher: $m.find('.pr-voucher').val() };
@@ -306,6 +352,11 @@ document.addEventListener('DOMContentLoaded', function () {
             var $f = $(this);
             d.cuotas.push({ id: $f.attr('data-id') || null, clave: $f.attr('data-clave'),
                 monto: $f.find('.pr-monto').val(), fecha: $f.find('.pr-fecha').val(), voucher: $f.find('.pr-voucher').val() });
+        });
+        $('#prClinicas tbody tr[data-clave]').not('.pr-borrada').each(function () {
+            var $f = $(this);
+            d.clinicas.push({ id: $f.attr('data-id') || null, clave: $f.attr('data-clave'),
+                monto: $f.find('.pr-monto-clinica').val(), fecha: $f.find('.pr-fecha').val(), voucher: $f.find('.pr-voucher').val() });
         });
         return d;
     }
@@ -318,7 +369,7 @@ document.addEventListener('DOMContentLoaded', function () {
         fd.append('idInscripcion', i.idInscripcion);
         fd.append('datos', JSON.stringify(leerEditor()));
         Object.keys(fotosNuevas).forEach(function (clave) {
-            fd.append(clave === 'matricula' ? 'foto_matricula' : 'foto_cuota_' + clave, fotosNuevas[clave], clave + '.jpg');
+            fd.append(clave === 'matricula' ? 'foto_matricula' : (clave.indexOf('cl') === 0 ? 'foto_clinica_' : 'foto_cuota_') + clave, fotosNuevas[clave], clave + '.jpg');
         });
         var $botones = $('#prGuardar, #prGuardarSiguiente').prop('disabled', true);
         $('#prError').hide();
@@ -416,6 +467,15 @@ document.addEventListener('DOMContentLoaded', function () {
             agregarFila(null, '').find('.pr-monto').val($ultima.find('.pr-monto').val() || '').trigger('focus');
             renumerar();
         })
+        .on('click', '#prAgregarClinica', function () {
+            var $tbody = $('#prClinicas tbody');
+            $tbody.find('.pr-sin-clinicas').remove();
+            var $fila = $(filaClinica({ FechaPago: '' }, 0, true));
+            $tbody.append($fila);
+            renumerar();
+            cambios = true;
+            $fila.find('.pr-monto-clinica').trigger('focus');
+        })
         .on('click', '#prRepartir', function () {
             var i = inscripcionAbierta();
             var n = Math.max(1, Math.min(36, parseInt($('#prNCuotas').val(), 10) || 1));
@@ -439,8 +499,9 @@ document.addEventListener('DOMContentLoaded', function () {
             var id = $f.attr('data-id');
             if (!id) { delete fotosNuevas[$f.attr('data-clave')]; $f.remove(); renumerar(); return; }
             // Una registrada se marca (se quita al guardar); otro clic la recupera
-            if (borradas[id]) { delete borradas[id]; $f.removeClass('pr-borrada'); }
-            else { borradas[id] = true; $f.addClass('pr-borrada'); }
+            var marcadas = $f.attr('data-tipo') === 'clinica' ? borradasClinicas : borradas;
+            if (marcadas[id]) { delete marcadas[id]; $f.removeClass('pr-borrada'); }
+            else { marcadas[id] = true; $f.addClass('pr-borrada'); }
             renumerar();
         })
         .on("input change", ".pr-editor input", function () { cambios = true; })

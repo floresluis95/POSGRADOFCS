@@ -173,8 +173,8 @@ sort($prGrados);
                   <label class="pr-check"><input type="checkbox" id="prSoloFaltan" checked> Solo los que tienen datos faltantes</label>
                 </div>
                 <p class="pr-ayuda"><i class="fa fa-info-circle"></i>
-                  Pulse <b>Completar</b> en un estudiante para corregir o llenar su matrícula y sus cuotas (monto, fecha de pago, N° de voucher y foto).
-                  En los estudiantes de la <b>carga masiva</b> también puede agregar o quitar cuotas; los demás pagan con su orden de pago.
+                  Pulse <b>Completar</b> en un estudiante para corregir o llenar su matrícula, sus cuotas y sus pagos de clínica (monto, fecha de pago, N° de voucher y foto).
+                  En los estudiantes de la <b>carga masiva</b> también puede agregar o quitar cuotas y pagos de clínica; los demás pagan con su orden de pago.
                 </p>
               </div>
 

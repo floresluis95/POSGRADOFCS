@@ -45,16 +45,16 @@ switch ($accion) {
             echo json_encode(['success' => false, 'mensaje' => 'Datos incompletos']);
             break;
         }
-        // Fotos: foto_matricula y foto_cuota_<clave> (la clave de la fila en pantalla)
+        // Fotos: foto_matricula, foto_cuota_<clave> y foto_clinica_<clave> (la clave de la fila en pantalla)
         $fotos = [];
         $errores = [];
         foreach ($_FILES as $campo => $archivo) {
             if ($campo === 'foto_matricula') {
                 $clave = 'matricula';
                 $nombre = 'Matrícula';
-            } elseif (preg_match('/^foto_cuota_([a-z0-9_]+)$/i', $campo, $m)) {
-                $clave = 'cuota:' . $m[1];
-                $nombre = 'Foto de una cuota';
+            } elseif (preg_match('/^foto_(cuota|clinica)_([a-z0-9_]+)$/i', $campo, $m)) {
+                $clave = strtolower($m[1]) . ':' . $m[2];
+                $nombre = strtolower($m[1]) === 'cuota' ? 'Foto de una cuota' : 'Foto de una clínica';
             } else {
                 continue;
             }

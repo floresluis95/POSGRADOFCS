@@ -13,11 +13,16 @@
  *  - Una inscripción de carga histórica sin plan recibe su pagoprograma al guardar (total =
  *    el escrito o el costo del programa), igual que la carga masiva con pagos: así el saldo
  *    de los reportes sale de lo cargado aquí.
+ *  - Clínicas (2026-12-04): los pagos de clínica CONFIRMADOS (pagoclinica) se corrigen en
+ *    cualquier inscripción (monto, fecha, voucher y foto; el monto también en su orden). En la
+ *    carga histórica se agregan (orden CLINICA ya CONFIRMADA + su pago, como si se hubiera
+ *    pagado) y se quitan las agregadas así. No cuentan para el total ni el saldo del programa.
  *  - Voucher único en todo el sistema (VoucherModelo) y sin repetir en lo que se guarda;
  *    vacío = 'CARGA HISTÓRICA' (no es un voucher). Lo pagado no pasa el total del programa.
  */
 require_once __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/voucher.modelo.php';
+require_once __DIR__ . '/ordenpagoprincipal.modelo.php'; // OrdenPagoModelos::NumeroOrdenLibre (órdenes de clínica)
 
 class PagosRapidosModelo
 {
@@ -78,7 +83,27 @@ class PagosRapidosModelo
             $cuotasPor[$c['idinscripcion']][] = $c;
         }
 
+        // Pagos de clínica confirmados (las órdenes pendientes siguen en Matriculados)
+        $stmt = $db->prepare("
+            SELECT pcl.IdPagoClinica, pcl.idinscripcion, pcl.Monto, pcl.FechaPago, pcl.NumeroVoucher AS Voucher,
+                   (pcl.FotoVoucher IS NOT NULL AND LENGTH(pcl.FotoVoucher) > 0) AS TieneFoto,
+                   (LEFT(pcl.FotoVoucher, 4) = '%PDF') AS EsPdf,
+                   op.NumeroOrden, (op.ResponsableGeneracion = ?) AS DeCargaRapida
+            FROM pagoclinica pcl
+            INNER JOIN ordenpago op ON op.IdOrdenPago = pcl.IdOrdenPago
+            INNER JOIN estudianteprograma ep ON ep.idInscripcion = pcl.idinscripcion
+            WHERE ep.ProgramaID = ? AND pcl.Estado = 'PAGADO'
+            ORDER BY pcl.idinscripcion, pcl.FechaPago, pcl.IdPagoClinica");
+        $stmt->execute([self::VOUCHER_HISTORICO, (int) $programaID]);
+        $clinicasPor = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $c) {
+            foreach (['TieneFoto', 'EsPdf', 'DeCargaRapida'] as $k) $c[$k] = (bool) $c[$k];
+            $clinicasPor[$c['idinscripcion']][] = $c;
+        }
+        $programa['TieneClinica'] = self::TieneClinica($db, $programaID);
+
         foreach ($inscritos as &$i) {
+            $i['Clinicas'] = $clinicasPor[$i['idInscripcion']] ?? [];
             $i['Historica'] = self::EsHistorica($i['VoucherMatricula'], $i['ResponsableGeneracion']);
             $i['FotoMatricula'] = (bool) $i['FotoMatricula'];
             // Total del programa para el estudiante: su plan; sin plan (carga histórica) = costo
@@ -93,8 +118,9 @@ class PagosRapidosModelo
 
     /**
      * Guarda los pagos de UNA inscripción (todo o nada).
-     * @param array $d total, matricula{monto, fecha, voucher}, cuotas[{id|null, clave, monto, fecha, voucher}], borrar[ids]
-     * @param array $fotos ['matricula' => binario, 'cuota:<clave>' => binario]
+     * @param array $d total, matricula{monto, fecha, voucher}, cuotas[{id|null, clave, monto, fecha, voucher}], borrar[ids],
+     *        clinicas[{id|null, clave, monto, fecha, voucher}], borrarClinicas[ids]
+     * @param array $fotos ['matricula' => binario, 'cuota:<clave>' => binario, 'clinica:<clave>' => binario]
      * @return array ['success' => bool, 'mensaje' => string]
      */
     public static function GuardarModelo($idInscripcion, array $d, array $fotos)
@@ -236,6 +262,57 @@ class PagosRapidosModelo
                 $errores[] = 'Son demasiadas cuotas (máximo ' . self::MAX_CUOTAS . ')';
             }
 
+            // ----- Clínicas: corregir las confirmadas; agregar/quitar solo en carga histórica -----
+            $stmt = $db->prepare("
+                SELECT pcl.IdPagoClinica, pcl.IdOrdenPago, pcl.NumeroVoucher, op.ResponsableGeneracion
+                FROM pagoclinica pcl INNER JOIN ordenpago op ON op.IdOrdenPago = pcl.IdOrdenPago
+                WHERE pcl.idinscripcion = ? AND pcl.Estado = 'PAGADO' FOR UPDATE");
+            $stmt->execute([(int) $idInscripcion]);
+            $clinicasActuales = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                $clinicasActuales[(int) $f['IdPagoClinica']] = $f;
+            }
+            $borrarClinicas = [];
+            foreach ((array) ($d['borrarClinicas'] ?? []) as $id) {
+                $id = (int) $id;
+                if (!isset($clinicasActuales[$id])) continue;
+                if (!$historica || $clinicasActuales[$id]['ResponsableGeneracion'] !== self::VOUCHER_HISTORICO) {
+                    $errores[] = 'Solo se pueden quitar pagos de clínica agregados en la carga histórica';
+                    continue;
+                }
+                $borrarClinicas[$id] = $clinicasActuales[$id]['IdOrdenPago'];
+            }
+            $clinicas = [];
+            $nuevasClinicas = 0;
+            foreach (array_values((array) ($d['clinicas'] ?? [])) as $k => $c) {
+                $id = (int) ($c['id'] ?? 0);
+                if ($id && isset($borrarClinicas[$id])) continue;
+                $nombre = 'Clínica ' . ($k + 1);
+                $monto = self::Monto($c['monto'] ?? '');
+                $fechaTexto = trim((string) ($c['fecha'] ?? ''));
+                $fecha = self::Fecha($fechaTexto);
+                $clave = preg_replace('/[^a-z0-9_]/i', '', (string) ($c['clave'] ?? ''));
+                $foto = $fotos['clinica:' . $clave] ?? null;
+                if ($id) {
+                    if (!isset($clinicasActuales[$id])) {
+                        $errores[] = $nombre . ': el pago ya no está registrado (recargue la lista)';
+                        continue;
+                    }
+                } else {
+                    if (($monto === null || $monto === 0.0) && $fechaTexto === '' && trim((string) ($c['voucher'] ?? '')) === '' && !$foto) continue;
+                    if (!$historica) {
+                        $errores[] = 'Los pagos de clínica nuevos de este estudiante se registran con su orden de clínica (Matriculados)';
+                        continue;
+                    }
+                    $nuevasClinicas++;
+                }
+                if ($monto === false || $monto === null || $monto <= 0) $errores[] = $nombre . ': escriba un monto válido';
+                if ($fecha === false) $errores[] = $nombre . ': la fecha no es válida o es posterior a hoy';
+                if ($fecha === null) $errores[] = $nombre . ': falta la fecha de pago';
+                $v = $revisarVoucher($c['voucher'] ?? '', $id ? $clinicasActuales[$id]['NumeroVoucher'] : '', $nombre, 100);
+                $clinicas[] = ['id' => $id, 'monto' => $monto, 'fecha' => $fecha, 'voucher' => $v, 'foto' => $foto];
+            }
+
             if ($errores) {
                 $db->rollBack();
                 return self::Error(implode("\n", array_unique($errores)));
@@ -327,13 +404,78 @@ class PagosRapidosModelo
                 }
             }
 
+            // ----- Clínicas -----
+            foreach ($borrarClinicas as $idPago => $idOrden) {
+                $db->prepare("DELETE FROM pagoclinica WHERE IdPagoClinica = ? AND idinscripcion = ?")->execute([$idPago, (int) $idInscripcion]);
+                $db->prepare("DELETE FROM ordenpago WHERE IdOrdenPago = ? AND idinscripcion = ? AND Observaciones = 'CLINICA' AND ResponsableGeneracion = ?")
+                   ->execute([(int) $idOrden, (int) $idInscripcion, self::VOUCHER_HISTORICO]);
+            }
+            $cuentaClinica = null;
+            foreach ($clinicas as $c) {
+                if ($c['id']) {
+                    $sql = "UPDATE pagoclinica SET Monto = ?, FechaPago = ?, NumeroVoucher = ?" . ($c['foto'] !== null ? ", FotoVoucher = ?" : '')
+                        . " WHERE IdPagoClinica = ? AND idinscripcion = ?";
+                    $st = $db->prepare($sql);
+                    $n = 1;
+                    $st->bindValue($n++, $c['monto']);
+                    $st->bindValue($n++, $c['fecha']);
+                    $st->bindValue($n++, $c['voucher']);
+                    if ($c['foto'] !== null) $st->bindValue($n++, $c['foto'], PDO::PARAM_LOB);
+                    $st->bindValue($n++, $c['id'], PDO::PARAM_INT);
+                    $st->bindValue($n, (int) $idInscripcion, PDO::PARAM_INT);
+                    $st->execute();
+                    // El historial y los reportes de clínicas muestran el monto de la orden
+                    $db->prepare("UPDATE ordenpago SET MontoTotal = ? WHERE IdOrdenPago = ?")
+                       ->execute([$c['monto'], (int) $clinicasActuales[$c['id']]['IdOrdenPago']]);
+                    continue;
+                }
+                // Nueva (carga histórica): orden CLINICA ya confirmada y su pago, con la fecha del pago
+                if ($cuentaClinica === null) {
+                    $st = $db->prepare("SELECT ProgramaCuentaID FROM programacuenta WHERE ProgramaID = ? AND TipoCuenta = 'CLINICA' AND Estado = 1
+                                        ORDER BY Principal DESC, ProgramaCuentaID LIMIT 1");
+                    $st->execute([(int) $insc['ProgramaID']]);
+                    $cuentaClinica = (int) $st->fetchColumn();
+                }
+                $numeroOrden = OrdenPagoModelos::NumeroOrdenLibre($db, 'CLI-' . str_pad($insc['EstudianteID'], 4, '0', STR_PAD_LEFT) . '-'
+                    . str_pad($insc['ProgramaID'], 3, '0', STR_PAD_LEFT) . '-' . str_replace('-', '', $c['fecha']) . '-H');
+                $momento = $c['fecha'] . ' 08:00:00';
+                $db->prepare("
+                    INSERT INTO ordenpago (EstudianteID, idinscripcion, ProgramaID, ProgramaCuentaID, MontoTotal, ResponsableGeneracion,
+                        NumeroOrden, FechaGeneracion, FechaConfirmacion, Observaciones, Estado)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'CLINICA', 'CONFIRMADO')")
+                   ->execute([$insc['EstudianteID'], (int) $idInscripcion, $insc['ProgramaID'], $cuentaClinica ?: null, $c['monto'],
+                       self::VOUCHER_HISTORICO, $numeroOrden, $momento, $momento]);
+                $idOrden = (int) $db->lastInsertId();
+                $st = $db->prepare("INSERT INTO pagoclinica (IdOrdenPago, idinscripcion, Monto, FechaPago, NumeroVoucher, FotoVoucher, ResponsableRegistro, Estado)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, 'PAGADO')");
+                $st->bindValue(1, $idOrden, PDO::PARAM_INT);
+                $st->bindValue(2, (int) $idInscripcion, PDO::PARAM_INT);
+                $st->bindValue(3, $c['monto']);
+                $st->bindValue(4, $c['fecha']);
+                $st->bindValue(5, $c['voucher']);
+                $st->bindValue(6, $c['foto'], $c['foto'] !== null ? PDO::PARAM_LOB : PDO::PARAM_NULL);
+                $st->bindValue(7, 'Carga rápida de pagos');
+                $st->execute();
+            }
+
             $db->commit();
-            return ['success' => true, 'mensaje' => 'Pagos guardados' . ($nuevas ? ' (' . $nuevas . ' cuota' . ($nuevas === 1 ? '' : 's') . ' nueva' . ($nuevas === 1 ? '' : 's') . ')' : '')];
+            $partes = [];
+            if ($nuevas) $partes[] = $nuevas . ' cuota' . ($nuevas === 1 ? '' : 's') . ' nueva' . ($nuevas === 1 ? '' : 's');
+            if ($nuevasClinicas) $partes[] = $nuevasClinicas . ' clínica' . ($nuevasClinicas === 1 ? '' : 's') . ' nueva' . ($nuevasClinicas === 1 ? '' : 's');
+            return ['success' => true, 'mensaje' => 'Pagos guardados' . ($partes ? ' (' . implode(', ', $partes) . ')' : '')];
         } catch (PDOException $e) {
             if ($db->inTransaction()) $db->rollBack();
             error_log('Error en PagosRapidosModelo::GuardarModelo: ' . $e->getMessage());
             return self::Error('No se pudieron guardar los pagos');
         }
+    }
+
+    /* ¿El programa cobra clínicas? (cuenta CLINICA activa, igual que PagoClinicaModelo) */
+    private static function TieneClinica(PDO $db, $programaID)
+    {
+        $st = $db->prepare("SELECT 1 FROM programacuenta WHERE ProgramaID = ? AND TipoCuenta = 'CLINICA' AND Estado = 1 LIMIT 1");
+        $st->execute([(int) $programaID]);
+        return (bool) $st->fetchColumn();
     }
 
     /* Inscripción de la carga masiva: matrícula o plan marcados como CARGA HISTÓRICA */
