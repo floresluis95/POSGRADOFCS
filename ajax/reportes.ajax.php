@@ -126,6 +126,24 @@ if (isset($_POST['tipo_reporte'])) {
             ]);
             break;
 
+        case 'gestion':
+            // Reporte final de gestión de un programa (secciones elegidas en la tarjeta)
+            $todas = ['modulos', 'notas', 'pagos', 'tesis', 'certificados', 'observaciones', 'fichas'];
+            $elegidas = array_values(array_intersect($todas, (array)($_POST['secciones'] ?? [])));
+            ReportesControladores::GenerarReporteGestion($programaID, $elegidas ?: $todas);
+            break;
+
+        case 'observaciones':
+            // Observaciones de los estudiantes (Matriculados), por programa
+            ReportesControladores::GenerarReporteObservaciones([
+                'sede' => $sede,
+                'programaID' => $programaID,
+                'grado' => in_array($_POST['grado'] ?? '', ReportesModelos::ListaGrados(), true) ? $_POST['grado'] : null,
+                'estado' => in_array($_POST['estado'] ?? '', ['PENDIENTE', 'RESUELTA'], true) ? $_POST['estado'] : null,
+                'tipo' => isset(ObservacionModelo::TIPOS[$_POST['tipo'] ?? '']) ? $_POST['tipo'] : null,
+            ]);
+            break;
+
         case 'notas_programa':
             // Consolidado de notas (estudiantes × módulos) de un programa
             ReportesControladores::GenerarReporteNotasPrograma($programaID);

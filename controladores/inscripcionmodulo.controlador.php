@@ -49,7 +49,8 @@ class InscripcionModuloControladores
         }
 
         foreach ($estudiantes as $key => $estudiante) {
-            $nombreCompleto = $estudiante['Nombre'] . ' ' . $estudiante['Apaterno'] . ' ' . $estudiante['Amaterno'];
+            // Apellidos primero, como toda lista de estudiantes (va en una sola línea)
+            $nombreCompleto = trim(preg_replace('/\s+/', ' ', $estudiante['Apaterno'] . ' ' . $estudiante['Amaterno'] . ' ' . $estudiante['Nombre']));
             $fechaFormateada = date('d/m/Y', strtotime($estudiante['FechaInscripcion']));
 
             // Determinar color del estado
@@ -75,7 +76,7 @@ class InscripcionModuloControladores
             $cuotasPagadas = round((float)($estudiante['CuotasPagadas'] ?? 0), 2);
             $saldoPlan = max($montoPlan - $cuotasPagadas, 0);
             $pagadoTotal = $montoPagado + $cuotasPagadas; // matrícula + cuotas
-            $estiloBadge = 'font-size: 11px; padding: 6px 12px;';
+            $estiloBadge = ''; // tamaño en el CSS de la tabla (.mt-tabla .badge), compacto
             if ($montoPlan > 0 && $saldoPlan < 0.01) {
                 $pagoTerminado = true;
                 $estadoPago = '<span class="badge badge-success" style="' . $estiloBadge . '"><i class="fa fa-check-circle"></i> PAGADO COMPLETO</span>';
@@ -170,20 +171,31 @@ class InscripcionModuloControladores
                     : '<span class="' . $clase . '" title="' . htmlspecialchars($aviso) . '">' . $contenido . '</span>';
             }
 
+            // Observaciones del personal: el número son las pendientes
+            $obsPendientes = (int)($estudiante['ObservacionesPendientes'] ?? 0);
+            $obsTotal = (int)($estudiante['ObservacionesTotal'] ?? 0);
+            $botonObservaciones = '<button type="button" class="btn btn-sm mt-btn-observaciones' . ($obsPendientes ? ' tiene-pendientes' : '') . '"'
+                . ' title="' . ($obsPendientes ? $obsPendientes . ' observación(es) pendiente(s)' : ($obsTotal ? 'Observaciones (todas resueltas)' : 'Anotar una observación')) . '"'
+                . ' data-idinscripcion="' . $estudiante['idInscripcion'] . '"'
+                . ' data-estudiante-nombre="' . htmlspecialchars($nombreCompleto) . '"'
+                . ' data-programa-nombre="' . htmlspecialchars($estudiante['NombrePrograma']) . '">'
+                . '<i class="fa fa-comment-dots"></i>' . ($obsPendientes ? '<span class="mt-obs-num">' . $obsPendientes . '</span>' : '')
+                . '</button>';
+
             echo '<tr>
                     <td class="text-center"><strong>' . ($key + 1) . '</strong></td>
-                    <td>
-                        <strong>' . $nombreCompleto . '</strong>' . $badgeEstadoInscripcion . '
-                        <br><small class="text-muted"><i class="fa fa-id-card"></i> ' . htmlspecialchars($ciCompleto) . '</small>
+                    <td class="mt-col-estudiante" data-search="' . htmlspecialchars($nombreCompleto . ' ' . $ciCompleto, ENT_QUOTES) . '">
+                        <strong class="mt-nombre" title="' . htmlspecialchars($nombreCompleto) . '">' . htmlspecialchars($nombreCompleto) . '</strong>' . $badgeEstadoInscripcion . '
+                        <small class="mt-ci"><i class="fa fa-id-card"></i> ' . htmlspecialchars($ciCompleto) . '</small>
                     </td>
                     <td data-search="' . htmlspecialchars($estudiante['NombrePrograma'] . ' ' . $estudiante['GradoAcademico'] . ' ' . $estudiante['CodigoPrograma'] . ' ' . ($estudiante['Version'] ?? ''), ENT_QUOTES) . '">
                         ' . $estudiante['NombrePrograma'] . '
                         <span class="mt-version">' . htmlspecialchars(($estudiante['Version'] ?? '') ?: 'V-1') . '</span>
                     </td>
-                    <td class="text-center">' . htmlspecialchars($estudiante['Sede'] ?? '') . '</td>
+                    <td class="text-center mt-col-chica">' . htmlspecialchars($estudiante['Sede'] ?? '') . '</td>
                     <td class="text-center" title="' . htmlspecialchars($modalidad . ' · ' . $montoTexto, ENT_QUOTES) . '">' . $celdaPago . '</td>
                     <td class="text-center" data-order="' . $reqEntregados . '">' . $celdaRequisitos . '</td>
-                    <td class="text-center" data-order="' . date('Y-m-d', strtotime($estudiante['FechaInscripcion'])) . '">' . $fechaFormateada . '</td>
+                    <td class="text-center mt-col-chica" data-order="' . date('Y-m-d', strtotime($estudiante['FechaInscripcion'])) . '">' . $fechaFormateada . '</td>
                     <td class="text-center">
                         <div class="btn-group" role="group">
                             <button type="button" class="btn btn-success btn-sm btn-gestionar-pagos" title="Generar la orden de pago (cuota o clínica) y registrar su voucher"
@@ -196,12 +208,12 @@ class InscripcionModuloControladores
                                    data-version="' . htmlspecialchars($estudiante['Version'] ?? '') . '"
                                    data-numero-tramite="' . htmlspecialchars($estudiante['NumeroTramite'] ?? '') . '"
                                    data-idinscripcion="' . $estudiante['idInscripcion'] . '">
-                                <i class="fa fa-file-invoice-dollar"></i> Orden de pago
+                                <i class="fa fa-file-invoice-dollar"></i> Orden
                             </button>
                             <a class="btn btn-sm mt-btn-ordenes" title="Ver las órdenes ya generadas (reimprimir)"
                                href="ordenespago?ci=' . urlencode($estudiante['Ci']) . '&programa=' . (int)$estudiante['ProgramaID'] . '">
-                                <i class="fa fa-list"></i> Ver órdenes
-                            </a>
+                                <i class="fa fa-list"></i>
+                            </a>' . $botonObservaciones . '
                             <button type="button" class="btn btn-primary btn-sm dropdown-toggle btn-actions-dropdown"
                                     data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                                 <i class="fa fa-cog"></i>

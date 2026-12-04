@@ -800,6 +800,52 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
     }
     .mt-btn-ordenes:hover, .mt-btn-ordenes:focus { background: #1e3c72; color: #fff; text-decoration: none; }
 
+    /* Tabla compacta (2026-12-04): nombre del estudiante en una sola línea y columnas
+       angostas; la columna Programa toma el espacio que sobra */
+    .mt-tabla td { padding: 8px 7px; }
+    .mt-tabla thead th { padding: 10px 7px; }
+    .mt-tabla .mt-col-estudiante { white-space: nowrap; }
+    .mt-tabla .mt-nombre { font-size: 12.5px; }
+    .mt-tabla .mt-ci { display: block; color: #94a3b8; font-size: 11px; }
+    .mt-tabla .mt-col-chica { font-size: 12px; white-space: nowrap; }
+    .mt-tabla td:nth-child(3) { font-size: 12px; line-height: 1.35; }
+    .mt-tabla .badge { padding: 3px 8px !important; font-size: 10.5px !important; white-space: nowrap; }
+    .mt-tabla .btn-group > .btn { padding: 4px 8px; font-size: 12px; }
+    .mt-tabla .mt-requisitos { padding: 3px 8px; font-size: 11.5px; }
+
+    /* Observaciones del estudiante: botón de la fila (el número = pendientes) */
+    .mt-btn-observaciones { position: relative; background: #fff; color: #64748b; border: 1px solid #cbd5e1; }
+    .mt-btn-observaciones.tiene-pendientes { color: #b45309; border-color: #f59e0b; background: #fffbeb; }
+    .mt-btn-observaciones:hover, .mt-btn-observaciones:focus { background: #0f6674; border-color: #0f6674; color: #fff; }
+    .mt-obs-num { position: absolute; top: -7px; right: -7px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+                  background: #dc2626; color: #fff; font-size: 10px; font-weight: 700; line-height: 17px; z-index: 2; }
+    .mt-card-head-botones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    /* Ventana de observaciones (prefijo ob-) */
+    .ob-nueva { background: #f8fafc; border: 1px solid #e3e7ef; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+    .ob-tipos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .ob-tipos label { margin: 0; cursor: pointer; }
+    .ob-tipos input { position: absolute; opacity: 0; }
+    .ob-tipos span { display: inline-block; border: 1px solid #cbd5e1; border-radius: 20px; padding: 4px 12px; font-size: 12.5px; font-weight: 600; color: #475569; background: #fff; }
+    .ob-tipos input:checked + span { background: #1e3c72; border-color: #1e3c72; color: #fff; }
+    .ob-tipos span:hover { background: #0f6674; border-color: #0f6674; color: #fff; }
+    .ob-nueva textarea { resize: vertical; min-height: 70px; font-size: 13px; }
+    .ob-nueva-pie { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11.5px; color: #94a3b8; }
+    .ob-lista { max-height: 380px; overflow-y: auto; }
+    .ob-item { border: 1px solid #e3e7ef; border-left: 4px solid #f59e0b; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+    .ob-item.resuelta { border-left-color: #22c55e; background: #fbfdfb; }
+    .ob-item-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 11.5px; color: #64748b; margin-bottom: 4px; }
+    .ob-chip { font-size: 10.5px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: #eef2f9; color: #1e3c72; }
+    .ob-chip.pendiente { background: #fef3c7; color: #92400e; }
+    .ob-chip.resuelta { background: #dcfce7; color: #166534; }
+    .ob-detalle { font-size: 13px; color: #1f2937; white-space: pre-line; }
+    .ob-solucion { margin-top: 6px; font-size: 12px; color: #166534; background: #f0fdf4; border-radius: 6px; padding: 5px 8px; white-space: pre-line; }
+    .ob-acciones { margin-left: auto; display: flex; gap: 4px; }
+    .ob-acciones button { border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; font-size: 11.5px; padding: 2px 8px; color: #334155; }
+    .ob-acciones button:hover { background: #0f6674; border-color: #0f6674; color: #fff; }
+    .ob-acciones button.ob-eliminar:hover { background: #c53030; border-color: #c53030; }
+    .ob-vacio { text-align: center; color: #94a3b8; padding: 18px; font-size: 13px; }
+
     /* ---------- Ventanas secundarias (detalles, módulos, foto, plan grupal) ---------- */
     .mt-modal-head {
         background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
@@ -1410,8 +1456,15 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
             <div class="mt-card-head">
                 <div>
                     <h3><i class="fa fa-user-graduate"></i> Estudiantes matriculados</h3>
-                    <p>Para cobrar una cuota o clínica pulse <strong>Orden de pago</strong> en la fila del estudiante.</p>
+                    <p>Para cobrar una cuota o clínica pulse <strong>Orden</strong> en la fila del estudiante; <i class="fa fa-comment-dots"></i> anota una observación.</p>
                 </div>
+                <div class="mt-card-head-botones">
+                <?php if (in_array($_SESSION['Tipo'] ?? '', ['ADM', 'SEC'], true)): ?>
+                <!-- Informe de observaciones con los filtros de arriba (Reportes PDF) -->
+                <button type="button" class="btn btn-outline-primary btn-abrir-panel" id="btnInformeObservaciones" title="PDF con las observaciones de los estudiantes, según los filtros de arriba">
+                    <i class="fa fa-comment-dots"></i> Informe de observaciones
+                </button>
+                <?php endif; ?>
                 <?php if (EnlacesControladores::PuedeVerPagina($_SESSION['Tipo'] ?? '', 'certificadocalificaciones')): ?>
                 <!-- Acceso directo a Certificados (el AUX no los ve: no tiene esas páginas) -->
                 <div class="dropdown">
@@ -1429,6 +1482,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                     </div>
                 </div>
                 <?php endif; ?>
+                </div>
             </div>
 
             <div class="mt-card-body">
@@ -1436,14 +1490,14 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                     <table class="table mt-tabla" id="tablaMatriculados" data-exportar="Matriculados">
                         <thead>
                             <tr>
-                                <th class="text-center" style="width: 50px;">#</th>
+                                <th class="text-center" style="width: 34px;">#</th>
                                 <th>Estudiante</th>
                                 <th>Programa</th>
-                                <th class="text-center" style="width: 100px;">Sede</th>
-                                <th class="text-center" style="width: 150px;">Pago</th>
-                                <th class="text-center" style="width: 110px;">Requisitos</th>
-                                <th class="text-center" style="width: 110px;">Fecha inscripción</th>
-                                <th class="text-center" style="width: 150px;">Acciones</th>
+                                <th class="text-center" style="width: 70px;">Sede</th>
+                                <th class="text-center" style="width: 105px;">Pago</th>
+                                <th class="text-center" style="width: 80px;">Requisitos</th>
+                                <th class="text-center" style="width: 80px;">Inscripción</th>
+                                <th class="text-center" style="width: 160px;">Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="tablaMatriculadosBody">
@@ -1772,6 +1826,34 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
     </div>
 </div>
 
+<!-- Observaciones del estudiante (observaciones.js → ajax/observacion.ajax.php) -->
+<div class="modal fade" id="modalObservaciones" tabindex="-1" role="dialog" aria-labelledby="modalObservacionesLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+        <div class="modal-content">
+            <div class="modal-header mt-modal-head">
+                <div>
+                    <small style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#fff;opacity:.75;" id="obPrograma">Observaciones</small>
+                    <h5 class="modal-title" id="modalObservacionesLabel"><i class="fa fa-comment-dots"></i> <span id="obEstudiante"></span></h5>
+                </div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="ob-nueva">
+                    <div class="ob-tipos" id="obTipos"></div>
+                    <textarea class="form-control" id="obDetalle" maxlength="2000" placeholder="¿Qué está mal o falta revisar? Ej.: la cuota 3 se registró con el voucher de la cuota 2"></textarea>
+                    <div class="ob-nueva-pie">
+                        <span id="obContador">0 / 2000</span>
+                        <button type="button" class="btn btn-primary btn-sm" id="obGuardar"><i class="fa fa-plus"></i> Anotar</button>
+                    </div>
+                </div>
+                <div class="ob-lista" id="obLista"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Scripts -->
 <script src="vistas/recursos/assets/vendors/general/jquery/dist/jquery.js"></script>
 <script src="https://cdn.datatables.net/1.10.24/js/jquery.dataTables.min.js"></script>
@@ -1782,6 +1864,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
 <script src="vistas/recursos/assets/js/scripts/ordenpagomodulos.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/ordenpagoclinica.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/requisitos.js?v=<?php echo time(); ?>"></script>
+<script src="vistas/recursos/assets/js/scripts/observaciones.js?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/js/scripts/observaciones.js'); ?>"></script>
 
 
 <!-- Script para filtro por programa -->

@@ -9,6 +9,8 @@ require_once __DIR__ . '/../vendor/tecnickcom/tcpdf/tcpdf.php';
 require_once __DIR__ . '/../modelos/reportes.modelo.php';
 require_once __DIR__ . '/../modelos/institucion.modelo.php'; // datos y logos de la institución (encabezado)
 require_once __DIR__ . '/../modelos/matricula.modelo.php'; // reporte de abandonos
+require_once __DIR__ . '/../modelos/observacion.modelo.php'; // informe de observaciones
+require_once __DIR__ . '/../modelos/reportegestion.modelo.php'; // reporte final de gestión
 require_once __DIR__ . '/../modelos/planpagos.modelo.php'; // plan de pagos con fechas de módulos
 
 // El servidor tiene configurada otra zona horaria (Europe/Berlin) en php.ini;
@@ -1315,6 +1317,666 @@ class ReportesControladores extends TCPDF
         $pdf->MultiCell(0, 4, 'Costo total = matrícula + programa según el plan pactado. Pagado = matrícula + cuotas pagadas. '
             . 'Sin cobrar = lo que faltaba pagar del programa al abandonar. "Con nota" = módulos calificados / módulos del programa.', 0, 'L');
         $pdf->Output('Reporte_Abandonos_' . date('Ymd_His') . '.pdf', 'I');
+    }
+
+    // Informe de observaciones del estudiante (Matriculados > Observaciones): por programa,
+    // con lo anotado, quién y cuándo, y si ya se resolvió (con lo que se hizo)
+    public static function GenerarReporteObservaciones(array $f)
+    {
+        $pdf = self::NuevoPdf('Informe de Observaciones', 'L');
+        $estados = ['PENDIENTE' => 'Solo pendientes', 'RESUELTA' => 'Solo resueltas'];
+        $subtitulo = self::TextoFiltros($f)
+            . (!empty($f['grado']) ? '  |  Grado: ' . $f['grado'] : '')
+            . '  |  ' . ($estados[$f['estado'] ?? ''] ?? 'Pendientes y resueltas')
+            . '  |  Al ' . date('d/m/Y');
+        self::Titulo($pdf, 'INFORME DE OBSERVACIONES DE ESTUDIANTES', $subtitulo);
+
+        if (!ObservacionModelo::TablaExiste()) {
+            self::SinDatos($pdf, 'Falta ejecutar la migración 47 (mantenimiento/observacion_inscripcion.sql)', 'Informe_Observaciones');
+            return;
+        }
+        $filas = ObservacionModelo::InformeModelo($f);
+        if (empty($filas)) {
+            self::SinDatos($pdf, 'No hay observaciones con los filtros seleccionados', 'Informe_Observaciones');
+            return;
+        }
+
+        // Resumen: por programa, pendientes y resueltas
+        $programas = [];
+        $porTipo = [];
+        foreach ($filas as $o) {
+            $id = $o['ProgramaID'];
+            if (!isset($programas[$id])) $programas[$id] = ['datos' => $o, 'filas' => [], 'pendientes' => 0, 'resueltas' => 0, 'estudiantes' => []];
+            $programas[$id]['filas'][] = $o;
+            $programas[$id][$o['Estado'] === 'RESUELTA' ? 'resueltas' : 'pendientes']++;
+            $programas[$id]['estudiantes'][$o['idInscripcion']] = true;
+            $porTipo[$o['Tipo']] = ($porTipo[$o['Tipo']] ?? 0) + 1;
+        }
+        $pdf->SetFont('helvetica', 'B', 10);
+        $pdf->Cell(0, 7, 'RESUMEN POR PROGRAMA', 0, 1, 'L');
+        $colRes = [[30, 'Sede', 'C'], [35, 'Grado', 'C'], [127, 'Programa', 'L'], [25, 'Estudiantes', 'C'],
+                   [20, 'Pendientes', 'C'], [20, 'Resueltas', 'C'], [20, 'Total', 'C']];
+        self::CabeceraTabla($pdf, $colRes);
+        $t = ['e' => 0, 'p' => 0, 'r' => 0];
+        $i = 0;
+        foreach ($programas as $b) {
+            $p = $b['datos'];
+            $ne = count($b['estudiantes']);
+            self::Rayado($pdf, $i++ % 2 === 1);
+            self::FilaTabla($pdf, [[30, mb_strtoupper($p['Sede'] ?? ''), 'C'], [35, $p['GradoAcademico'], 'C'],
+                [127, mb_strtoupper($p['NombrePrograma']) . (!empty($p['Version']) ? ' - ' . $p['Version'] : ''), 'L'], [25, $ne, 'C'],
+                [20, $b['pendientes'], 'C'], [20, $b['resueltas'], 'C'], [20, $b['pendientes'] + $b['resueltas'], 'C']], true);
+            $t['e'] += $ne; $t['p'] += $b['pendientes']; $t['r'] += $b['resueltas'];
+        }
+        self::TotalTabla($pdf, [[192, 'TOTAL:', 'R'], [25, $t['e'], 'C'], [20, $t['p'], 'C'], [20, $t['r'], 'C'], [20, $t['p'] + $t['r'], 'C']]);
+        $pdf->SetFont('helvetica', '', 7.5);
+        $partes = [];
+        foreach (ObservacionModelo::TIPOS as $k => $nombre) {
+            if (!empty($porTipo[$k])) $partes[] = $nombre . ': ' . $porTipo[$k];
+        }
+        $pdf->Cell(0, 6, 'Por tipo  —  ' . implode('   ·   ', $partes), 0, 1, 'L');
+        $pdf->Ln(4);
+
+        // Detalle por programa: una fila por observación (el texto largo ocupa varias líneas)
+        $anchos = [8, 52, 19, 22, 24, 88, 64];
+        $titulos = ['Nº', 'Estudiante', 'C.I.', 'Fecha', 'Tipo', 'Observación', 'Estado / solución'];
+        $cabecera = function () use ($pdf, $anchos, $titulos) {
+            $cols = [];
+            foreach ($anchos as $k => $w) $cols[] = [$w, $titulos[$k], 'C'];
+            self::CabeceraTabla($pdf, $cols);
+        };
+        foreach ($programas as $b) {
+            $p = $b['datos'];
+            if ($pdf->GetY() > 165) $pdf->AddPage('L');
+            $pdf->SetFont('helvetica', 'B', 9);
+            $pdf->SetFillColor(42, 82, 152);
+            $pdf->SetTextColor(255);
+            $pdf->Cell(0, 7, mb_strtoupper($p['NombrePrograma']) . (!empty($p['Version']) ? ' - ' . $p['Version'] : '')
+                . '  (' . mb_strtoupper($p['Sede'] ?? '') . ' - ' . $p['GradoAcademico'] . ')', 0, 1, 'L', true, '', 1);
+            $pdf->Ln(1);
+            $cabecera();
+            $n = 0;
+            $anterior = null;
+            foreach ($b['filas'] as $o) {
+                $nuevoEstudiante = $o['idInscripcion'] !== $anterior;
+                if ($nuevoEstudiante) $n++;
+                $anterior = $o['idInscripcion'];
+                $resuelta = $o['Estado'] === 'RESUELTA';
+                $estado = $resuelta
+                    ? 'RESUELTA ' . self::Fecha($o['FechaSolucion']) . (!empty($o['Solucion']) ? ': ' . $o['Solucion'] : '')
+                        . (!empty($o['ResponsableSolucion']) ? ' (' . $o['ResponsableSolucion'] . ')' : '')
+                    : 'PENDIENTE';
+                $celdas = [
+                    $nuevoEstudiante ? $n : '',
+                    $nuevoEstudiante ? mb_strtoupper($o['NombreLista']) . ($o['EstadoInscripcion'] === 'ABANDONO' ? ' (ABANDONO)' : '') : '',
+                    $nuevoEstudiante ? $o['Ci'] . (!empty($o['Complemento']) ? '-' . $o['Complemento'] : '') : '',
+                    self::Fecha($o['FechaRegistro']),
+                    ObservacionModelo::TIPOS[$o['Tipo']] ?? $o['Tipo'],
+                    $o['Detalle'] . (!empty($o['ResponsableRegistro']) ? "\n— " . $o['ResponsableRegistro'] : ''),
+                    $estado,
+                ];
+                // Alto de la fila: el de la celda con más líneas
+                $pdf->SetFont('helvetica', '', 7);
+                $alto = 6;
+                foreach ($celdas as $k => $texto) {
+                    $alto = max($alto, $pdf->getNumLines((string) $texto, $anchos[$k] - 2) * 3.4 + 2);
+                }
+                if ($pdf->GetY() + $alto > $pdf->getPageHeight() - 25) {
+                    $pdf->AddPage('L');
+                    $cabecera();
+                    $pdf->SetFont('helvetica', '', 7);
+                }
+                $pdf->SetFillColor(255, 255, 255);
+                foreach ($celdas as $k => $texto) {
+                    $alinear = in_array($k, [0, 2, 3, 4], true) ? 'C' : 'L';
+                    if ($k === 6) $pdf->SetTextColor($resuelta ? 22 : 180, $resuelta ? 101 : 83, $resuelta ? 52 : 9);
+                    $pdf->MultiCell($anchos[$k], $alto, (string) $texto, 1, $alinear, false, $k === count($celdas) - 1 ? 1 : 0, '', '', true, 0, false, true, $alto, 'M');
+                    $pdf->SetTextColor(51, 51, 51);
+                }
+            }
+            $pdf->SetFont('helvetica', 'I', 7.5);
+            $pdf->Cell(0, 6, count($b['estudiantes']) . ' estudiante(s) con observaciones: ' . $b['pendientes'] . ' pendiente(s), ' . $b['resueltas'] . ' resuelta(s)', 0, 1, 'R');
+            $pdf->Ln(3);
+        }
+        $pdf->Output('Informe_Observaciones_' . date('Ymd_His') . '.pdf', 'I');
+    }
+
+    // =====================================================================
+    // REPORTE FINAL DE GESTIÓN DE UN PROGRAMA: datos, indicadores, módulos y docentes,
+    // calificaciones, pagos, trabajos de grado y tribunales, certificados y observaciones
+    // (ReporteGestionModelo). $secciones: claves que se incluyen.
+    // =====================================================================
+    public static function GenerarReporteGestion($programaID, array $secciones)
+    {
+        $pdf = self::NuevoPdf('Reporte Final de Gestión', 'L');
+        $d = $programaID ? ReporteGestionModelo::DatosModelo($programaID) : null;
+        if (!$d) {
+            self::Titulo($pdf, 'REPORTE FINAL DE GESTIÓN DEL PROGRAMA');
+            self::SinDatos($pdf, 'Seleccione un programa', 'Reporte_Gestion');
+            return;
+        }
+        $p = $d['programa'];
+        $modulos = $d['modulos'];
+        $estudiantes = $d['estudiantes'];
+        $min = $d['notaMinima'];
+        $nombreProg = mb_strtoupper($p['NombrePrograma']) . (!empty($p['Version']) ? ' - ' . $p['Version'] : '');
+        self::Titulo($pdf, 'REPORTE FINAL DE GESTIÓN DEL PROGRAMA', $nombreProg);
+
+        // ---- 1. Datos del programa ----
+        $fin = !empty($p['FechaInicio']) && !empty($p['DuracionMeses'])
+            ? date('d/m/Y', strtotime($p['FechaInicio'] . ' +' . (int) $p['DuracionMeses'] . ' months')) : '-';
+        $datos = [
+            ['Código', $p['Codigo'] ?: '-', 'Sede', mb_strtoupper($p['Sede'] ?? '-'), 'Grado académico', $p['GradoAcademico'] ?: '-'],
+            ['Inicio', self::Fecha($p['FechaInicio'] ?? null), 'Duración', ((int) ($p['DuracionMeses'] ?? 0)) . ' meses (hasta ' . $fin . ')', 'Módulos', count($modulos)],
+            ['Costo del programa', 'Bs. ' . self::Bs($p['Costo']), 'Matrícula', 'Bs. ' . self::Bs($p['CostoMatricula'] ?? 0), 'N° de trámite', $p['NumeroTramite'] ?: '-'],
+        ];
+        $pdf->SetDrawColor(200, 200, 200);
+        foreach ($datos as $fila) {
+            for ($k = 0; $k < 6; $k += 2) {
+                $pdf->SetFont('helvetica', 'B', 8);
+                $pdf->SetFillColor(238, 242, 249);
+                $pdf->Cell(32, 6.5, $fila[$k], 1, 0, 'L', true);
+                $pdf->SetFont('helvetica', '', 8);
+                $pdf->Cell(60.3, 6.5, (string) $fila[$k + 1], 1, $k === 4 ? 1 : 0, 'L', false, '', 1);
+            }
+        }
+        $pdf->Ln(4);
+
+        // ---- 2. Indicadores ----
+        $activos = count(array_filter($estudiantes, function ($e) { return $e['Estado'] === 'ACTIVO'; }));
+        $abandonos = count($estudiantes) - $activos;
+        $aprobaron = count(array_filter($estudiantes, function ($e) { return $e['Situacion'] === 'APROBADO'; }));
+        $conTesis = count(array_filter($estudiantes, function ($e) { return !empty($e['Tesis']['TituloTrabajo']); }));
+        $tesisAprobadas = count(array_filter($estudiantes, function ($e) { return !empty($e['Tesis']['FechaAprobacion']) || !empty($e['Tesis']['CalificacionNumeral']); }));
+        $certificados = array_sum(array_map(function ($e) { return count($e['Certificados']); }, $estudiantes));
+        $t = ['costo' => 0, 'pagado' => 0, 'saldo' => 0, 'clinica' => 0];
+        foreach ($estudiantes as $e) {
+            if (!$e['Montos']) continue;
+            // Abandonos: su costo no cuenta (no se iba a cobrar), lo que pagaron sí
+            if ($e['Estado'] === 'ACTIVO') $t['costo'] += $e['Montos']['CostoTotal'];
+            $t['pagado'] += $e['Montos']['TotalPagado'];
+            $t['clinica'] += $e['Montos']['ClinicaCobrado'];
+            if ($e['Estado'] === 'ACTIVO') $t['saldo'] += $e['Montos']['SaldoPendiente'];
+        }
+        $obs = $d['observaciones'];
+        $obsPend = count(array_filter($obs, function ($o) { return $o['Estado'] === 'PENDIENTE'; }));
+        $indicadores = [
+            ['Inscritos', count($estudiantes)], ['Activos', $activos], ['Abandonos', $abandonos],
+            ['Aprobaron todos los módulos', $aprobaron], ['Con trabajo de grado', $conTesis], ['Trabajos aprobados', $tesisAprobadas],
+            ['Costo total (Bs.)', self::Bs($t['costo'])], ['Recaudado (Bs.)', self::Bs($t['pagado'])], ['Saldo por cobrar (Bs.)', self::Bs($t['saldo'])],
+            ['Clínica cobrada (Bs.)', self::Bs($t['clinica'])], ['Certificados emitidos', $certificados],
+            ['Observaciones', count($obs) ? $obsPend . ' pendiente(s) de ' . count($obs) : '0'],
+        ];
+        self::Subtitulo($pdf, 'INDICADORES');
+        $ancho = 277 / 6;
+        foreach (array_chunk($indicadores, 6) as $fila) {
+            $y = $pdf->GetY();
+            foreach ($fila as $k => $ind) {
+                $x = 10 + $k * $ancho;
+                $pdf->SetFillColor(248, 250, 252);
+                $pdf->Rect($x + 1, $y, $ancho - 2, 14, 'DF');
+                $pdf->SetXY($x + 1, $y + 1.5);
+                $pdf->SetFont('helvetica', 'B', 11);
+                $pdf->SetTextColor(30, 60, 114);
+                $pdf->Cell($ancho - 2, 6, (string) $ind[1], 0, 2, 'C', false, '', 1);
+                $pdf->SetFont('helvetica', '', 7);
+                $pdf->SetTextColor(100, 116, 139);
+                $pdf->Cell($ancho - 2, 4, $ind[0], 0, 0, 'C', false, '', 1);
+            }
+            $pdf->SetTextColor(51, 51, 51);
+            $pdf->SetXY(10, $y + 16);
+        }
+        $pdf->Ln(2);
+
+        // ---- 3. Módulos y docentes ----
+        if (in_array('modulos', $secciones, true)) {
+            self::Subtitulo($pdf, 'MÓDULOS Y DOCENTES', true);
+            if (!$modulos) {
+                $pdf->SetFont('helvetica', 'I', 8);
+                $pdf->Cell(0, 6, 'El programa no tiene módulos registrados', 0, 1);
+            } else {
+                // Nombre del módulo y docente en varias líneas (nada se achica)
+                $anchos = [10, 22, 85, 55, 20, 20, 17, 16, 16, 16];
+                $cab = function () use ($pdf, $anchos) {
+                    self::CabeceraTabla($pdf, self::Columnas($anchos, ['Nº', 'Código', 'Módulo', 'Docente', 'Inicio', 'Final', 'Con nota', 'Aprob.', 'Reprob.', 'Promedio']));
+                };
+                $cab();
+                foreach ($modulos as $k => $m) {
+                    self::FilaMultilinea($pdf, $anchos, ['M' . ($k + 1), $m['Codigo'], $m['Nombre'], $m['Docente'] ?: 'Sin asignar',
+                        self::Fecha($m['FechaInicio']), self::Fecha($m['FechaFinal']), $m['ConNota'] . '/' . $m['Cursan'], $m['Aprobados'], $m['Reprobados'],
+                        $m['Promedio'] !== null ? number_format($m['Promedio'], 1) : '-'], ['C', 'C', 'L', 'L', 'C', 'C', 'C', 'C', 'C', 'C'], $cab);
+                }
+                $pdf->SetFont('helvetica', 'I', 7);
+                $pdf->Cell(0, 5, 'Con nota = estudiantes con nota / estudiantes que cursan el módulo.', 0, 1);
+            }
+            $pdf->Ln(4);
+        }
+
+        // ---- 4. Calificaciones (estudiantes × módulos) ----
+        if (in_array('notas', $secciones, true) && $modulos && $estudiantes) {
+            self::Subtitulo($pdf, 'CALIFICACIONES  (nota mínima de aprobación: ' . $min . ')', true);
+            $fijo = 8 + 62 + 20 + 16 + 16 + 24;
+            $wm = min(18, (277 - $fijo) / count($modulos));
+            $col = [[8, 'Nº', 'C'], [62, 'Estudiante', 'L'], [20, 'C.I.', 'C']];
+            foreach ($modulos as $k => $m) $col[] = [$wm, 'M' . ($k + 1), 'C'];
+            $col[] = [16, 'Promedio', 'C'];
+            $col[] = [16, 'Aprob.', 'C'];
+            $col[] = [24, 'Situación', 'C'];
+            $cab = function () use ($pdf, $col) { self::CabeceraTabla($pdf, $col); };
+            $cab();
+            foreach ($estudiantes as $k => $e) {
+                if ($pdf->GetY() > 180) { $pdf->AddPage('L'); $cab(); }
+                self::Rayado($pdf, $k % 2 === 1);
+                $pdf->Cell(8, 6, $k + 1, 1, 0, 'C', true);
+                $pdf->Cell(62, 6, mb_strtoupper($e['NombreLista']), 1, 0, 'L', true, '', 1);
+                $pdf->Cell(20, 6, self::CiCompleto($e), 1, 0, 'C', true, '', 1);
+                foreach ($modulos as $m) {
+                    $mid = (int) $m['Idmodulo'];
+                    $tiene = array_key_exists($mid, $e['Notas']);
+                    $noCursa = !$tiene && $e['Estado'] === 'ABANDONO' && (!$e['IdModuloAbandono'] || $mid >= (int) $e['IdModuloAbandono']);
+                    if ($tiene && $e['Notas'][$mid] < $min) $pdf->SetTextColor(185, 28, 28);
+                    $pdf->Cell($wm, 6, $tiene ? (string) (int) round($e['Notas'][$mid]) : ($noCursa ? 'AB' : '-'), 1, 0, 'C', true);
+                    $pdf->SetTextColor(51, 51, 51);
+                }
+                $pdf->Cell(16, 6, $e['Promedio'] !== null ? number_format($e['Promedio'], 1) : '-', 1, 0, 'C', true);
+                $pdf->Cell(16, 6, $e['Aprobados'] . '/' . count($modulos), 1, 0, 'C', true);
+                $colores = ['APROBADO' => [22, 101, 52], 'REPROBADO' => [185, 28, 28], 'ABANDONO' => [153, 27, 27], 'EN CURSO' => [100, 116, 139]];
+                $pdf->SetTextColor(...$colores[$e['Situacion']]);
+                $pdf->SetFont('helvetica', 'B', 7);
+                $pdf->Cell(24, 6, $e['Situacion'], 1, 1, 'C', true);
+                $pdf->SetFont('helvetica', '', 7);
+                $pdf->SetTextColor(51, 51, 51);
+            }
+            if ($pdf->GetY() > 172) $pdf->AddPage('L');
+            $pdf->SetFont('helvetica', 'I', 7);
+            $leyenda = [];
+            foreach ($modulos as $k => $m) $leyenda[] = 'M' . ($k + 1) . ' = ' . $m['Codigo'] . ' (' . ($m['Docente'] ?: 'sin docente') . ')';
+            $pdf->MultiCell(0, 4, implode(';  ', $leyenda) . '.   AB = no cursó (abandonó antes).  "-" = sin nota.  En rojo: nota menor a ' . $min . '.', 0, 'L');
+            $pdf->Ln(3);
+        }
+
+        // ---- 5. Pagos ----
+        if (in_array('pagos', $secciones, true) && $estudiantes) {
+            self::Subtitulo($pdf, 'PAGOS POR ESTUDIANTE  (matrícula y programa; la clínica va aparte)', true);
+            $col = [[8, 'Nº', 'C'], [62, 'Estudiante', 'L'], [20, 'C.I.', 'C'], [26, 'Plan', 'C'], [22, 'Cuotas pag.', 'C'],
+                    [28, 'Costo total', 'R'], [28, 'Pagado', 'R'], [28, 'Saldo', 'R'], [25, 'Clínica', 'R'], [30, 'Estado', 'C']];
+            $cab = function () use ($pdf, $col) { self::CabeceraTabla($pdf, $col); };
+            $cab();
+            $tot = ['c' => 0, 'p' => 0, 's' => 0, 'cl' => 0];
+            foreach ($estudiantes as $k => $e) {
+                if ($pdf->GetY() > 180) { $pdf->AddPage('L'); $cab(); }
+                $mo = $e['Montos'] ?: ['TipoPlan' => '', 'CuotasPagadas' => 0, 'NumeroCuotas' => 0, 'CostoTotal' => 0, 'TotalPagado' => 0, 'SaldoPendiente' => 0, 'ClinicaCobrado' => 0];
+                $saldo = $e['Estado'] === 'ACTIVO' ? (float) $mo['SaldoPendiente'] : 0;
+                $estado = $e['Estado'] === 'ABANDONO' ? 'ABANDONO' : ($saldo < 0.01 && $mo['CostoTotal'] > 0 ? 'PAGADO' : 'CON SALDO');
+                self::Rayado($pdf, $k % 2 === 1);
+                self::FilaTabla($pdf, [[8, $k + 1, 'C'], [62, mb_strtoupper($e['NombreLista']), 'L'], [20, self::CiCompleto($e), 'C'],
+                    [26, $mo['TipoPlan'] ?: '-', 'C'], [22, (int) $mo['CuotasPagadas'] . ((int) $mo['NumeroCuotas'] ? '/' . (int) $mo['NumeroCuotas'] : ''), 'C'],
+                    [28, self::Bs($mo['CostoTotal']), 'R'], [28, self::Bs($mo['TotalPagado']), 'R'], [28, self::Bs($saldo), 'R'],
+                    [25, self::Bs($mo['ClinicaCobrado']), 'R'], [30, $estado, 'C']], true);
+                if ($e['Estado'] === 'ACTIVO') $tot['c'] += $mo['CostoTotal'];
+                $tot['p'] += $mo['TotalPagado']; $tot['s'] += $saldo; $tot['cl'] += $mo['ClinicaCobrado'];
+            }
+            self::TotalTabla($pdf, [[138, 'TOTALES (Bs.):', 'R'], [28, self::Bs($tot['c']), 'R'], [28, self::Bs($tot['p']), 'R'],
+                [28, self::Bs($tot['s']), 'R'], [25, self::Bs($tot['cl']), 'R'], [30, '', 'C']]);
+            $pdf->SetFont('helvetica', 'I', 7);
+            $pdf->Cell(0, 5, 'Pagado = matrícula + cuotas pagadas. De quien abandonó, el total suma lo que pagó pero no su costo ni su saldo.', 0, 1);
+            $pdf->Ln(3);
+        }
+
+        // ---- 6. Trabajos de grado y tribunales ----
+        if (in_array('tesis', $secciones, true) && $estudiantes) {
+            self::Subtitulo($pdf, 'TRABAJOS DE GRADO Y TRIBUNALES', true);
+            $anchos = [8, 52, 72, 34, 60, 13, 38];
+            $cab = function () use ($pdf, $anchos) {
+                self::CabeceraTabla($pdf, self::Columnas($anchos, ['Nº', 'Estudiante', 'Título del trabajo', 'Tipo', 'Tribunal', 'Nota', 'Aprobación / defensa']));
+            };
+            $cab();
+            $n = 0;
+            foreach ($estudiantes as $e) {
+                if ($e['Estado'] === 'ABANDONO' && empty($e['Tesis'])) continue;
+                $tg = $e['Tesis'] ?: [];
+                $tribunal = !empty($tg['Tribunal']) ? str_replace('|', "\n", $tg['Tribunal']) : '-';
+                $def = $e['Defensa'];
+                $fechas = (!empty($tg['FechaAprobacion']) ? 'Aprobado: ' . self::Fecha($tg['FechaAprobacion']) : '')
+                    . ($def ? (!empty($tg['FechaAprobacion']) ? "\n" : '') . 'Defensa: ' . self::Fecha($def['FechaDefensa'])
+                        . (!empty($def['Lugar']) ? ' - ' . $def['Lugar'] : '') : '');
+                self::FilaMultilinea($pdf, $anchos, [++$n, mb_strtoupper($e['NombreLista']), $tg['TituloTrabajo'] ?? 'SIN REGISTRAR',
+                    $tg['TipoTrabajo'] ?? '-', $tribunal, isset($tg['CalificacionNumeral']) && $tg['CalificacionNumeral'] !== null ? (string) (int) round($tg['CalificacionNumeral']) : '-',
+                    $fechas ?: '-'], ['C', 'L', 'L', 'C', 'L', 'C', 'L'], $cab);
+            }
+            $pdf->Ln(4);
+        }
+
+        // ---- 7. Certificados generados ----
+        if (in_array('certificados', $secciones, true)) {
+            self::Subtitulo($pdf, 'CERTIFICADOS GENERADOS', true);
+            $con = array_filter($estudiantes, function ($e) { return $e['Certificados']; });
+            if (!$con) {
+                $pdf->SetFont('helvetica', 'I', 8);
+                $pdf->Cell(0, 6, 'No se emitieron certificados en este programa', 0, 1);
+            } else {
+                $col = [[8, 'Nº', 'C'], [62, 'Estudiante', 'L'], [20, 'C.I.', 'C'], [80, 'Certificado', 'L'], [24, 'Emitido', 'C'],
+                        [35, 'N° de voucher', 'C'], [24, 'Monto (Bs.)', 'R'], [24, 'Estado', 'C']];
+                $cab = function () use ($pdf, $col) { self::CabeceraTabla($pdf, $col); };
+                $cab();
+                $n = 0;
+                $i = 0;
+                foreach ($con as $e) {
+                    $n++;
+                    foreach ($e['Certificados'] as $j => $c) {
+                        if ($pdf->GetY() > 180) { $pdf->AddPage('L'); $cab(); }
+                        self::Rayado($pdf, $i++ % 2 === 1);
+                        self::FilaTabla($pdf, [[8, $j ? '' : $n, 'C'], [62, $j ? '' : mb_strtoupper($e['NombreLista']), 'L'], [20, $j ? '' : self::CiCompleto($e), 'C'],
+                            [80, $c['Nombre'], 'L'], [24, self::Fecha($c['FechaEmision']), 'C'], [35, $c['NumeroVaucher'] ?: '-', 'C'],
+                            [24, self::Bs($c['Monto']), 'R'], [24, $c['Estado'], 'C']], true);
+                    }
+                }
+                $pdf->SetFont('helvetica', 'I', 7);
+                $pdf->Cell(0, 5, $certificados . ' certificado(s) para ' . count($con) . ' estudiante(s).', 0, 1, 'R');
+            }
+            $pdf->Ln(3);
+        }
+
+        // ---- 8. Observaciones ----
+        if (in_array('observaciones', $secciones, true)) {
+            self::Subtitulo($pdf, 'OBSERVACIONES', true);
+            if (!$obs) {
+                $pdf->SetFont('helvetica', 'I', 8);
+                $pdf->Cell(0, 6, ObservacionModelo::TablaExiste() ? 'Sin observaciones registradas' : 'Falta ejecutar la migración 47 (observaciones)', 0, 1);
+            } else {
+                $anchos = [8, 55, 19, 22, 26, 88, 59];
+                $cab = function () use ($pdf, $anchos) {
+                    self::CabeceraTabla($pdf, self::Columnas($anchos, ['Nº', 'Estudiante', 'C.I.', 'Fecha', 'Tipo', 'Observación', 'Estado / solución']));
+                };
+                $cab();
+                $n = 0;
+                $anterior = null;
+                foreach ($obs as $o) {
+                    $nuevo = $o['idInscripcion'] !== $anterior;
+                    if ($nuevo) $n++;
+                    $anterior = $o['idInscripcion'];
+                    $resuelta = $o['Estado'] === 'RESUELTA';
+                    self::FilaMultilinea($pdf, $anchos, [
+                        $nuevo ? $n : '', $nuevo ? mb_strtoupper($o['NombreLista']) : '', $nuevo ? self::CiCompleto($o) : '',
+                        self::Fecha($o['FechaRegistro']), ObservacionModelo::TIPOS[$o['Tipo']] ?? $o['Tipo'],
+                        $o['Detalle'] . (!empty($o['ResponsableRegistro']) ? "\n— " . $o['ResponsableRegistro'] : ''),
+                        $resuelta ? 'RESUELTA ' . self::Fecha($o['FechaSolucion']) . (!empty($o['Solucion']) ? ': ' . $o['Solucion'] : '') : 'PENDIENTE',
+                    ], ['C', 'L', 'C', 'C', 'C', 'L', 'L'], $cab);
+                }
+            }
+            $pdf->Ln(3);
+        }
+
+        // ---- Firmas ----
+        // Firmas: espacio para firmar + nombre (unos 30 mm); si no entra, a la página siguiente
+        if ($pdf->GetY() + 30 > $pdf->getPageHeight() - 25) $pdf->AddPage('L');
+        $pdf->Ln(18);
+        $y = $pdf->GetY();
+        $responsable = trim(preg_replace('/\s+/', ' ', ($_SESSION['Nombres'] ?? '') . ' ' . ($_SESSION['ApellidoPaterno'] ?? '') . ' ' . ($_SESSION['ApellidoMaterno'] ?? '')));
+        foreach ([[40, 'Elaborado por', $responsable], [177, 'Vo. Bo.', 'Coordinación de Posgrado']] as $f) {
+            $pdf->Line($f[0], $y, $f[0] + 80, $y);
+            $pdf->SetXY($f[0], $y + 1);
+            $pdf->SetFont('helvetica', 'B', 8);
+            $pdf->Cell(80, 4, $f[1], 0, 2, 'C');
+            $pdf->SetFont('helvetica', '', 7.5);
+            $pdf->Cell(80, 4, $f[2], 0, 0, 'C');
+        }
+        // ---- Anexo: una hoja (o más) por estudiante con todo lo suyo ----
+        if (in_array('fichas', $secciones, true)) {
+            foreach ($estudiantes as $k => $e) {
+                self::FichaEstudiante($pdf, $e, $modulos, $min, $nombreProg, $k + 1, count($estudiantes));
+            }
+        }
+
+        $pdf->Output('Reporte_Gestion_' . preg_replace('/[^A-Za-z0-9-]/', '', $p['Codigo'] ?: (string) $programaID) . '_' . date('Ymd_His') . '.pdf', 'I');
+    }
+
+    // Detalle de un estudiante en el Reporte final de gestión: datos, notas por módulo con su
+    // docente, pagos uno por uno, trabajo de grado y tribunal, certificados y observaciones
+    private static function FichaEstudiante($pdf, array $e, array $modulos, $min, $nombreProg, $numero, $total)
+    {
+        $pdf->AddPage('L');
+        self::Subtitulo($pdf, 'DETALLE POR ESTUDIANTE  ·  ' . $numero . ' de ' . $total . '  ·  ' . $nombreProg);
+        $pdf->SetFont('helvetica', 'B', 12);
+        $pdf->SetTextColor(30, 60, 114);
+        $pdf->Cell(0, 7, mb_strtoupper($e['NombreLista']), 0, 1, 'L');
+        $pdf->SetTextColor(51, 51, 51);
+
+        $colores = ['APROBADO' => [22, 101, 52], 'REPROBADO' => [185, 28, 28], 'ABANDONO' => [153, 27, 27], 'EN CURSO' => [100, 116, 139]];
+        $mo = $e['Montos'];
+        $datos = [
+            ['C.I.', trim(self::CiCompleto($e) . ' ' . ($e['Exp'] ?? '')), 'Celular', $e['Celular'] ?: '-', 'Correo', $e['Correo'] ?: '-'],
+            ['Profesión', $e['NombreProfesion'] ?: '-', 'Universidad', $e['NombreUniversidad'] ?: '-', 'Inscripción', self::Fecha($e['FechaInscripcion'])],
+            ['Estado', $e['Estado'], 'Plan de pagos', $mo && $mo['TipoPlan'] ? $mo['TipoPlan'] . ((int) $mo['NumeroCuotas'] ? ' en ' . (int) $mo['NumeroCuotas'] . ' cuotas' : '') : 'Sin plan',
+             'Situación académica', $e['Situacion'] . ($e['Promedio'] !== null ? '  (promedio ' . number_format($e['Promedio'], 1) . ')' : '')],
+        ];
+        $pdf->SetDrawColor(200, 200, 200);
+        foreach ($datos as $fila) {
+            for ($i = 0; $i < 6; $i += 2) {
+                $pdf->SetFont('helvetica', 'B', 7.5);
+                $pdf->SetFillColor(238, 242, 249);
+                $pdf->Cell(28, 6, $fila[$i], 1, 0, 'L', true);
+                $pdf->SetFont('helvetica', '', 7.5);
+                if ($fila[$i] === 'Situación académica') $pdf->SetTextColor(...$colores[$e['Situacion']]);
+                $pdf->Cell(64.3, 6, (string) $fila[$i + 1], 1, $i === 4 ? 1 : 0, 'L', false, '', 1);
+                $pdf->SetTextColor(51, 51, 51);
+            }
+        }
+        if ($e['Estado'] === 'ABANDONO') {
+            $pdf->SetFont('helvetica', 'B', 7.5);
+            $pdf->SetTextColor(153, 27, 27);
+            $pdf->MultiCell(0, 5, 'ABANDONÓ' . ($e['ModuloAbandono'] ? ' en ' . $e['ModuloAbandono'] : '') . ($e['FechaAbandono'] ? ' el ' . self::Fecha($e['FechaAbandono']) : '')
+                . (!empty($e['MotivoAbandono']) ? '.  Motivo: ' . $e['MotivoAbandono'] : ''), 0, 'L');
+            $pdf->SetTextColor(51, 51, 51);
+        }
+
+        // Barra de cada parte de la hoja
+        $parte = function ($texto, $alto = 20) use ($pdf) {
+            $pdf->Ln(2.5);
+            if ($pdf->GetY() + $alto > $pdf->getPageHeight() - 25) self::SaltoPagina($pdf);
+            $pdf->SetFont('helvetica', 'B', 8.5);
+            $pdf->SetFillColor(226, 232, 240);
+            $pdf->SetTextColor(30, 60, 114);
+            $pdf->Cell(0, 6, $texto, 0, 1, 'L', true);
+            $pdf->SetTextColor(51, 51, 51);
+            $pdf->Ln(0.5);
+        };
+        $vacio = function ($texto) use ($pdf) {
+            $pdf->SetFont('helvetica', 'I', 7.5);
+            $pdf->Cell(0, 5.5, $texto, 0, 1, 'L');
+        };
+
+        // Calificaciones por módulo, con su docente
+        $parte('CALIFICACIONES POR MÓDULO  (nota mínima ' . $min . ')');
+        if (!$modulos) {
+            $vacio('El programa no tiene módulos registrados');
+        } else {
+            $anchos = [10, 20, 122, 56, 34, 12, 23];
+            $cab = function () use ($pdf, $anchos) {
+                self::CabeceraTabla($pdf, self::Columnas($anchos, ['Nº', 'Código', 'Módulo', 'Docente', 'Fechas', 'Nota', 'Resultado']), 6.5);
+            };
+            $cab();
+            foreach ($modulos as $i => $m) {
+                $mid = (int) $m['Idmodulo'];
+                $tiene = array_key_exists($mid, $e['Notas']);
+                $noCursa = !$tiene && $e['Estado'] === 'ABANDONO' && (!$e['IdModuloAbandono'] || $mid >= (int) $e['IdModuloAbandono']);
+                $resultado = $tiene ? ($e['Notas'][$mid] >= $min ? 'APROBADO' : 'REPROBADO') : ($noCursa ? 'NO CURSÓ' : 'SIN NOTA');
+                self::FilaMultilinea($pdf, $anchos, ['M' . ($i + 1), $m['Codigo'], $m['Nombre'], $m['Docente'] ?: 'Sin asignar',
+                    self::Fecha($m['FechaInicio']) . ' - ' . self::Fecha($m['FechaFinal']),
+                    $tiene ? (string) (int) round($e['Notas'][$mid]) : '-', $resultado], ['C', 'C', 'L', 'L', 'C', 'C', 'C'], $cab, 5);
+            }
+        }
+
+        // Segunda parte en dos columnas: pagos a la izquierda; trabajo de grado, certificados y
+        // observaciones a la derecha (así cada estudiante ocupa unas dos hojas)
+        $pdf->Ln(2);
+        if ($pdf->GetY() > $pdf->getPageHeight() - 25 - 90) $pdf->AddPage('L');
+        $margenSup = $pdf->getMargins()['top'];
+        $anchoPag = $pdf->getPageWidth();
+        $paginaInicio = $pdf->getPage();
+        $yInicio = $pdf->GetY();
+
+        // ---- Columna izquierda: pagos uno por uno (mismo armado que el Estado de cuenta) ----
+        $pdf->SetMargins(10, $margenSup, $anchoPag - 10 - 138);
+        $pdf->SetXY(10, $yInicio);
+        $parte('PAGOS');
+        $h = $e['Historial'];
+        $anchos = [8, 36, 18, 32, 22, 22];
+        $cab = function () use ($pdf, $anchos) {
+            self::CabeceraTabla($pdf, self::Columnas($anchos, ['Nº', 'Concepto', 'Fecha', 'Voucher / orden', 'Monto (Bs.)', 'Estado']), 6.5);
+        };
+        $cab();
+        $n = 0;
+        $fila = function ($concepto, $fecha, $voucher, $monto, $estado) use ($pdf, $anchos, $cab, &$n) {
+            self::FilaMultilinea($pdf, $anchos, [++$n, $concepto, self::Fecha($fecha), $voucher ?: '-', self::Bs($monto), $estado], ['C', 'L', 'C', 'C', 'R', 'C'], $cab, 5);
+        };
+        if ($h) {
+            $fila('MATRÍCULA', $h['FechaInscripcion'], $h['nvauchermatricula'], (float) $h['montoPagado'] > 0 ? $h['montoPagado'] : $h['costomatricula'],
+                (float) $h['montoPagado'] > 0 ? 'PAGADO' : 'SIN PAGO');
+            foreach ($h['Cuotas'] as $c) {
+                $fila('CUOTA ' . ($c['NumeroCuota'] ?: ''), $c['FechaPago'], $c['NumeroVoucher'], $c['Monto'], $c['Estado']);
+            }
+            foreach ($h['CuotasPorPagar'] as $o) {
+                $fila('CUOTA (sin pagar)', $o['FechaGeneracion'], 'Orden ' . $o['NumeroOrden'], $o['MontoTotal'],
+                    $o['Estado'] === 'EXTRAVIADO' ? 'POR VALIDAR' : 'POR PAGAR');
+            }
+            foreach ($h['Clinicas'] as $cl) {
+                $pagada = !empty($cl['IdPagoClinica']);
+                $fila('CLÍNICA', $pagada ? $cl['FechaPago'] : $cl['FechaGeneracion'], $pagada ? $cl['NumeroVoucher'] : 'Orden ' . $cl['NumeroOrden'],
+                    $cl['MontoTotal'], $pagada ? 'PAGADO' : ($cl['Estado'] === 'EXTRAVIADO' ? 'POR VALIDAR' : 'POR PAGAR'));
+            }
+        }
+        $mo = $e['Montos'];
+        if ($mo) {
+            $saldo = $e['Estado'] === 'ACTIVO' ? (float) $mo['SaldoPendiente'] : 0;
+            self::TotalTabla($pdf, [[69, 'Costo total: ' . self::Bs($mo['CostoTotal']), 'C'], [69, 'Pagado: ' . self::Bs($mo['TotalPagado']), 'C']], 6);
+            self::TotalTabla($pdf, [[69, 'Saldo: ' . self::Bs($saldo) . ($e['Estado'] === 'ABANDONO' ? ' (abandono)' : ''), 'C'],
+                [69, 'Clínica: ' . self::Bs($mo['ClinicaCobrado']), 'C']], 6);
+            $pdf->SetFont('helvetica', 'I', 6.5);
+            $pdf->Cell(0, 4, 'Pagado = matrícula + cuotas. La clínica va aparte.', 0, 1, 'L');
+        }
+        $paginaIzq = $pdf->getPage();
+        $yIzq = $pdf->GetY();
+
+        // ---- Columna derecha ----
+        $pdf->setPage($paginaInicio);
+        $pdf->SetMargins(152, $margenSup, 10);
+        $pdf->SetXY(152, $yInicio);
+
+        $parte('TRABAJO DE GRADO Y TRIBUNAL');
+        $tg = $e['Tesis'];
+        if (!$tg) {
+            $vacio('Sin trabajo de grado registrado');
+        } else {
+            $def = $e['Defensa'];
+            $nota = $tg['CalificacionNumeral'] !== null && $tg['CalificacionNumeral'] !== '' ? (string) (int) round($tg['CalificacionNumeral']) : '-';
+            $filas = [
+                ['Título', $tg['TituloTrabajo'] ?: '-'],
+                ['Tipo', $tg['TipoTrabajo'] ?: '-'],
+                ['Tribunal', !empty($tg['Tribunal']) ? str_replace('|', "\n", $tg['Tribunal']) : '-'],
+                ['Nota / fechas', 'Nota: ' . $nota . '    Entrega: ' . self::Fecha($tg['FechaEntrega']) . '    Aprobación: ' . self::Fecha($tg['FechaAprobacion'])],
+            ];
+            if ($def) $filas[] = ['Defensa', self::Fecha($def['FechaDefensa']) . (!empty($def['HoraDefensa']) ? ' ' . substr($def['HoraDefensa'], 0, 5) : '')
+                . (!empty($def['Lugar']) ? ' - ' . $def['Lugar'] : '') . (!empty($def['Estado']) ? '  (' . $def['Estado'] . ')' : '')];
+            foreach ($filas as $f) {
+                self::FilaMultilinea($pdf, [24, 111], $f, ['L', 'L'], function () {}, 5);
+            }
+        }
+
+        $parte('CERTIFICADOS GENERADOS');
+        if (!$e['Certificados']) {
+            $vacio('Sin certificados');
+        } else {
+            $anchos = [7, 46, 17, 26, 18, 21];
+            $cab = function () use ($pdf, $anchos) {
+                self::CabeceraTabla($pdf, self::Columnas($anchos, ['Nº', 'Certificado', 'Emitido', 'Voucher', 'Monto', 'Estado']), 6.5);
+            };
+            $cab();
+            foreach ($e['Certificados'] as $i => $c) {
+                self::FilaMultilinea($pdf, $anchos, [$i + 1, $c['Nombre'], self::Fecha($c['FechaEmision']), $c['NumeroVaucher'] ?: '-', self::Bs($c['Monto']), $c['Estado']],
+                    ['C', 'L', 'C', 'C', 'R', 'C'], $cab, 5);
+            }
+        }
+
+        $parte('OBSERVACIONES');
+        if (!$e['Observaciones']) {
+            $vacio('Sin observaciones');
+        } else {
+            $anchos = [16, 20, 59, 40];
+            $cab = function () use ($pdf, $anchos) {
+                self::CabeceraTabla($pdf, self::Columnas($anchos, ['Fecha', 'Tipo', 'Observación', 'Estado / solución']), 6.5);
+            };
+            $cab();
+            foreach ($e['Observaciones'] as $o) {
+                self::FilaMultilinea($pdf, $anchos, [self::Fecha($o['FechaRegistro']), ObservacionModelo::TIPOS[$o['Tipo']] ?? $o['Tipo'],
+                    $o['Detalle'] . (!empty($o['ResponsableRegistro']) ? "\n— " . $o['ResponsableRegistro'] : ''),
+                    $o['Estado'] === 'RESUELTA' ? 'RESUELTA ' . self::Fecha($o['FechaSolucion']) . (!empty($o['Solucion']) ? ': ' . $o['Solucion'] : '') : 'PENDIENTE'],
+                    ['C', 'C', 'L', 'L'], $cab, 5);
+            }
+        }
+        $paginaDer = $pdf->getPage();
+        $yDer = $pdf->GetY();
+
+        // Se sigue debajo de la columna más larga, con los márgenes normales
+        $pdf->SetMargins(10, $margenSup, 10);
+        $paginaFin = max($paginaIzq, $paginaDer);
+        $pdf->setPage($paginaFin);
+        $yFin = $paginaIzq === $paginaDer ? max($yIzq, $yDer) : ($paginaIzq > $paginaDer ? $yIzq : $yDer);
+        $pdf->SetXY(10, $yFin);
+    }
+
+    // Salto de página que respeta las dos columnas: si la página siguiente ya existe (la otra
+    // columna la creó), se sigue en ella; si no, se agrega una nueva
+    private static function SaltoPagina($pdf)
+    {
+        if ($pdf->getPage() < $pdf->getNumPages()) {
+            $x = $pdf->getMargins()['left'];
+            $pdf->setPage($pdf->getPage() + 1);
+            $pdf->SetXY($x, $pdf->getMargins()['top']);
+        } else {
+            // AddPage vuelve a los márgenes normales (la cabecera se dibuja con ellos): luego se repone la columna
+            $m = $pdf->getMargins();
+            $pdf->AddPage('L');
+            $pdf->SetMargins($m['left'], $m['top'], $m['right']);
+            $pdf->SetX($m['left']);
+        }
+    }
+
+    // Título de sección (con salto de página si queda poco espacio)
+    private static function Subtitulo($pdf, $texto, $saltoSiHaceFalta = false)
+    {
+        if ($saltoSiHaceFalta && $pdf->GetY() > 165) $pdf->AddPage('L');
+        $pdf->SetFont('helvetica', 'B', 9.5);
+        $pdf->SetFillColor(42, 82, 152);
+        $pdf->SetTextColor(255);
+        $pdf->Cell(0, 7, $texto, 0, 1, 'L', true, '', 1);
+        $pdf->SetTextColor(51, 51, 51);
+        $pdf->Ln(1);
+    }
+
+    private static function Columnas(array $anchos, array $titulos)
+    {
+        $c = [];
+        foreach ($anchos as $k => $w) $c[] = [$w, $titulos[$k], 'C'];
+        return $c;
+    }
+
+    // Fila con texto largo en varias líneas: todas las celdas toman el alto de la más alta
+    private static function FilaMultilinea($pdf, array $anchos, array $celdas, array $alinear, callable $cabecera, $altoMinimo = 6)
+    {
+        $pdf->SetFont('helvetica', '', 7);
+        $alto = $altoMinimo;
+        foreach ($celdas as $k => $texto) {
+            $alto = max($alto, $pdf->getNumLines((string) $texto, $anchos[$k] - 2) * 3.4 + 2);
+        }
+        if ($pdf->GetY() + $alto > $pdf->getPageHeight() - 25) {
+            self::SaltoPagina($pdf);
+            $cabecera();
+            $pdf->SetFont('helvetica', '', 7);
+        }
+        foreach ($celdas as $k => $texto) {
+            $pdf->MultiCell($anchos[$k], $alto, (string) $texto, 1, $alinear[$k] ?? 'L', false, $k === count($celdas) - 1 ? 1 : 0, '', '', true, 0, false, true, $alto, 'M');
+        }
     }
 
     // Consolidado de notas de un programa: estudiantes × módulos, promedio y aprobados

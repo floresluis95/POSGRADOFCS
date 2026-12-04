@@ -2,6 +2,7 @@
 $Validar = new FuncionesControladores();
 $Validar -> ValidarSessionControlador();
 date_default_timezone_set("America/La_Paz");
+require_once "modelos/observacion.modelo.php"; // tipos del informe de observaciones
 
 $sedesDisponibles = ReportesModelos::ListaSedes();
 $programas = ReportesModelos::ListaProgramas();
@@ -164,6 +165,9 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
 .rp-campo .form-control { height: 34px; padding: 4px 10px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 6px; }
 .rp-campo .form-control:focus { border-color: var(--rp-primario); box-shadow: 0 0 0 2px rgba(30, 60, 114, .15); }
 .rp-check { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 10px; cursor: pointer; }
+.rp-secciones { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.rp-secciones .rp-check { margin-bottom: 6px; font-size: 12.5px; }
+.rp-secciones .rp-check:last-child { grid-column: 1 / -1; font-weight: 600; }
 .rp-ayuda { font-size: 11.5px; color: var(--rp-texto-2); margin: -4px 0 10px; }
 .rp-card-pie { padding: 0 16px 16px; }
 .rp-btn { width: 100%; background: var(--rp-primario); color: #fff; border: 0; border-radius: 6px; padding: 9px; font-weight: 600; }
@@ -304,6 +308,18 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
         <p class="rp-panel-desc">Cobranza, plan de pagos, avance académico y notas de cada programa.</p>
         <div class="rp-grid">
           <?php
+          // Reporte final de gestión: todo el programa en un solo PDF (se eligen las secciones)
+          $seccionesGestion = ['modulos' => 'Módulos y docentes', 'notas' => 'Calificaciones', 'pagos' => 'Pagos',
+              'tesis' => 'Trabajos de grado y tribunales', 'certificados' => 'Certificados generados', 'observaciones' => 'Observaciones',
+              'fichas' => 'Detalle por estudiante (una hoja por estudiante)'];
+          $casillasGestion = '<div class="rp-secciones">';
+          foreach ($seccionesGestion as $clave => $texto) {
+              $casillasGestion .= '<label class="rp-check"><input type="checkbox" name="secciones[]" value="' . $clave . '" checked> ' . $texto . '</label>';
+          }
+          $casillasGestion .= '</div>';
+          echo rpTarjeta('gestion', 'fa-book', 'Reporte final de gestión',
+              'Todo el programa en un solo informe: datos e indicadores, módulos y docentes, calificaciones, pagos, trabajos de grado con su tribunal, certificados generados y observaciones, con firmas. Al final, una hoja por estudiante con todo lo suyo.',
+              rpFiltroSedePrograma('gestion', $sedesDisponibles, $programas, true) . $casillasGestion);
           echo rpTarjeta('saldos', 'fa-balance-scale', 'Saldos por estudiante',
               'Costo, pagado y saldo de cada estudiante, programa por programa. Sirve para el seguimiento de cobranza.',
               rpFiltroSedePrograma('saldos', $sedesDisponibles, $programas)
@@ -318,6 +334,19 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
               . '<div class="rp-campos">'
               . '<div class="rp-campo"><label for="grado_abandonos">Grado</label><select name="grado" id="grado_abandonos" class="form-control"><option value="">Todos</option>' . $opcionesGrado . '</select></div>'
               . '<div class="rp-campo"><label for="ci_abandonos">C.I. del estudiante</label><input type="text" name="ci" id="ci_abandonos" class="form-control" placeholder="Opcional" inputmode="numeric"></div>'
+              . '</div>');
+          $opcionesTipoObs = '';
+          foreach (ObservacionModelo::TIPOS as $k => $nombreTipo) {
+              $opcionesTipoObs .= '<option value="' . $k . '">' . htmlspecialchars($nombreTipo) . '</option>';
+          }
+          echo rpTarjeta('observaciones', 'fa-comment-dots', 'Observaciones de estudiantes',
+              'Lo que el personal anotó en Matriculados (pagos mal registrados, datos, documentos...): quién y cuándo, y si ya se resolvió. Resumen y detalle por programa.',
+              rpFiltroSedePrograma('observaciones', $sedesDisponibles, $programas)
+              . '<div class="rp-campos">'
+              . '<div class="rp-campo"><label for="grado_observaciones">Grado</label><select name="grado" id="grado_observaciones" class="form-control"><option value="">Todos</option>' . $opcionesGrado . '</select></div>'
+              . '<div class="rp-campo"><label for="estado_observaciones">Estado</label><select name="estado" id="estado_observaciones" class="form-control">'
+              . '<option value="">Pendientes y resueltas</option><option value="PENDIENTE">Solo pendientes</option><option value="RESUELTA">Solo resueltas</option></select></div>'
+              . '<div class="rp-campo"><label for="tipo_observaciones">Tipo</label><select name="tipo" id="tipo_observaciones" class="form-control"><option value="">Todos</option>' . $opcionesTipoObs . '</select></div>'
               . '</div>');
           echo rpTarjeta('plan_pagos', 'fa-calendar-check', 'Plan de pagos',
               'Calendario de cuotas de un programa según las fechas de sus módulos (una cuota por módulo y en 2 cuotas) y, por estudiante, según su propio plan, qué cuotas pagó, cuáles vencieron y cuáles faltan.',

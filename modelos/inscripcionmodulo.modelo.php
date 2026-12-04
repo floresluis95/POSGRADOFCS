@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/voucher.modelo.php';
 require_once __DIR__ . '/requisito.modelo.php';
+require_once __DIR__ . '/observacion.modelo.php'; // observaciones del estudiante (conteos de la lista)
 require_once __DIR__ . '/reportemodulos.modelo.php'; // SqlMontoPrograma(): total del plan, igual que los reportes
 require_once __DIR__ . '/configuracion.modelo.php'; // nota mínima de aprobación // RequisitoModelo::CondicionGrado() (conteo de requisitos por grado)
 
@@ -68,6 +69,8 @@ class InscripcionModuloModelos
                     (SELECT pp.CodigoGrupo FROM pagoprograma pp
                      WHERE pp.idInscripcion = ep.idInscripcion AND pp.Estado != 'ANULADO'
                      ORDER BY pp.IdPagoPrograma DESC LIMIT 1) AS CodigoGrupo,
+                    -- Observaciones del personal (0 si falta la migración 47)
+                    " . ObservacionModelo::SqlConteos('ep') . ",
                     -- Solo cuentan los requisitos obligatorios del grado académico del programa
                     (SELECT COUNT(*) FROM requisito r WHERE r.Estado = 1 AND r.Obligatorio = 1
                      AND " . RequisitoModelo::CondicionGrado() . ") AS RequisitosTotal,
