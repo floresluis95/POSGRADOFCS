@@ -124,28 +124,72 @@ class EstudiantesControladores
         }
     }
 
+  // Formulario "Nuevo Estudiante" (página Estudiantes). Todo va dentro de try: si algo falla
+  // (p. ej. MySQL estricto en el servidor), se avisa en lugar de cortar la página a la mitad,
+  // que quedaba sin buscador ni tabla y sin guardar.
   public function RegistarEstudianteControlador()
-{
-  
+  {
+      if (!isset($_POST['Ci'])) return;
+      try {
+          $this->RegistrarNuevoEstudiante();
+      } catch (Throwable $e) {
+          error_log('RegistarEstudianteControlador: ' . $e->getMessage());
+          self::AvisoErrorNuevoEstudiante('No se pudo guardar al estudiante por un error del sistema. Intente de nuevo; si se repite, avise al administrador.');
+      }
+  }
+
+  /**
+   * Error al registrar: se avisa y, al cerrar el aviso, se vuelve a abrir el formulario con lo
+   * que se había escrito (antes se recargaba la página y había que llenar todo otra vez).
+   */
+  private static function AvisoErrorNuevoEstudiante($mensaje)
+  {
+      $ids = ['Ci' => 'inputCi', 'Complemento' => 'inputComplemento', 'Exp' => 'selectExpedido', 'Nombre' => 'inputNombres',
+          'Apaterno' => 'apaterno', 'Amaterno' => 'amaterno', 'FechaNacimiento' => 'fechaNacimiento', 'Edad' => 'Edad',
+          'Lugarn' => 'Lugarn', 'Correo' => 'emailInput', 'IdProfesion' => 'IdProfesion', 'Trabajo' => 'Trabajo',
+          'Direccion' => 'direccionInput', 'Telefono' => 'inputTelefono', 'Celular' => 'inputCelular',
+          'IdUniversidad' => 'IdUniversidad', 'FechaEgreso' => 'FechaEgreso'];
+      $valores = [];
+      foreach ($ids as $campo => $id) {
+          $valores[$id] = mb_substr(trim((string) ($_POST[$campo] ?? '')), 0, 200);
+      }
+      $json = json_encode(['mensaje' => (string) $mensaje, 'valores' => $valores],
+          JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
+      echo '<script src="vistas/recursos/sweetalert.min.js"></script>
+            <script>
+            (function () {
+                var d = ' . $json . ';
+                // al recargar (F5) no se vuelve a enviar el formulario
+                if (window.history && history.replaceState) history.replaceState(null, "", location.href);
+                function reabrir() {
+                    Object.keys(d.valores).forEach(function (id) {
+                        var el = document.getElementById(id);
+                        if (el && d.valores[id] !== "") { el.value = d.valores[id]; if (window.jQuery) jQuery(el).trigger("change"); }
+                    });
+                    if (window.jQuery) jQuery("#ModalInsertarEstudiante").modal("show");
+                }
+                swal("No se guardó", d.mensaje, "error").then(function () {
+                    // el formulario se vuelve a abrir cuando la página ya cargó del todo
+                    if (document.readyState === "complete") setTimeout(reabrir, 200);
+                    else window.addEventListener("load", function () { setTimeout(reabrir, 200); });
+                });
+            })();
+            </script>';
+  }
+
+  private function RegistrarNuevoEstudiante()
+  {
     if (isset($_POST["Ci"])) {
 
         // Validaciones mínimas
         if (empty($_POST["IdProfesion"]) || !is_numeric($_POST["IdProfesion"])) {
-            echo '<script src="vistas/recursos/sweetalert.min.js"></script>
-                  <script>
-                  swal("ERROR!", "Seleccione una profesión válida", "error")
-                  .then(function () { location.href="estudiantes"; });
-                  </script>';
+            self::AvisoErrorNuevoEstudiante('Seleccione una profesión válida');
             return;
         }
 
         $errorEgreso = EstudiantesModelos::ValidarDatosEgresoModelo($_POST['IdUniversidad'] ?? '', $_POST['FechaEgreso'] ?? '', $_POST['FechaNacimiento'] ?? '');
         if ($errorEgreso !== null) {
-            echo '<script src="vistas/recursos/sweetalert.min.js"></script>
-                  <script>
-                  swal("ERROR!", "' . addslashes($errorEgreso) . '", "error")
-                  .then(function () { location.href="estudiantes"; });
-                  </script>';
+            self::AvisoErrorNuevoEstudiante($errorEgreso);
             return;
         }
 
@@ -173,26 +217,24 @@ class EstudiantesControladores
         $existe = EstudiantesModelos::BuscarEstudianteModelo($ciestudiante);
 
         if ($existe) {
-            echo '<script src="vistas/recursos/sweetalert.min.js"></script>
-                  <script>
-                  swal("ERROR!", "' . addslashes(EstudiantesModelos::MotivoDatoRepetidoModelo($ciestudiante, null) ?? 'El estudiante ya está registrado en el sistema') . '", "error")
-                  .then(function () { location.href="estudiantes"; });
-                  </script>';
+            self::AvisoErrorNuevoEstudiante(EstudiantesModelos::MotivoDatoRepetidoModelo($ciestudiante, null) ?? 'El estudiante ya está registrado en el sistema');
             return;
         }
 
         // Verificar que la profesión existe en la tabla profesion (previene FK fail)
         $existeProf = ProfesionModelos::ObtenerPorId($DatosEstudiante['IdProfesion']);
         if (!$existeProf) {
-            echo '<script src="vistas/recursos/sweetalert.min.js"></script>
-                  <script>
-                  swal("ERROR!", "Profesión no válida (no existe)", "error")
-                  .then(function () { location.href="estudiantes"; });
-                  </script>';
+            self::AvisoErrorNuevoEstudiante('Profesión no válida (no existe)');
             return;
         }
 
-        $resultado = EstudiantesModelos::RegistrarEstudianteModelo($DatosEstudiante);
+        try {
+            $resultado = EstudiantesModelos::RegistrarEstudianteModelo($DatosEstudiante);
+        } catch (Throwable $e) {
+            // Sin esto, un error de MySQL cortaba la página a la mitad (sin buscador ni tabla)
+            error_log('RegistarEstudianteControlador: ' . $e->getMessage());
+            $resultado = 'Error de la base de datos. Revise que los datos no sean demasiado largos e intente de nuevo.';
+        }
 
         if ($resultado === 'exitoso') {
             echo '<script src="vistas/recursos/sweetalert.min.js"></script>
@@ -201,13 +243,7 @@ class EstudiantesControladores
                   .then(function () { location.href="estudiantes"; });
                   </script>';
         } else {
-            // Si $resultado trae mensaje de error, mostrarlo (útil para debugging)
-            $msg = addslashes($resultado);
-            echo '<script src="vistas/recursos/sweetalert.min.js"></script>
-                  <script>
-                  swal("ERROR!", "No se registro al estudiante: ' . $msg . '", "error")
-                  .then(function () { location.href="estudiantes"; });
-                  </script>';
+            self::AvisoErrorNuevoEstudiante('No se registró al estudiante: ' . $resultado);
         }
     }
 }
@@ -287,7 +323,13 @@ class EstudiantesControladores
             return;
         }
 
-        $resultado = EstudiantesModelos::RegistrarEstudianteModelo($DatosEstudiante);
+        try {
+            $resultado = EstudiantesModelos::RegistrarEstudianteModelo($DatosEstudiante);
+        } catch (Throwable $e) {
+            // un error de MySQL ya no corta la página a la mitad
+            error_log('RegistarEstudianteControlador2: ' . $e->getMessage());
+            $resultado = 'error del sistema. Intente de nuevo; si se repite, avise al administrador.';
+        }
 
         if ($resultado === 'exitoso') {
             // Se incluye el CI en la URL de retorno para que la página de origen
