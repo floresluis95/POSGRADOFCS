@@ -198,11 +198,38 @@ class EstudiantesModelos
             return self::MotivoDatoRepetidoModelo($DatosEstudiante['Ci'], $DatosEstudiante['Correo'])
                 ?? 'El C.I. o el correo ya están registrados para otro estudiante';
         }
+        $largo = self::MensajeDatoMuyLargo($e);
+        if ($largo !== null) {
+            return $largo;
+        }
         throw $e;
     }
 }
-    
- 
+
+    /**
+     * MySQL estricto (la VM) rechaza un texto más largo que su columna (SQLSTATE 22001):
+     * se dice qué dato acortar en vez de "Error al registrar". null = otro error.
+     */
+    private static function MensajeDatoMuyLargo(PDOException $e)
+    {
+        if ($e->getCode() !== '22001' || !preg_match("/column '([^']+)'/", $e->getMessage(), $m)) {
+            return null;
+        }
+        $nombres = ['Trabajo' => 'Trabajo actual', 'Direccion' => 'Dirección', 'Lugarn' => 'Lugar de nacimiento',
+            'Nombre' => 'Nombres', 'Apaterno' => 'Apellido paterno', 'Amaterno' => 'Apellido materno',
+            'Correo' => 'Correo', 'Telefono' => 'Teléfono', 'Complemento' => 'Complemento', 'Exp' => 'Expedido'];
+        $campo = $nombres[$m[1]] ?? $m[1];
+        $maximo = null;
+        try {
+            $stmt = Conexion::Conectar()->prepare(
+                "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'estudiante' AND COLUMN_NAME = :c"
+            );
+            $stmt->execute([':c' => $m[1]]);
+            $maximo = $stmt->fetchColumn() ?: null;
+        } catch (PDOException $ignorar) { /* sin el máximo */ }
+        return 'El dato "' . $campo . '" es demasiado largo' . ($maximo ? ' (máximo ' . (int) $maximo . ' letras)' : '') . '. Acórtelo e intente de nuevo.';
+    }
 
     /* ACTUALIZAR DATOS DE UN ESTUDIANTE EXISTENTE (no toca Ci ni Estado) */
     /** @return string 'exitoso', o el motivo por el que no se guardó (correo de otro estudiante) */
@@ -261,6 +288,10 @@ class EstudiantesModelos
             if ($e->getCode() === '23000') {
                 return self::MotivoDatoRepetidoModelo(null, $DatosEstudiante['Correo'], $EstudianteID)
                     ?? 'El correo ya está registrado para otro estudiante';
+            }
+            $largo = self::MensajeDatoMuyLargo($e);
+            if ($largo !== null) {
+                return $largo;
             }
             throw $e;
         }
