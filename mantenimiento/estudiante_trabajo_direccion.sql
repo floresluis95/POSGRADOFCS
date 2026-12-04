@@ -12,9 +12,9 @@
 
 SET SESSION sql_mode = '';
 
-ALTER TABLE estudiante
-    MODIFY COLUMN Trabajo VARCHAR(100) NOT NULL DEFAULT '',
-    MODIFY COLUMN Direccion VARCHAR(100) NOT NULL DEFAULT '';
+-- Una sentencia por columna: si una falla, la otra igual se aplica
+ALTER TABLE estudiante MODIFY COLUMN Trabajo VARCHAR(100) NOT NULL DEFAULT '';
+ALTER TABLE estudiante MODIFY COLUMN Direccion VARCHAR(100) NOT NULL DEFAULT '';
 
 -- Comprobación: así quedaron las columnas
 SHOW COLUMNS FROM estudiante WHERE Field IN ('Trabajo', 'Direccion');
