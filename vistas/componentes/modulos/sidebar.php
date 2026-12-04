@@ -26,6 +26,8 @@ if (in_array($_SESSION["Tipo"] ?? '', ['ADM', 'SEC', 'AUX'], true)) {
             ['ordenespago', 'flaticon2-printer', 'Órdenes de pago', $todos],
             // Plan de pagos con fechas (inicio o final de cada módulo) que se entrega al estudiante
             ['planpagos', 'flaticon2-calendar-2', 'Plan de pagos', ['ADM', 'SEC']],
+            // Completar cuotas, fechas, vouchers y fotos de los inscritos de un programa (2026-12-04)
+            ['pagosrapidos', 'flaticon2-checking', 'Carga rápida de pagos', ['ADM']],
         ]],
         ['CALIFICACIONES', 'flaticon2-chart2', '#a9b4bd', [
             ['rnotasestudiante', 'flaticon2-edit', 'Registrar notas', ['ADM', 'AUX']],

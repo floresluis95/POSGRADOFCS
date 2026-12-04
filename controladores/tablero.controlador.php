@@ -37,6 +37,7 @@ class TableroControlador
         'Certificados' => [
             ['registrodocumentos', 'fa-award', 'Certificados', 'Emitir, reimprimir y titulación'],
             ['cargamasiva', 'fa-file-excel', 'Carga masiva', 'Programas terminados (Excel)'],
+            ['pagosrapidos', 'fa-money-check-alt', 'Carga rápida de pagos', 'Cuotas, vouchers y fotos que faltan'],
         ],
         'Reportes y agenda' => [
             ['reportemodulos', 'fa-chart-bar', 'Reporte de pagos', 'Cobranza por programa'],
