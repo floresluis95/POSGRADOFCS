@@ -7,6 +7,11 @@ require_once 'modelos/etiqueta-programa.php';
 
 $prProgramas = PagosRapidosModelo::ProgramasModelo();
 $pr_e = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'); };
+// Sedes y grados de los programas registrados (acotan la lista de programas)
+$prSedes = array_values(array_unique(array_filter(array_map('trim', array_column($prProgramas, 'Sede')))));
+$prGrados = array_values(array_unique(array_filter(array_map('trim', array_column($prProgramas, 'GradoAcademico')))));
+sort($prSedes);
+sort($prGrados);
 ?>
 
 <style>
@@ -22,10 +27,18 @@ $pr_e = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'
 .pr-filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .pr-filtros .pr-campo { display: flex; flex-direction: column; gap: 4px; }
 .pr-filtros label { font-size: 12px; font-weight: 600; color: var(--pr-texto-2); margin: 0; }
-.pr-filtros select, .pr-filtros input[type=text] { height: 40px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 10px; font-size: 13px; }
-.pr-campo-programa { flex: 1 1 380px; }
-.pr-campo-buscar { flex: 0 1 260px; }
-.pr-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; height: 40px; margin: 0; cursor: pointer; }
+.pr-filtros input[type=text] { height: 38px; border: 1px solid #ced4da; border-radius: .25rem; padding: 0 12px; font-size: 14px; color: #495057; }
+.pr-campo-programa { flex: 1 1 380px; min-width: 0; }
+/* Selects con Select2, mismo formato que los del sistema (Matriculados) */
+.pr-filtros .select2-container { width: 100% !important; display: block !important; }
+.pr-filtros .select2-container--default .select2-selection--single { height: 38px !important; border: 1px solid #ced4da !important; border-radius: .25rem !important; padding: 0 !important; display: flex !important; align-items: center !important; background-color: #fff !important; }
+.pr-filtros .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 36px !important; padding: 0 28px 0 12px !important; color: #495057 !important; font-size: 14px !important; display: block !important; }
+.pr-filtros .select2-container--default .select2-selection--single .select2-selection__arrow { top: 50% !important; transform: translateY(-50%) !important; height: auto !important; right: 5px !important; }
+.pr-opcion-codigo { display: block; font-size: 11px; color: #94a3b8; }
+.select2-results__option--highlighted .pr-opcion-codigo { color: inherit; opacity: .85; }
+.pr-campo-buscar { flex: 0 1 220px; }
+.pr-campo-sede { flex: 0 0 160px; } .pr-campo-grado { flex: 0 0 170px; } .pr-campo-estado { flex: 0 0 130px; }
+.pr-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; height: 38px; margin: 0; cursor: pointer; }
 .pr-ayuda { font-size: 12.5px; color: var(--pr-texto-2); margin: 10px 0 0; }
 .pr-cifras { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .pr-cifra { border: 1px solid var(--pr-borde); border-radius: 10px; padding: 8px 14px; min-width: 130px; background: #f8fafc; }
@@ -122,13 +135,35 @@ $pr_e = function ($v) { return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8'
 
               <div class="pr-card">
                 <div class="pr-filtros">
+                  <div class="pr-campo pr-campo-sede">
+                    <label for="prSede"><i class="fa fa-map-marker-alt"></i> Sede</label>
+                    <select id="prSede" class="form-control pr-select2" style="width:100%">
+                      <option value="">Todas las sedes</option>
+                      <?php foreach ($prSedes as $s): ?><option value="<?php echo $pr_e($s); ?>"><?php echo $pr_e($s); ?></option><?php endforeach; ?>
+                    </select>
+                  </div>
+                  <div class="pr-campo pr-campo-grado">
+                    <label for="prGrado"><i class="fa fa-graduation-cap"></i> Grado académico</label>
+                    <select id="prGrado" class="form-control pr-select2" style="width:100%">
+                      <option value="">Todos los grados</option>
+                      <?php foreach ($prGrados as $g): ?><option value="<?php echo $pr_e($g); ?>"><?php echo $pr_e(strtr($g, ['MAESTRIA' => 'MAESTRÍA', 'DOCTORADO' => 'DOCTORADO'])); ?></option><?php endforeach; ?>
+                    </select>
+                  </div>
                   <div class="pr-campo pr-campo-programa">
                     <label for="prPrograma"><i class="fa fa-university"></i> Programa</label>
-                    <select id="prPrograma">
+                    <select id="prPrograma" class="form-control" style="width:100%">
                       <option value="">Elija el programa...</option>
                       <?php foreach ($prProgramas as $p): ?>
-                        <option value="<?php echo (int) $p['ProgramaID']; ?>"><?php echo $pr_e(EtiquetaPrograma($p, $prProgramas) . ' (' . (int) $p['Inscritos'] . ' inscritos)'); ?></option>
+                        <option value="<?php echo (int) $p['ProgramaID']; ?>" data-codigo="<?php echo $pr_e($p['Codigo'] ?? ''); ?>" data-sede="<?php echo $pr_e($p['Sede'] ?? ''); ?>" data-grado="<?php echo $pr_e(trim($p['GradoAcademico'] ?? '')); ?>"><?php echo $pr_e(EtiquetaPrograma($p, $prProgramas) . ' (' . (int) $p['Inscritos'] . ' inscritos)'); ?></option>
                       <?php endforeach; ?>
+                    </select>
+                  </div>
+                  <div class="pr-campo pr-campo-estado">
+                    <label for="prEstado"><i class="fa fa-user-check"></i> Estado</label>
+                    <select id="prEstado" class="form-control pr-select2" style="width:100%">
+                      <option value="ACTIVO">Activos</option>
+                      <option value="ABANDONO">Abandonos</option>
+                      <option value="TODOS">Todos</option>
                     </select>
                   </div>
                   <div class="pr-campo pr-campo-buscar">

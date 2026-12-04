@@ -55,6 +55,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function guardarEstado() {
         try {
             sessionStorage.setItem(CLAVE_ESTADO, JSON.stringify({
+                sede: $('#prSede').val(), grado: $('#prGrado').val(), estado: $('#prEstado').val(),
                 programa: $('#prPrograma').val(), buscar: $('#prBuscar').val(), solo: $('#prSoloFaltan').is(':checked')
             }));
         } catch (e) { /* sin almacenamiento */ }
@@ -84,12 +85,21 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    // Filtro Estado: Activos (todo lo que no es abandono), Abandonos o Todos
+    function delEstado(i) {
+        var estado = $('#prEstado').val();
+        if (estado === 'ABANDONO') return i.EstadoInscripcion === 'ABANDONO';
+        if (estado === 'ACTIVO') return i.EstadoInscripcion !== 'ABANDONO';
+        return true;
+    }
+
     function visibles() {
         if (!datos) return [];
         var termino = $('#prBuscar').val().trim().toUpperCase();
         var solo = $('#prSoloFaltan').is(':checked');
         return datos.inscritos.filter(function (i) {
             if (i.idInscripcion == abierto) return true; // el que se está editando no desaparece
+            if (!delEstado(i)) return false;
             if (solo && !faltantes(i).length) return false;
             if (!termino) return true;
             return (nombre(i) + ' ' + ci(i)).toUpperCase().indexOf(termino) !== -1;
@@ -98,17 +108,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function pintarLista() {
         if (!datos) return;
-        var todos = datos.inscritos;
+        var todos = datos.inscritos.filter(delEstado);
         var conFaltas = todos.filter(function (i) { return faltantes(i).length; }).length;
         var lista = visibles();
         var html = '<div class="pr-cifras">' +
-            '<div class="pr-cifra"><b>' + todos.length + '</b><span>Inscritos</span></div>' +
+            '<div class="pr-cifra"><b>' + todos.length + '</b><span>' + ({ ACTIVO: 'Inscritos activos', ABANDONO: 'Abandonos' }[$('#prEstado').val()] || 'Inscritos') + '</span></div>' +
             '<div class="pr-cifra ok"><b>' + (todos.length - conFaltas) + '</b><span>Completos</span></div>' +
             '<div class="pr-cifra falta"><b>' + conFaltas + '</b><span>Con datos faltantes</span></div>' +
             '</div>';
         if (!lista.length) {
             html += '<div class="pr-vacio"><i class="fa fa-check-circle" style="color:#15803d"></i>' +
-                (todos.length ? 'No hay estudiantes con datos faltantes' + ($('#prBuscar').val() ? ' con esa búsqueda' : '') + '.' : 'El programa no tiene inscritos.') + '</div>';
+                (todos.length ? 'No hay estudiantes con datos faltantes' + ($('#prBuscar').val() ? ' con esa búsqueda' : '') + '.' : (datos.inscritos.length ? 'No hay estudiantes con ese estado.' : 'El programa no tiene inscritos.')) + '</div>';
             $('#prResultado').html(html);
             return;
         }
@@ -325,7 +335,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 cargar(true).done(function () {
                     if (!siguiente || !datos) return;
                     // El próximo (en el orden de la lista) que todavía tenga datos faltantes
-                    var lista = datos.inscritos;
+                    var lista = datos.inscritos.filter(function (x) { return delEstado(x) || x.idInscripcion == idGuardado; });
                     var desde = lista.findIndex(function (x) { return x.idInscripcion == idGuardado; });
                     for (var k = 1; k <= lista.length; k++) {
                         var x = lista[(desde + k) % lista.length];
@@ -341,7 +351,53 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // ---------- Eventos ----------
+    // Programa con buscador (Select2): se busca por nombre, versión, código o sede
+    // Sede, Grado y Estado: Select2 como los demás selects del sistema (Matriculados)
+    var idiomaSelect2 = { noResults: function () { return 'No se encontraron resultados'; }, searching: function () { return 'Buscando...'; } };
+    if ($.fn.select2) {
+        $('.pr-select2').select2({ width: '100%', language: idiomaSelect2 });
+        $('#prPrograma').select2({
+            width: '100%',
+            placeholder: 'Elija el programa...',
+            language: { noResults: function () { return 'No se encontraron programas'; }, searching: function () { return 'Buscando...'; } },
+            // El código del programa, pequeño y gris debajo del nombre (como en Matriculados)
+            templateResult: function (opcion) {
+                var codigo = opcion.element ? $(opcion.element).attr('data-codigo') : '';
+                if (!codigo) return opcion.text;
+                return $('<span>').text(opcion.text).append($('<small class="pr-opcion-codigo">').text(codigo));
+            },
+            matcher: function (params, data) {
+                var buscado = $.trim(params.term || '').toUpperCase();
+                if (!buscado) return data;
+                var $op = $(data.element || []);
+                var texto = (data.text + ' ' + ($op.attr('data-codigo') || '') + ' ' + ($op.attr('data-sede') || '')).toUpperCase();
+                // Todas las palabras escritas, en cualquier orden
+                return buscado.split(/\s+/).every(function (p) { return texto.indexOf(p) !== -1; }) ? data : null;
+            }
+        });
+    }
     $('#prPrograma').on('change', function () { cargar(false); });
+
+    // Sede y grado: la lista de programas muestra solo los de esa sede y ese grado (las
+    // opciones se guardan al cargar y se vuelven a armar; Select2 no oculta opciones sueltas)
+    var $opcionesPrograma = $('#prPrograma option').clone();
+    function programasDelFiltro() {
+        var sede = $('#prSede').val() || '', grado = $('#prGrado').val() || '';
+        var $sel = $('#prPrograma');
+        var elegido = $sel.val();
+        $sel.empty().append($opcionesPrograma.filter(function () {
+            return !this.value || ((!sede || $(this).attr('data-sede') === sede) && (!grado || $(this).attr('data-grado') === grado));
+        }).clone());
+        var sigue = !!elegido && $sel.find('option[value="' + elegido + '"]').length > 0;
+        $sel.val(sigue ? elegido : '').trigger('change.select2');
+        return sigue;
+    }
+    $('#prSede, #prGrado').on('change', function () {
+        guardarEstado();
+        // Si el programa elegido no es de esa sede o grado, se quita (y la lista con él)
+        if (!programasDelFiltro() && datos) cargar(false);
+    });
+    $('#prEstado').on('change', function () { guardarEstado(); if (!abierto) pintarLista(); });
     // Con un estudiante abierto no se vuelve a dibujar la lista (se perdería lo escrito):
     // el filtro se aplica al guardar o cerrar
     $('#prBuscar').on('input', function () { guardarEstado(); if (!abierto) pintarLista(); });
@@ -421,8 +477,13 @@ document.addEventListener('DOMContentLoaded', function () {
         if (e) {
             $('#prBuscar').val(e.buscar || '');
             $('#prSoloFaltan').prop('checked', e.solo !== false);
+            ['Sede', 'Grado', 'Estado'].forEach(function (n) {
+                var v = e[n.toLowerCase()];
+                if (v && $('#pr' + n + ' option').filter(function () { return this.value === v; }).length) $('#pr' + n).val(v).trigger('change.select2');
+            });
+            programasDelFiltro();
             if (e.programa && $('#prPrograma option[value="' + e.programa + '"]').length) {
-                $('#prPrograma').val(e.programa);
+                $('#prPrograma').val(e.programa).trigger('change.select2');
                 cargar(false);
             }
         }

@@ -29,7 +29,7 @@ class PagosRapidosModelo
     public static function ProgramasModelo()
     {
         return Conexion::Conectar()->query("
-            SELECT p.ProgramaID, p.NombrePrograma, p.Version, p.Sede, p.Estado, p.Costo,
+            SELECT p.ProgramaID, p.NombrePrograma, p.Version, p.Sede, p.Estado, p.Costo, p.Codigo, p.GradoAcademico,
                    (SELECT COUNT(*) FROM estudianteprograma ep WHERE ep.ProgramaID = p.ProgramaID) AS Inscritos
             FROM programa p
             ORDER BY p.FechaInicio DESC, p.NombrePrograma")->fetchAll(PDO::FETCH_ASSOC);
