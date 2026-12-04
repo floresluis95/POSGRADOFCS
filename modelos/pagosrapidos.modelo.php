@@ -8,15 +8,17 @@
  * Reglas:
  *  - Cuotas ya registradas (de cualquier inscripción): se corrigen monto, fecha, voucher y foto.
  *    No cambia su Estado ni su orden de pago (igual que Historial de pagos).
- *  - Cuotas NUEVAS y borrar cuotas: solo en inscripciones de la CARGA HISTÓRICA (carga masiva
- *    desde Excel), que no tienen órdenes de pago. Las demás pagan con su orden (Matriculados).
+ *  - Cuotas NUEVAS (2026-12-04: para cualquier inscrito, pedido de Luis: los que solo tenían
+ *    matrícula salían "Completo"): PAGADAS y sin orden de pago. Se quitan solo las que no tienen
+ *    orden. Si el estudiante tiene órdenes de cuota pendientes, la pantalla avisa (se anulan o
+ *    validan en Matriculados). En inscritos normales el voucher es obligatorio.
  *  - Una inscripción de carga histórica sin plan recibe su pagoprograma al guardar (total =
  *    el escrito o el costo del programa), igual que la carga masiva con pagos: así el saldo
  *    de los reportes sale de lo cargado aquí.
  *  - Clínicas (2026-12-04): los pagos de clínica CONFIRMADOS (pagoclinica) se corrigen en
- *    cualquier inscripción (monto, fecha, voucher y foto; el monto también en su orden). En la
- *    carga histórica se agregan (orden CLINICA ya CONFIRMADA + su pago, como si se hubiera
- *    pagado) y se quitan las agregadas así. No cuentan para el total ni el saldo del programa.
+ *    cualquier inscripción (monto, fecha, voucher y foto; el monto también en su orden). Se agregan
+ *    para cualquier inscrito (orden CLINICA ya CONFIRMADA + su pago, como si se hubiera pagado)
+ *    y se quitan solo las agregadas así. No cuentan para el total ni el saldo del programa.
  *  - Voucher único en todo el sistema (VoucherModelo) y sin repetir en lo que se guarda;
  *    vacío = 'CARGA HISTÓRICA' (no es un voucher). Lo pagado no pasa el total del programa.
  */
@@ -27,6 +29,8 @@ require_once __DIR__ . '/ordenpagoprincipal.modelo.php'; // OrdenPagoModelos::Nu
 class PagosRapidosModelo
 {
     const VOUCHER_HISTORICO = 'CARGA HISTÓRICA';
+    // Órdenes de clínica creadas aquí para inscritos normales (las de la carga histórica llevan VOUCHER_HISTORICO)
+    const RESPONSABLE_RAPIDA = 'CARGA RÁPIDA DE PAGOS';
     const MAX_CUOTAS = 36;
     const FOTO_MAXIMA = 5242880; // 5 MB
 
@@ -59,7 +63,7 @@ class PagosRapidosModelo
                    ep.costomatricula AS MontoMatricula, ep.nvauchermatricula AS VoucherMatricula,
                    (ep.foto IS NOT NULL AND LENGTH(ep.foto) > 0) AS FotoMatricula,
                    e.EstudianteID, e.Ci, e.Complemento, e.Nombre, e.Apaterno, e.Amaterno,
-                   pp.IdPagoPrograma, pp.MontoTotalPagar, pp.ResponsableGeneracion
+                   pp.IdPagoPrograma, pp.MontoTotalPagar, pp.NumeroCuotas, pp.ResponsableGeneracion
             FROM estudianteprograma ep
             INNER JOIN estudiante e ON e.EstudianteID = ep.EstudianteID
             LEFT JOIN pagoprograma pp ON pp.idInscripcion = ep.idInscripcion
@@ -88,13 +92,13 @@ class PagosRapidosModelo
             SELECT pcl.IdPagoClinica, pcl.idinscripcion, pcl.Monto, pcl.FechaPago, pcl.NumeroVoucher AS Voucher,
                    (pcl.FotoVoucher IS NOT NULL AND LENGTH(pcl.FotoVoucher) > 0) AS TieneFoto,
                    (LEFT(pcl.FotoVoucher, 4) = '%PDF') AS EsPdf,
-                   op.NumeroOrden, (op.ResponsableGeneracion = ?) AS DeCargaRapida
+                   op.NumeroOrden, (op.ResponsableGeneracion IN (?, ?)) AS DeCargaRapida
             FROM pagoclinica pcl
             INNER JOIN ordenpago op ON op.IdOrdenPago = pcl.IdOrdenPago
             INNER JOIN estudianteprograma ep ON ep.idInscripcion = pcl.idinscripcion
             WHERE ep.ProgramaID = ? AND pcl.Estado = 'PAGADO'
             ORDER BY pcl.idinscripcion, pcl.FechaPago, pcl.IdPagoClinica");
-        $stmt->execute([self::VOUCHER_HISTORICO, (int) $programaID]);
+        $stmt->execute([self::VOUCHER_HISTORICO, self::RESPONSABLE_RAPIDA, (int) $programaID]);
         $clinicasPor = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $c) {
             foreach (['TieneFoto', 'EsPdf', 'DeCargaRapida'] as $k) $c[$k] = (bool) $c[$k];
@@ -102,8 +106,18 @@ class PagosRapidosModelo
         }
         $programa['TieneClinica'] = self::TieneClinica($db, $programaID);
 
+        // Órdenes de cuota sin validar: al cargar sus pagos aquí hay que anularlas o validarlas en Matriculados
+        $stmt = $db->prepare("
+            SELECT op.idinscripcion, COUNT(*) FROM ordenpago op
+            INNER JOIN estudianteprograma ep ON ep.idInscripcion = op.idinscripcion
+            WHERE ep.ProgramaID = ? AND op.Observaciones = 'CUOTA PROGRAMA' AND op.Estado IN ('PENDIENTE', 'EXTRAVIADO')
+            GROUP BY op.idinscripcion");
+        $stmt->execute([(int) $programaID]);
+        $pendientesPor = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+
         foreach ($inscritos as &$i) {
             $i['Clinicas'] = $clinicasPor[$i['idInscripcion']] ?? [];
+            $i['OrdenesPendientes'] = (int) ($pendientesPor[$i['idInscripcion']] ?? 0);
             $i['Historica'] = self::EsHistorica($i['VoucherMatricula'], $i['ResponsableGeneracion']);
             $i['FotoMatricula'] = (bool) $i['FotoMatricula'];
             // Total del programa para el estudiante: su plan; sin plan (carga histórica) = costo
@@ -218,8 +232,8 @@ class PagosRapidosModelo
             foreach ((array) ($d['borrar'] ?? []) as $id) {
                 $id = (int) $id;
                 if (!isset($actuales[$id])) continue;
-                if (!$historica || $actuales[$id]['IdOrdenPago']) {
-                    $errores[] = 'Solo se pueden quitar cuotas de la carga histórica (sin orden de pago)';
+                if ($actuales[$id]['IdOrdenPago']) {
+                    $errores[] = 'Solo se pueden quitar cuotas cargadas sin orden de pago (las de una orden se anulan en Matriculados)';
                     continue;
                 }
                 $borrar[$id] = true;
@@ -246,10 +260,6 @@ class PagosRapidosModelo
                 } else {
                     // Fila nueva vacía: se ignora
                     if (($monto === null || $monto === 0.0) && $fechaTexto === '' && trim((string) ($c['voucher'] ?? '')) === '' && !$foto) continue;
-                    if (!$historica) {
-                        $errores[] = 'Las cuotas nuevas de este estudiante se registran con su orden de pago (Matriculados)';
-                        continue;
-                    }
                     $nuevas++;
                 }
                 if ($monto === false || $monto === null || $monto <= 0) $errores[] = $nombre . ': escriba un monto válido';
@@ -276,8 +286,8 @@ class PagosRapidosModelo
             foreach ((array) ($d['borrarClinicas'] ?? []) as $id) {
                 $id = (int) $id;
                 if (!isset($clinicasActuales[$id])) continue;
-                if (!$historica || $clinicasActuales[$id]['ResponsableGeneracion'] !== self::VOUCHER_HISTORICO) {
-                    $errores[] = 'Solo se pueden quitar pagos de clínica agregados en la carga histórica';
+                if (!in_array($clinicasActuales[$id]['ResponsableGeneracion'], [self::VOUCHER_HISTORICO, self::RESPONSABLE_RAPIDA], true)) {
+                    $errores[] = 'Solo se pueden quitar pagos de clínica agregados aquí (los de una orden se anulan en Matriculados)';
                     continue;
                 }
                 $borrarClinicas[$id] = $clinicasActuales[$id]['IdOrdenPago'];
@@ -300,10 +310,6 @@ class PagosRapidosModelo
                     }
                 } else {
                     if (($monto === null || $monto === 0.0) && $fechaTexto === '' && trim((string) ($c['voucher'] ?? '')) === '' && !$foto) continue;
-                    if (!$historica) {
-                        $errores[] = 'Los pagos de clínica nuevos de este estudiante se registran con su orden de clínica (Matriculados)';
-                        continue;
-                    }
                     $nuevasClinicas++;
                 }
                 if ($monto === false || $monto === null || $monto <= 0) $errores[] = $nombre . ': escriba un monto válido';
@@ -407,8 +413,8 @@ class PagosRapidosModelo
             // ----- Clínicas -----
             foreach ($borrarClinicas as $idPago => $idOrden) {
                 $db->prepare("DELETE FROM pagoclinica WHERE IdPagoClinica = ? AND idinscripcion = ?")->execute([$idPago, (int) $idInscripcion]);
-                $db->prepare("DELETE FROM ordenpago WHERE IdOrdenPago = ? AND idinscripcion = ? AND Observaciones = 'CLINICA' AND ResponsableGeneracion = ?")
-                   ->execute([(int) $idOrden, (int) $idInscripcion, self::VOUCHER_HISTORICO]);
+                $db->prepare("DELETE FROM ordenpago WHERE IdOrdenPago = ? AND idinscripcion = ? AND Observaciones = 'CLINICA' AND ResponsableGeneracion IN (?, ?)")
+                   ->execute([(int) $idOrden, (int) $idInscripcion, self::VOUCHER_HISTORICO, self::RESPONSABLE_RAPIDA]);
             }
             $cuentaClinica = null;
             foreach ($clinicas as $c) {
@@ -444,7 +450,7 @@ class PagosRapidosModelo
                         NumeroOrden, FechaGeneracion, FechaConfirmacion, Observaciones, Estado)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'CLINICA', 'CONFIRMADO')")
                    ->execute([$insc['EstudianteID'], (int) $idInscripcion, $insc['ProgramaID'], $cuentaClinica ?: null, $c['monto'],
-                       self::VOUCHER_HISTORICO, $numeroOrden, $momento, $momento]);
+                       $historica ? self::VOUCHER_HISTORICO : self::RESPONSABLE_RAPIDA, $numeroOrden, $momento, $momento]);
                 $idOrden = (int) $db->lastInsertId();
                 $st = $db->prepare("INSERT INTO pagoclinica (IdOrdenPago, idinscripcion, Monto, FechaPago, NumeroVoucher, FotoVoucher, ResponsableRegistro, Estado)
                                     VALUES (?, ?, ?, ?, ?, ?, ?, 'PAGADO')");

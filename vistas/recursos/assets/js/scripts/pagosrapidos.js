@@ -1,8 +1,8 @@
 /**
  * Carga rápida de pagos por programa (vistas/componentes/pagosrapidos.php, solo ADM).
- * Lista a los inscritos con lo que les falta y abre un editor en la misma fila para
- * completar matrícula y cuotas (monto, fecha, voucher y foto). Las fotos se achican en
- * el navegador (JPG de hasta 1600 px) antes de subir, para que el envío sea rápido.
+ * Izquierda: estudiantes del programa (Pendientes / Al día / Todos). Derecha: formulario del
+ * elegido con pestañas Cuotas, Matrícula y Clínica (monto, fecha, voucher y foto).
+ * Las fotos se achican en el navegador (JPG de hasta 1600 px) antes de subir.
  * jQuery y SweetAlert los carga la plantilla después de la vista: se espera a DOMContentLoaded.
  */
 document.addEventListener('DOMContentLoaded', function () {
@@ -12,12 +12,14 @@ document.addEventListener('DOMContentLoaded', function () {
     var CLAVE_ESTADO = 'pagosrapidos.estado';
 
     var datos = null;          // respuesta de "listar": { programa, inscritos }
-    var abierto = null;        // idInscripcion con el editor abierto
-    var fotosNuevas = {};      // clave → Blob (foto ya achicada) del editor abierto
+    var abierto = null;        // idInscripcion en el formulario
+    var vista = 'pendientes';  // pendientes | aldia | todos
+    var pestana = 'cuotas';    // cuotas | matricula | clinica
+    var fotosNuevas = {};      // clave → Blob (foto ya achicada)
     var borradas = {};         // Idpagomodulo marcados para quitar
     var borradasClinicas = {}; // IdPagoClinica marcados para quitar
     var consecutivo = 0;       // claves de filas nuevas
-    var cambios = false;       // se escribió algo en el editor abierto
+    var cambios = false;       // se escribió algo en el formulario
 
     // ---------- Ayudantes ----------
     function esc(t) { return $('<div>').text(t == null ? '' : String(t)).html().replace(/"/g, '&quot;'); }
@@ -27,72 +29,55 @@ document.addEventListener('DOMContentLoaded', function () {
     function sinVoucher(v) { v = String(v || '').trim(); return !v || v.toUpperCase() === HISTORICO; }
     function nombre(i) { return [i.Apaterno, i.Amaterno, i.Nombre].filter(Boolean).join(' '); }
     function ci(i) { return (i.Ci || '') + (i.Complemento ? '-' + i.Complemento : ''); }
+    function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
     function avisar(tipo, titulo, texto) {
-        if (window.Swal) Swal.fire({ type: tipo, title: titulo, text: texto || '', timer: tipo === 'success' ? 1400 : undefined, showConfirmButton: tipo !== 'success' });
+        if (window.Swal) Swal.fire({ type: tipo, title: titulo, text: texto || '', timer: tipo === 'success' ? 1300 : undefined, showConfirmButton: tipo !== 'success' });
         else alert(titulo + (texto ? '\n' + texto : ''));
     }
-
-    // Lo que le falta a una inscripción (para las etiquetas y el filtro)
-    function faltantes(i) {
-        var f = [];
-        var cuotas = i.Cuotas || [];
-        var pagado = cuotas.reduce(function (s, c) { return s + num(c.Monto); }, 0);
-        if (i.Historica && !cuotas.length) f.push('Sin cuotas');
-        var sinV = cuotas.filter(function (c) { return sinVoucher(c.Voucher); }).length;
-        var sinF = cuotas.filter(function (c) { return !c.TieneFoto; }).length;
-        var sinFecha = cuotas.filter(function (c) { return !c.FechaPago; }).length;
-        if (sinV) f.push(sinV + ' sin voucher');
-        if (sinFecha) f.push(sinFecha + ' sin fecha');
-        if (sinF) f.push(sinF + ' sin foto');
-        var conMatricula = num(i.MontoMatricula) > 0 || i.Historica;
-        if (conMatricula && sinVoucher(i.VoucherMatricula)) f.push('Matrícula sin voucher');
-        else if (num(i.MontoMatricula) > 0 && !i.FotoMatricula) f.push('Matrícula sin foto');
-        if (i.Historica && cuotas.length && pagado < num(i.TotalPagar) - 0.009) f.push('Saldo ' + bs(num(i.TotalPagar) - pagado));
-        // Clínicas confirmadas sin voucher o sin foto
-        var clinicas = i.Clinicas || [];
-        var cliV = clinicas.filter(function (c) { return sinVoucher(c.Voucher); }).length;
-        var cliF = clinicas.filter(function (c) { return !c.TieneFoto; }).length;
-        if (cliV) f.push(cliV + ' clínica' + (cliV === 1 ? '' : 's') + ' sin voucher');
-        if (cliF) f.push(cliF + ' clínica' + (cliF === 1 ? '' : 's') + ' sin foto');
-        return f;
+    function inscripcionAbierta() {
+        return datos ? datos.inscritos.filter(function (i) { return i.idInscripcion == abierto; })[0] : null;
     }
-    function pagadoDe(i) { return (i.Cuotas || []).reduce(function (s, c) { return s + num(c.Monto); }, 0); }
+    function conMatricula(i) { return num(i.MontoMatricula) > 0 || i.Historica; }
+    function conClinica(i) { return datos.programa.TieneClinica || (i.Clinicas || []).length > 0; }
 
-    // ---------- Lista ----------
+    // ---------- Qué le falta a cada estudiante ----------
+    function pagadoDe(i) { return (i.Cuotas || []).reduce(function (s, c) { return s + num(c.Monto); }, 0); }
+    function estadoDe(i) {
+        var cuotas = i.Cuotas || [], clinicas = i.Clinicas || [];
+        var total = num(i.TotalPagar), pagado = pagadoDe(i);
+        var e = {
+            debe: i.EstadoInscripcion !== 'ABANDONO' && total > 0 && pagado < total - 0.009 ? total - pagado : 0,
+            fotos: cuotas.filter(function (c) { return !c.TieneFoto; }).length + clinicas.filter(function (c) { return !c.TieneFoto; }).length,
+            vouchers: cuotas.filter(function (c) { return sinVoucher(c.Voucher); }).length + clinicas.filter(function (c) { return sinVoucher(c.Voucher); }).length,
+            fechas: cuotas.filter(function (c) { return !c.FechaPago; }).length,
+            matricula: conMatricula(i) && (sinVoucher(i.VoucherMatricula) || (num(i.MontoMatricula) > 0 && !i.FotoMatricula))
+        };
+        e.cuotasFalta = e.debe > 0 || cuotas.some(function (c) { return !c.TieneFoto || sinVoucher(c.Voucher) || !c.FechaPago; });
+        e.clinicaFalta = clinicas.some(function (c) { return !c.TieneFoto || sinVoucher(c.Voucher); });
+        e.pendiente = e.cuotasFalta || e.clinicaFalta || e.matricula;
+        return e;
+    }
+    // Texto corto de lo que falta (debajo del estado en la lista)
+    function textoFalta(e) {
+        var t = [];
+        if (e.vouchers) t.push(plural(e.vouchers, 'voucher', 'vouchers'));
+        if (e.fotos) t.push(plural(e.fotos, 'foto', 'fotos'));
+        if (e.fechas) t.push(plural(e.fechas, 'fecha', 'fechas'));
+        if (e.matricula) t.push('matrícula');
+        return t.length ? 'Falta: ' + t.join(', ') : '';
+    }
+
+    // ---------- Filtros y estado guardado ----------
     function guardarEstado() {
         try {
             sessionStorage.setItem(CLAVE_ESTADO, JSON.stringify({
                 sede: $('#prSede').val(), grado: $('#prGrado').val(), estado: $('#prEstado').val(),
-                programa: $('#prPrograma').val(), buscar: $('#prBuscar').val(), solo: $('#prSoloFaltan').is(':checked')
+                programa: $('#prPrograma').val(), buscar: $('#prBuscar').val() || '', vista: vista
             }));
         } catch (e) { /* sin almacenamiento */ }
     }
+    var buscarGuardado = '';
 
-    function cargar(conservarAbierto) {
-        var programaID = $('#prPrograma').val();
-        guardarEstado();
-        if (!programaID) {
-            datos = null;
-            $('#prResultado').html('<div class="pr-vacio"><i class="fa fa-list-alt"></i>Elija un programa para ver a sus inscritos.</div>');
-            return $.Deferred().resolve().promise();
-        }
-        if (!conservarAbierto) cerrarEditor();
-        $('#prResultado').html('<div class="pr-vacio"><i class="fa fa-spinner fa-spin"></i>Cargando inscritos...</div>');
-        return $.post('ajax/pagosrapidos.ajax.php', { accion: 'listar', programaID: programaID }, null, 'json')
-            .done(function (r) {
-                if (!r || !r.success) {
-                    $('#prResultado').html('<div class="pr-vacio">' + esc((r && r.mensaje) || 'No se pudo cargar') + '</div>');
-                    return;
-                }
-                datos = r;
-                pintarLista();
-            })
-            .fail(function () {
-                $('#prResultado').html('<div class="pr-vacio text-danger"><i class="fa fa-exclamation-triangle"></i>No se pudo cargar la lista.</div>');
-            });
-    }
-
-    // Filtro Estado: Activos (todo lo que no es abandono), Abandonos o Todos
     function delEstado(i) {
         var estado = $('#prEstado').val();
         if (estado === 'ABANDONO') return i.EstadoInscripcion === 'ABANDONO';
@@ -100,192 +85,233 @@ document.addEventListener('DOMContentLoaded', function () {
         return true;
     }
 
+    // ---------- Carga del programa ----------
+    function cargar(mantener) {
+        var programaID = $('#prPrograma').val();
+        guardarEstado();
+        if (!programaID) {
+            datos = null;
+            abierto = null;
+            $('#prResultado').html('<div class="pr-card pr-vacio"><i class="fa fa-hand-point-up"></i>Elija un programa</div>');
+            return $.Deferred().resolve().promise();
+        }
+        if (!mantener) $('#prResultado').html('<div class="pr-card pr-vacio"><i class="fa fa-spinner fa-spin"></i>Cargando...</div>');
+        return $.post('ajax/pagosrapidos.ajax.php', { accion: 'listar', programaID: programaID }, null, 'json')
+            .done(function (r) {
+                if (!r || !r.success) {
+                    $('#prResultado').html('<div class="pr-card pr-vacio">' + esc((r && r.mensaje) || 'No se pudo cargar') + '</div>');
+                    return;
+                }
+                datos = r;
+                armarPaneles();
+                if (!mantener || !inscripcionAbierta()) {
+                    // Se abre solo el primer pendiente: listo para registrar
+                    var primero = visibles()[0];
+                    abierto = null;
+                    if (primero) abrir(primero.idInscripcion); else pintarFormulario();
+                }
+            })
+            .fail(function () {
+                $('#prResultado').html('<div class="pr-card pr-vacio text-danger"><i class="fa fa-exclamation-triangle"></i>No se pudo cargar la lista</div>');
+            });
+    }
+
+    function armarPaneles() {
+        $('#prResultado').html(
+            '<div class="pr-paneles">' +
+                '<div class="pr-card pr-lista-panel">' +
+                    '<div class="pr-lista-cabeza">' +
+                        '<div class="pr-buscar"><i class="fa fa-search"></i><input type="text" id="prBuscar" placeholder="Buscar estudiante o C.I." autocomplete="off" value="' + esc(buscarGuardado) + '"></div>' +
+                        '<div class="pr-segmentos" id="prSegmentos"></div>' +
+                    '</div>' +
+                    '<div class="pr-lista" id="prLista"></div>' +
+                '</div>' +
+                '<div class="pr-card pr-form-panel" id="prFormulario"></div>' +
+            '</div>');
+        pintarLista();
+    }
+
     function visibles() {
         if (!datos) return [];
-        var termino = $('#prBuscar').val().trim().toUpperCase();
-        var solo = $('#prSoloFaltan').is(':checked');
+        var termino = ($('#prBuscar').val() || '').trim().toUpperCase();
         return datos.inscritos.filter(function (i) {
-            if (i.idInscripcion == abierto) return true; // el que se está editando no desaparece
             if (!delEstado(i)) return false;
-            if (solo && !faltantes(i).length) return false;
-            if (!termino) return true;
-            return (nombre(i) + ' ' + ci(i)).toUpperCase().indexOf(termino) !== -1;
+            var p = estadoDe(i).pendiente;
+            if (vista === 'pendientes' && !p) return false;
+            if (vista === 'aldia' && p) return false;
+            return !termino || (nombre(i) + ' ' + ci(i)).toUpperCase().indexOf(termino) !== -1;
         });
     }
 
     function pintarLista() {
         if (!datos) return;
-        var todos = datos.inscritos.filter(delEstado);
-        var conFaltas = todos.filter(function (i) { return faltantes(i).length; }).length;
+        var delGrupo = datos.inscritos.filter(delEstado);
+        var pendientes = delGrupo.filter(function (i) { return estadoDe(i).pendiente; }).length;
+        var cuentas = { pendientes: pendientes, aldia: delGrupo.length - pendientes, todos: delGrupo.length };
+        $('#prSegmentos').html(['pendientes', 'aldia', 'todos'].map(function (v) {
+            return '<button type="button" data-vista="' + v + '" class="' + (v === vista ? 'activo' : '') + '"><b>' + cuentas[v] + '</b>' +
+                { pendientes: 'Pendientes', aldia: 'Al día', todos: 'Todos' }[v] + '</button>';
+        }).join(''));
+
         var lista = visibles();
-        var html = '<div class="pr-cifras">' +
-            '<div class="pr-cifra"><b>' + todos.length + '</b><span>' + ({ ACTIVO: 'Inscritos activos', ABANDONO: 'Abandonos' }[$('#prEstado').val()] || 'Inscritos') + '</span></div>' +
-            '<div class="pr-cifra ok"><b>' + (todos.length - conFaltas) + '</b><span>Completos</span></div>' +
-            '<div class="pr-cifra falta"><b>' + conFaltas + '</b><span>Con datos faltantes</span></div>' +
-            '</div>';
         if (!lista.length) {
-            html += '<div class="pr-vacio"><i class="fa fa-check-circle" style="color:#15803d"></i>' +
-                (todos.length ? 'No hay estudiantes con datos faltantes' + ($('#prBuscar').val() ? ' con esa búsqueda' : '') + '.' : (datos.inscritos.length ? 'No hay estudiantes con ese estado.' : 'El programa no tiene inscritos.')) + '</div>';
-            $('#prResultado').html(html);
+            $('#prLista').html('<div class="pr-vacio" style="padding:30px 10px"><i class="fa ' + (vista === 'pendientes' && !($('#prBuscar').val() || '') ? 'fa-check-circle" style="color:#86efac' : 'fa-user-slash') + '"></i>' +
+                (vista === 'pendientes' && !($('#prBuscar').val() || '') ? '¡Todo al día!' : 'Sin resultados') + '</div>');
             return;
         }
-        html += '<div class="table-responsive"><table class="pr-tabla"><thead><tr>' +
-            '<th>Estudiante</th><th class="pr-num pr-ocultar-movil">Total</th><th class="pr-num pr-ocultar-movil">Pagado</th>' +
-            '<th class="pr-num">Saldo</th><th>Falta</th><th></th></tr></thead><tbody>';
-        lista.forEach(function (i) {
-            var f = faltantes(i);
-            var pagado = pagadoDe(i);
-            var total = num(i.TotalPagar);
-            html += '<tr class="pr-fila' + (i.idInscripcion == abierto ? ' abierta' : '') + '" data-id="' + i.idInscripcion + '">' +
-                '<td class="pr-nombre"><strong>' + esc(nombre(i)) + '</strong><small>C.I. ' + esc(ci(i)) + '</small> ' +
-                    (i.Historica ? '<span class="pr-chip info" title="Subido por la carga masiva desde Excel">Carga masiva</span>' : '') +
-                    (i.EstadoInscripcion === 'ABANDONO' ? '<span class="pr-chip abandono">Abandono</span>' : '') + '</td>' +
-                '<td class="pr-num pr-ocultar-movil">' + (total ? bs(total) : '-') + '</td>' +
-                '<td class="pr-num pr-ocultar-movil">' + bs(pagado) + '</td>' +
-                '<td class="pr-num">' + (total ? bs(Math.max(0, total - pagado)) : '-') + '</td>' +
-                '<td>' + (f.length ? f.map(function (t) { return '<span class="pr-chip falta">' + esc(t) + '</span>'; }).join('')
-                                   : '<span class="pr-chip ok">Completo</span>') + '</td>' +
-                '<td class="text-right"><button type="button" class="pr-btn pr-abrir">' +
-                    (i.idInscripcion == abierto ? '<i class="fa fa-chevron-up"></i> Cerrar' : '<i class="fa fa-pen"></i> Completar') + '</button></td>' +
-                '</tr>';
-            if (i.idInscripcion == abierto) html += '<tr class="pr-editor-fila"><td colspan="6" class="pr-editor-celda">' + editorHtml(i) + '</td></tr>';
-        });
-        html += '</tbody></table></div>';
-        $('#prResultado').html(html);
-        if (abierto) pintarFotosNuevas();
+        $('#prLista').html(lista.map(function (i) {
+            var e = estadoDe(i);
+            var estado = e.debe ? '<div class="pr-item-estado debe">Debe ' + bs(e.debe) + '<small>' + esc(textoFalta(e)) + '</small></div>'
+                : e.pendiente ? '<div class="pr-item-estado debe">' + esc(textoFalta(e)) + '</div>'
+                : '<div class="pr-item-estado ok"><i class="fa fa-check-circle"></i> Al día</div>';
+            return '<button type="button" class="pr-item' + (i.idInscripcion == abierto ? ' activo' : '') + '" data-id="' + i.idInscripcion + '">' +
+                '<div class="pr-item-datos"><strong>' + esc(nombre(i)) + '</strong><small>C.I. ' + esc(ci(i)) + '</small>' +
+                    (i.Historica ? '<span class="pr-marca masiva" title="Subido por la carga masiva (Excel)">Excel</span>' : '') +
+                    (i.EstadoInscripcion === 'ABANDONO' ? '<span class="pr-marca abandono">Abandono</span>' : '') + '</div>' +
+                estado + '</button>';
+        }).join(''));
     }
 
-    // ---------- Editor ----------
+    // ---------- Formulario ----------
     function celdaFoto(clave, tieneFoto, urlFoto, esPdf) {
         return '<div class="pr-foto" data-clave="' + clave + '">' +
-            (tieneFoto && esPdf ? '<a href="' + urlFoto + '" target="_blank" rel="noopener" class="pr-btn" title="Ver el PDF del voucher"><i class="fa fa-file-pdf"></i> PDF</a>' :
-             tieneFoto ? '<img src="' + urlFoto + '&thumb=1&v=' + Date.now() + '" data-url="' + urlFoto + '" alt="Foto del voucher">' : '<span class="pr-sin-foto">Sin foto</span>') +
+            (tieneFoto && esPdf ? '<a href="' + urlFoto + '" target="_blank" rel="noopener" class="pr-pdf" title="Ver PDF">PDF</a>' :
+             tieneFoto ? '<img src="' + urlFoto + '&thumb=1&v=' + Date.now() + '" data-url="' + urlFoto + '" alt="Voucher" title="Ver foto">' : '') +
             '<input type="file" accept="image/*" id="prFoto_' + clave + '">' +
-            '<label for="prFoto_' + clave + '" class="pr-btn"><i class="fa fa-camera"></i> ' + (tieneFoto ? 'Cambiar' : 'Subir') + '</label>' +
+            '<label for="prFoto_' + clave + '" class="' + (tieneFoto ? '' : 'falta') + '" title="' + (tieneFoto ? 'Cambiar foto' : 'Subir foto del voucher') + '"><i class="fa fa-camera"></i></label>' +
             '</div>';
     }
+    function campoVoucher(voucher, obligatorio) {
+        return '<input type="text" class="form-control pr-voucher" data-voucher-partes value="' + (sinVoucher(voucher) ? '' : esc(voucher)) + '"' +
+            ' placeholder="' + (obligatorio ? 'N° de voucher' : 'Sin voucher') + '">';
+    }
+    function botonQuitar(titulo) {
+        return '<button type="button" class="pr-icono pr-quitar" title="' + titulo + '"><i class="fa fa-trash-alt"></i></button>';
+    }
 
-    function filaCuota(c, n, historica) {
+    function filaCuota(c, n, i) {
         var clave = c.Idpagomodulo ? 'c' + c.Idpagomodulo : 'n' + (++consecutivo);
-        var conOrden = !!c.IdOrdenPago;
         return '<tr data-id="' + (c.Idpagomodulo || '') + '" data-clave="' + clave + '">' +
             '<td class="pr-n">' + n + '</td>' +
-            '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto" value="' + (c.Monto != null ? num(c.Monto).toFixed(2) : '') + '"></td>' +
+            '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto" placeholder="0.00" value="' + (c.Monto != null ? num(c.Monto).toFixed(2) : '') + '"></td>' +
             '<td class="pr-c-fecha"><input type="date" class="form-control pr-fecha" max="' + hoy() + '" value="' + esc(String(c.FechaPago || '').slice(0, 10)) + '"></td>' +
-            '<td><input type="text" class="form-control pr-voucher" data-voucher-partes value="' + (sinVoucher(c.Voucher) ? '' : esc(c.Voucher)) + '"' +
-                (sinVoucher(c.Voucher) ? ' placeholder="Sin voucher"' : '') + '></td>' +
+            '<td>' + campoVoucher(c.Voucher, !i.Historica) + '</td>' +
             '<td class="pr-c-foto">' + celdaFoto(clave, !!c.TieneFoto, c.Idpagomodulo ? 'ajax/obtener-voucher-imagen.php?id=' + c.Idpagomodulo : '') + '</td>' +
-            '<td class="pr-c-quitar">' + (historica && !conOrden
-                ? '<button type="button" class="pr-btn peligro pr-quitar" title="Quitar esta cuota"><i class="fa fa-trash"></i></button>' : '') + '</td>' +
+            '<td class="pr-c-quitar">' + (!c.IdOrdenPago ? botonQuitar('Quitar cuota') : '') + '</td>' +
             '</tr>';
     }
-
     // Pago de clínica: claves "cl…" (las fotos se envían como foto_clinica_<clave>)
-    function filaClinica(c, n, historica) {
+    function filaClinica(c, n, i) {
         var clave = c.IdPagoClinica ? 'clk' + c.IdPagoClinica : 'cln' + (++consecutivo);
-        var quitar = historica && (!c.IdPagoClinica || c.DeCargaRapida);
         return '<tr data-tipo="clinica" data-id="' + (c.IdPagoClinica || '') + '" data-clave="' + clave + '">' +
             '<td class="pr-n">' + n + '</td>' +
-            '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto-clinica" value="' + (c.Monto != null ? num(c.Monto).toFixed(2) : '') + '"></td>' +
+            '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto-clinica" placeholder="0.00" value="' + (c.Monto != null ? num(c.Monto).toFixed(2) : '') + '"></td>' +
             '<td class="pr-c-fecha"><input type="date" class="form-control pr-fecha" max="' + hoy() + '" value="' + esc(String(c.FechaPago || '').slice(0, 10)) + '"></td>' +
-            '<td><input type="text" class="form-control pr-voucher" data-voucher-partes value="' + (sinVoucher(c.Voucher) ? '' : esc(c.Voucher)) + '"' +
-                (sinVoucher(c.Voucher) ? ' placeholder="Sin voucher"' : '') + '>' +
-                (c.NumeroOrden ? '<small class="text-muted">Orden ' + esc(c.NumeroOrden) + '</small>' : '') + '</td>' +
+            '<td>' + campoVoucher(c.Voucher, !i.Historica) + (c.NumeroOrden ? '<span class="pr-orden">Orden ' + esc(c.NumeroOrden) + '</span>' : '') + '</td>' +
             '<td class="pr-c-foto">' + celdaFoto(clave, !!c.TieneFoto, c.IdPagoClinica ? 'ajax/obtener-voucher-clinica.php?id=' + c.IdPagoClinica : '', !!c.EsPdf) + '</td>' +
-            '<td class="pr-c-quitar">' + (quitar ? '<button type="button" class="pr-btn peligro pr-quitar" title="Quitar este pago de clínica"><i class="fa fa-trash"></i></button>' : '') + '</td>' +
+            '<td class="pr-c-quitar">' + (!c.IdPagoClinica || c.DeCargaRapida ? botonQuitar('Quitar pago de clínica') : '') + '</td>' +
             '</tr>';
     }
-
-    // Sección Clínicas: si el programa cobra clínicas o el estudiante ya tiene pagos de clínica
-    function seccionClinicas(i) {
-        var clinicas = i.Clinicas || [];
-        if (!(datos.programa.TieneClinica || clinicas.length)) return '';
-        var filas = clinicas.map(function (c, k) { return filaClinica(c, k + 1, i.Historica); }).join('');
-        return '<h4><i class="fa fa-tooth"></i> Pagos de clínica <span class="text-muted" style="font-weight:400">(no cuentan para el saldo del programa)</span></h4>' +
-            '<table class="pr-subtabla" id="prClinicas"><thead><tr><th>N°</th><th class="pr-c-monto">Monto</th><th class="pr-c-fecha">Fecha de pago</th><th>N° de voucher</th><th class="pr-c-foto">Foto</th><th class="pr-c-quitar"></th></tr></thead>' +
-            '<tbody>' + (filas || '<tr class="pr-sin-clinicas"><td colspan="6" class="text-center text-muted">Sin pagos de clínica</td></tr>') + '</tbody></table>' +
-            (i.Historica
-                ? '<div style="margin-top:8px"><button type="button" class="pr-btn" id="prAgregarClinica"><i class="fa fa-plus"></i> Agregar pago de clínica</button></div>'
-                : '<p class="pr-nota"><i class="fa fa-info-circle"></i> Los pagos de clínica nuevos de este estudiante se registran con su orden de clínica (Matriculados). Aquí se corrigen los ya confirmados.</p>');
+    function cabeceraFilas() {
+        return '<thead><tr><th></th><th>Monto (Bs.)</th><th>Fecha de pago</th><th>N° de voucher</th><th>Foto</th><th></th></tr></thead>';
     }
 
-    function editorHtml(i) {
+    function pintarFormulario() {
+        var i = inscripcionAbierta();
+        if (!i) {
+            $('#prFormulario').html('<div class="pr-vacio"><i class="fa fa-hand-point-left"></i>Elija un estudiante</div>');
+            return;
+        }
+        var e = estadoDe(i);
         var cuotas = i.Cuotas || [];
-        var filas = cuotas.map(function (c, k) { return filaCuota(c, k + 1, i.Historica); }).join('');
-        if (i.Historica && !cuotas.length) filas += filaCuota({ FechaPago: '' }, 1, true);
-        var conMatricula = num(i.MontoMatricula) > 0 || i.Historica;
-        return '<div class="pr-editor" data-id="' + i.idInscripcion + '">' +
-            '<div class="pr-editor-cabeza">' +
-                (i.Historica
-                    ? '<div class="pr-campo"><label for="prTotal">Total a pagar del programa (Bs.)</label>' +
-                      '<input type="number" step="0.01" min="0" class="form-control" id="prTotal" style="width:170px" value="' + num(i.TotalPagar).toFixed(2) + '"></div>'
-                    : '<div class="pr-campo"><label>Total a pagar del programa</label><strong style="line-height:34px">' + (num(i.TotalPagar) ? bs(i.TotalPagar) : 'Sin plan de pago') + '</strong></div>') +
-                '<div class="pr-campo"><label>Pagado / saldo</label><span style="line-height:34px" id="prResumenSaldo"></span></div>' +
+        var filasCuotas = cuotas.map(function (c, k) { return filaCuota(c, k + 1, i); }).join('');
+        if (!cuotas.length) filasCuotas = filaCuota({}, 1, i);
+        var faltanCuotas = Math.max(1, (parseInt(i.NumeroCuotas, 10) || 1) - cuotas.length);
+        if (!conMatricula(i) && pestana === 'matricula') pestana = 'cuotas';
+        if (!conClinica(i) && pestana === 'clinica') pestana = 'cuotas';
+
+        var pestanas = [{ id: 'cuotas', texto: 'Cuotas', cuenta: cuotas.length, punto: e.cuotasFalta }];
+        if (conMatricula(i)) pestanas.push({ id: 'matricula', texto: 'Matrícula', punto: e.matricula });
+        if (conClinica(i)) pestanas.push({ id: 'clinica', texto: 'Clínica', cuenta: (i.Clinicas || []).length, punto: e.clinicaFalta });
+
+        $('#prFormulario').html(
+            '<div class="pr-form-cabeza">' +
+                '<div class="pr-form-nombre"><h3>' + esc(nombre(i)) + '</h3><span>C.I. ' + esc(ci(i)) + '</span>' +
+                    (i.Historica ? '<span class="pr-marca masiva">Excel</span>' : '') +
+                    (i.EstadoInscripcion === 'ABANDONO' ? '<span class="pr-marca abandono">Abandono</span>' : '') + '</div>' +
+                '<div class="pr-resumen">' +
+                    '<div class="pr-resumen-cifra"><small>Pagado</small><b id="prPagado">-</b></div>' +
+                    '<div class="pr-resumen-cifra"><small>Total</small>' + (i.Historica
+                        ? '<input type="number" step="0.01" min="0" id="prTotal" value="' + num(i.TotalPagar).toFixed(2) + '" title="Total a pagar del programa">'
+                        : '<b>' + (num(i.TotalPagar) ? bs(i.TotalPagar) : '—') + '</b>') + '</div>' +
+                    '<div class="pr-resumen-cifra" id="prSaldoCaja"><small>Debe</small><b id="prSaldo">-</b></div>' +
+                    '<div class="pr-barra"><span id="prBarra" style="width:0"></span></div>' +
+                '</div>' +
+                (i.OrdenesPendientes ? '<span class="pr-aviso" title="Si registra aquí ese mismo pago, anule o valide la orden en Matriculados."><i class="fa fa-exclamation-triangle"></i> ' +
+                    plural(i.OrdenesPendientes, 'orden de cuota pendiente', 'órdenes de cuota pendientes') + '</span>' : '') +
             '</div>' +
-            (conMatricula
-                ? '<h4><i class="fa fa-id-card"></i> Matrícula</h4>' +
-                  '<table class="pr-subtabla" id="prMatricula"><thead><tr><th></th><th class="pr-c-monto">Monto</th><th class="pr-c-fecha">Fecha de pago</th><th>N° de voucher</th><th class="pr-c-foto">Foto</th><th class="pr-c-quitar"></th></tr></thead><tbody>' +
-                  '<tr><td class="pr-n">M</td>' +
-                  '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto" value="' + (num(i.MontoMatricula) > 0 ? num(i.MontoMatricula).toFixed(2) : '') + '"></td>' +
-                  '<td class="pr-c-fecha"><input type="date" class="form-control pr-fecha" max="' + hoy() + '" value="' + esc(String(i.FechaInscripcion || '').slice(0, 10)) + '"></td>' +
-                  '<td><input type="text" class="form-control pr-voucher" data-voucher-partes value="' + (sinVoucher(i.VoucherMatricula) ? '' : esc(i.VoucherMatricula)) + '"' + (sinVoucher(i.VoucherMatricula) ? ' placeholder="Sin voucher"' : '') + '></td>' +
-                  '<td class="pr-c-foto">' + celdaFoto('matricula', i.FotoMatricula, 'ajax/obtener-foto-matricula.php?idInscripcion=' + i.idInscripcion) + '</td><td></td></tr>' +
-                  '</tbody></table>'
-                : '') +
-            '<h4><i class="fa fa-list-ol"></i> Cuotas pagadas</h4>' +
-            '<table class="pr-subtabla" id="prCuotas"><thead><tr><th>N°</th><th class="pr-c-monto">Monto</th><th class="pr-c-fecha">Fecha de pago</th><th>N° de voucher</th><th class="pr-c-foto">Foto</th><th class="pr-c-quitar"></th></tr></thead>' +
-            '<tbody>' + (filas || '<tr class="pr-sin-cuotas"><td colspan="6" class="text-center text-muted">Sin cuotas pagadas</td></tr>') + '</tbody></table>' +
-            (i.Historica ? '' : '<p class="pr-nota"><i class="fa fa-info-circle"></i> Las cuotas nuevas de este estudiante se registran con su orden de pago (Matriculados). Aquí se corrigen las ya pagadas.</p>') +
-            seccionClinicas(i) +
-            '<div class="pr-error" id="prError" style="display:none"></div>' +
-            '<div class="pr-acciones">' +
-                '<div class="pr-grupo">' + (i.Historica
-                    ? '<button type="button" class="pr-btn" id="prAgregar"><i class="fa fa-plus"></i> Agregar cuota</button>' +
-                      '<span class="pr-repartir">o repartir el saldo en <input type="number" min="1" max="36" class="form-control" id="prNCuotas" value="1"> cuotas ' +
-                      '<button type="button" class="pr-btn" id="prRepartir"><i class="fa fa-magic"></i> Crear</button></span>'
-                    : '') + '</div>' +
-                '<div class="pr-grupo">' +
-                    '<button type="button" class="pr-btn pr-cancelar">Cancelar</button>' +
-                    '<button type="button" class="pr-btn primario" id="prGuardar"><i class="fa fa-save"></i> Guardar</button>' +
-                    '<button type="button" class="pr-btn primario" id="prGuardarSiguiente"><i class="fa fa-forward"></i> Guardar y siguiente</button>' +
+            '<div class="pr-pestanas">' + pestanas.map(function (p) {
+                return '<button type="button" data-pestana="' + p.id + '" class="' + (p.id === pestana ? 'activo' : '') + '">' + p.texto +
+                    (p.cuenta != null ? '<span class="pr-cuenta">' + p.cuenta + '</span>' : '') + (p.punto ? '<span class="pr-punto" title="Faltan datos"></span>' : '') + '</button>';
+            }).join('') + '</div>' +
+
+            // Cuotas
+            '<div class="pr-panel' + (pestana === 'cuotas' ? ' activo' : '') + '" data-panel="cuotas">' +
+                '<table class="pr-filas" id="prCuotas">' + cabeceraFilas() + '<tbody>' + filasCuotas + '</tbody></table>' +
+                '<div class="pr-agregar">' +
+                    '<button type="button" class="pr-btn-agregar" id="prAgregar"><i class="fa fa-plus"></i> Agregar cuota</button>' +
+                    '<span class="pr-llenar" title="Crea las cuotas con el saldo repartido en partes iguales"><button type="button" id="prRepartir"><i class="fa fa-bolt"></i> Repartir saldo en</button>' +
+                        '<input type="number" min="1" max="36" id="prNCuotas" value="' + faltanCuotas + '"> cuotas</span>' +
                 '</div>' +
             '</div>' +
-        '</div>';
+
+            // Matrícula
+            (conMatricula(i) ? '<div class="pr-panel' + (pestana === 'matricula' ? ' activo' : '') + '" data-panel="matricula">' +
+                '<table class="pr-filas" id="prMatricula">' + cabeceraFilas() + '<tbody><tr>' +
+                    '<td class="pr-n"><i class="fa fa-id-card"></i></td>' +
+                    '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto" placeholder="0.00" value="' + (num(i.MontoMatricula) > 0 ? num(i.MontoMatricula).toFixed(2) : '') + '"></td>' +
+                    '<td class="pr-c-fecha"><input type="date" class="form-control pr-fecha" max="' + hoy() + '" value="' + esc(String(i.FechaInscripcion || '').slice(0, 10)) + '"></td>' +
+                    '<td>' + campoVoucher(i.VoucherMatricula, !i.Historica) + '</td>' +
+                    '<td class="pr-c-foto">' + celdaFoto('matricula', i.FotoMatricula, 'ajax/obtener-foto-matricula.php?idInscripcion=' + i.idInscripcion) + '</td><td></td>' +
+                '</tr></tbody></table>' +
+            '</div>' : '') +
+
+            // Clínica
+            (conClinica(i) ? '<div class="pr-panel' + (pestana === 'clinica' ? ' activo' : '') + '" data-panel="clinica">' +
+                '<table class="pr-filas" id="prClinicas">' + cabeceraFilas() + '<tbody>' +
+                    ((i.Clinicas || []).map(function (c, k) { return filaClinica(c, k + 1, i); }).join('') || '') + '</tbody></table>' +
+                ((i.Clinicas || []).length ? '' : '<div class="pr-vacio-tabla" id="prSinClinicas">Sin pagos de clínica</div>') +
+                '<div class="pr-agregar"><button type="button" class="pr-btn-agregar" id="prAgregarClinica"><i class="fa fa-plus"></i> Agregar pago de clínica</button></div>' +
+            '</div>' : '') +
+
+            '<div class="pr-error" id="prError" style="display:none"></div>' +
+            '<div class="pr-form-pie">' +
+                '<button type="button" class="pr-btn" id="prGuardar"><i class="fa fa-save"></i> Guardar</button>' +
+                '<button type="button" class="pr-btn primario" id="prGuardarSiguiente">Guardar y siguiente <i class="fa fa-arrow-right"></i></button>' +
+            '</div>');
+        pintarFotosNuevas();
+        renumerar();
     }
 
-    function inscripcionAbierta() {
-        return datos ? datos.inscritos.filter(function (i) { return i.idInscripcion == abierto; })[0] : null;
-    }
-
-    function abrirEditor(id) {
+    function abrir(id) {
         abierto = id;
         cambios = false;
         fotosNuevas = {};
         borradas = {};
         borradasClinicas = {};
-        pintarLista();
-        renumerar();
-        var $fila = $('.pr-fila[data-id="' + id + '"]');
-        if ($fila.length) $('html, body').animate({ scrollTop: $fila.offset().top - 90 }, 200);
-        $('.pr-editor .pr-monto:first').trigger('focus');
-    }
-    function cerrarEditor() {
-        abierto = null;
-        cambios = false;
-        fotosNuevas = {};
-        borradas = {};
-        borradasClinicas = {};
+        $('.pr-item').removeClass('activo').filter('[data-id="' + id + '"]').addClass('activo');
+        pintarFormulario();
+        var $primero = $('#prFormulario .pr-panel.activo input:not([type=file])').filter(function () { return !this.value; }).first();
+        ($primero.length ? $primero : $('#prFormulario .pr-panel.activo .pr-monto').first()).trigger('focus');
+        if (window.innerWidth < 992) $('html, body').animate({ scrollTop: $('#prFormulario').offset().top - 80 }, 200);
     }
 
-    // N° de cada cuota y resumen pagado/saldo mientras se escribe
+    // N° de cada fila y resumen pagado / debe mientras se escribe
     function renumerar() {
         var n = 0, pagado = 0;
         $('#prCuotas tbody tr[data-clave]').each(function () {
             var borrada = $(this).hasClass('pr-borrada');
-            if (!borrada) {
-                n++;
-                pagado += num($(this).find('.pr-monto').val());
-            }
+            if (!borrada) { n++; pagado += num($(this).find('.pr-monto').val()); }
             $(this).find('.pr-n').text(borrada ? '–' : n);
         });
         var nc = 0;
@@ -294,21 +320,27 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!borrada) nc++;
             $(this).find('.pr-n').text(borrada ? '–' : nc);
         });
+        $('.pr-pestanas [data-pestana="cuotas"] .pr-cuenta').text(n);
+        $('.pr-pestanas [data-pestana="clinica"] .pr-cuenta').text(nc);
         var i = inscripcionAbierta();
         if (!i) return;
         var total = i.Historica ? num($('#prTotal').val()) : num(i.TotalPagar);
         var saldo = total - pagado;
-        $('#prResumenSaldo').html(bs(pagado) + ' / ' + (total ? '<b style="color:' + (saldo < -0.009 ? '#b91c1c' : saldo > 0.009 ? '#b45309' : '#15803d') + '">' +
-            (saldo < -0.009 ? 'pasa el total por ' + bs(-saldo) : bs(saldo)) + '</b>' : '-'));
+        $('#prPagado').text(bs(pagado));
+        $('#prSaldoCaja').removeClass('debe ok pasa').addClass(!total ? '' : saldo < -0.009 ? 'pasa' : saldo > 0.009 ? 'debe' : 'ok')
+            .find('small').text(saldo < -0.009 ? 'Pasa el total' : 'Debe');
+        $('#prSaldo').html(!total ? '—' : saldo < -0.009 ? bs(-saldo) : saldo > 0.009 ? bs(saldo) : '<i class="fa fa-check-circle"></i> 0');
+        $('#prBarra').css('width', total ? Math.min(100, pagado / total * 100) + '%' : '0');
     }
 
-    function agregarFila(monto, fecha) {
-        var $tbody = $('#prCuotas tbody');
-        $tbody.find('.pr-sin-cuotas').remove();
-        var $fila = $(filaCuota({ Monto: monto == null ? null : monto, FechaPago: fecha || '' }, 0, true));
-        $tbody.append($fila);
-        renumerar();
+    function agregarCuota(monto) {
+        var i = inscripcionAbierta();
+        var $fila = $(filaCuota({ Monto: monto == null ? null : monto }, 0, i));
+        $('#prCuotas tbody').append($fila);
         return $fila;
+    }
+    function filaVacia() {
+        return !$(this).attr('data-id') && !num($(this).find('.pr-monto').val()) && !$(this).find('.pr-fecha').val() && !$(this).find('.pr-voucher').val();
     }
 
     // Foto elegida: se achica a JPG (máx. 1600 px) y se muestra la vista previa
@@ -336,12 +368,13 @@ document.addEventListener('DOMContentLoaded', function () {
     function pintarFotosNuevas() {
         Object.keys(fotosNuevas).forEach(function (clave) {
             var $c = $('.pr-foto[data-clave="' + clave + '"]');
-            $c.find('img, .pr-sin-foto, .pr-nueva').remove();
-            $c.prepend('<img src="' + URL.createObjectURL(fotosNuevas[clave]) + '" alt="Foto nueva"><span class="pr-nueva">Nueva</span>');
+            $c.find('img, .pr-pdf').remove();
+            $c.find('label').removeClass('falta').attr('title', 'Cambiar foto');
+            $c.prepend('<img src="' + URL.createObjectURL(fotosNuevas[clave]) + '" alt="Foto nueva" title="Foto nueva">');
         });
     }
 
-    // Datos del editor para enviar
+    // ---------- Guardar ----------
     function leerEditor() {
         var i = inscripcionAbierta();
         var d = { cuotas: [], borrar: Object.keys(borradas), clinicas: [], borrarClinicas: Object.keys(borradasClinicas) };
@@ -382,28 +415,32 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 avisar('success', r.mensaje);
                 var idGuardado = i.idInscripcion;
-                cerrarEditor();
+                // Orden de la lista antes de recargar: "siguiente" es el que venía después
+                var antes = visibles().map(function (x) { return x.idInscripcion; });
+                cambios = false;
                 cargar(true).done(function () {
-                    if (!siguiente || !datos) return;
-                    // El próximo (en el orden de la lista) que todavía tenga datos faltantes
-                    var lista = datos.inscritos.filter(function (x) { return delEstado(x) || x.idInscripcion == idGuardado; });
-                    var desde = lista.findIndex(function (x) { return x.idInscripcion == idGuardado; });
-                    for (var k = 1; k <= lista.length; k++) {
-                        var x = lista[(desde + k) % lista.length];
-                        if (x.idInscripcion != idGuardado && faltantes(x).length) { abrirEditor(x.idInscripcion); return; }
-                    }
-                    avisar('success', 'No quedan estudiantes con datos faltantes en este programa');
+                    if (!datos) return;
+                    if (!siguiente) { abrir(idGuardado); pintarLista(); return; }
+                    var desde = antes.indexOf(idGuardado);
+                    var orden = antes.slice(desde + 1).concat(antes.slice(0, Math.max(0, desde)));
+                    var proximo = orden.filter(function (id) {
+                        var x = datos.inscritos.filter(function (y) { return y.idInscripcion == id; })[0];
+                        return x && estadoDe(x).pendiente;
+                    })[0];
+                    if (proximo) { abrir(proximo); pintarLista(); return; }
+                    abierto = null;
+                    pintarLista();
+                    pintarFormulario();
+                    avisar('success', '¡Programa al día!', 'No quedan estudiantes pendientes');
                 });
             })
             .fail(function () {
-                $('#prError').text('No se pudo guardar (revise la conexión e intente de nuevo).').show();
+                $('#prError').text('No se pudo guardar. Revise la conexión e intente de nuevo.').show();
                 $botones.prop('disabled', false);
             });
     }
 
-    // ---------- Eventos ----------
-    // Programa con buscador (Select2): se busca por nombre, versión, código o sede
-    // Sede, Grado y Estado: Select2 como los demás selects del sistema (Matriculados)
+    // ---------- Selects ----------
     var idiomaSelect2 = { noResults: function () { return 'No se encontraron resultados'; }, searching: function () { return 'Buscando...'; } };
     if ($.fn.select2) {
         $('.pr-select2').select2({ width: '100%', language: idiomaSelect2 });
@@ -411,26 +448,22 @@ document.addEventListener('DOMContentLoaded', function () {
             width: '100%',
             placeholder: 'Elija el programa...',
             language: { noResults: function () { return 'No se encontraron programas'; }, searching: function () { return 'Buscando...'; } },
-            // El código del programa, pequeño y gris debajo del nombre (como en Matriculados)
             templateResult: function (opcion) {
                 var codigo = opcion.element ? $(opcion.element).attr('data-codigo') : '';
                 if (!codigo) return opcion.text;
                 return $('<span>').text(opcion.text).append($('<small class="pr-opcion-codigo">').text(codigo));
             },
+            // Nombre, versión, código o sede; todas las palabras, en cualquier orden
             matcher: function (params, data) {
                 var buscado = $.trim(params.term || '').toUpperCase();
                 if (!buscado) return data;
                 var $op = $(data.element || []);
                 var texto = (data.text + ' ' + ($op.attr('data-codigo') || '') + ' ' + ($op.attr('data-sede') || '')).toUpperCase();
-                // Todas las palabras escritas, en cualquier orden
                 return buscado.split(/\s+/).every(function (p) { return texto.indexOf(p) !== -1; }) ? data : null;
             }
         });
     }
-    $('#prPrograma').on('change', function () { cargar(false); });
-
-    // Sede y grado: la lista de programas muestra solo los de esa sede y ese grado (las
-    // opciones se guardan al cargar y se vuelven a armar; Select2 no oculta opciones sueltas)
+    // Sede y grado acotan la lista de programas (Select2 no oculta opciones sueltas: se rearma)
     var $opcionesPrograma = $('#prPrograma option').clone();
     function programasDelFiltro() {
         var sede = $('#prSede').val() || '', grado = $('#prGrado').val() || '';
@@ -443,68 +476,75 @@ document.addEventListener('DOMContentLoaded', function () {
         $sel.val(sigue ? elegido : '').trigger('change.select2');
         return sigue;
     }
+    function puedeSalir() {
+        return !cambios || confirm('Hay cambios sin guardar. ¿Continuar sin guardarlos?');
+    }
+
+    // ---------- Eventos ----------
+    $('#prPrograma').on('change', function () { cambios = false; cargar(false); });
     $('#prSede, #prGrado').on('change', function () {
         guardarEstado();
-        // Si el programa elegido no es de esa sede o grado, se quita (y la lista con él)
         if (!programasDelFiltro() && datos) cargar(false);
     });
-    $('#prEstado').on('change', function () { guardarEstado(); if (!abierto) pintarLista(); });
-    // Con un estudiante abierto no se vuelve a dibujar la lista (se perdería lo escrito):
-    // el filtro se aplica al guardar o cerrar
-    $('#prBuscar').on('input', function () { guardarEstado(); if (!abierto) pintarLista(); });
-    $('#prSoloFaltan').on('change', function () { guardarEstado(); if (!abierto) pintarLista(); });
+    $('#prEstado').on('change', function () { guardarEstado(); pintarLista(); });
 
     $('#prResultado')
-        .on('click', '.pr-abrir', function () {
-            var id = $(this).closest('.pr-fila').attr('data-id');
-            if (abierto == id) { cerrarEditor(); pintarLista(); return; }
-            if (abierto && cambios && !confirm('Hay un estudiante abierto. ¿Abrir otro sin guardar sus cambios?')) return;
-            abrirEditor(id);
+        // Lista
+        .on('input', '#prBuscar', function () { buscarGuardado = this.value; guardarEstado(); pintarLista(); })
+        .on('click', '#prSegmentos button', function () { vista = $(this).attr('data-vista'); guardarEstado(); pintarLista(); })
+        .on('click', '.pr-item', function () {
+            var id = $(this).attr('data-id');
+            if (id == abierto || !puedeSalir()) return;
+            abrir(id);
         })
-        .on('click', '.pr-cancelar', function () { cerrarEditor(); pintarLista(); })
+        // Pestañas
+        .on('click', '.pr-pestanas button', function () {
+            pestana = $(this).attr('data-pestana');
+            $('.pr-pestanas button').removeClass('activo').filter(this).addClass('activo');
+            $('.pr-panel').removeClass('activo').filter('[data-panel="' + pestana + '"]').addClass('activo');
+        })
+        // Filas
         .on('click', '#prAgregar', function () {
             var $ultima = $('#prCuotas tbody tr[data-clave]').not('.pr-borrada').last();
-            agregarFila(null, '').find('.pr-monto').val($ultima.find('.pr-monto').val() || '').trigger('focus');
-            renumerar();
-        })
-        .on('click', '#prAgregarClinica', function () {
-            var $tbody = $('#prClinicas tbody');
-            $tbody.find('.pr-sin-clinicas').remove();
-            var $fila = $(filaClinica({ FechaPago: '' }, 0, true));
-            $tbody.append($fila);
+            var $fila = agregarCuota(num($ultima.find('.pr-monto').val()) || null);
             renumerar();
             cambios = true;
-            $fila.find('.pr-monto-clinica').trigger('focus');
+            $fila.find('.pr-fecha').trigger('focus');
         })
         .on('click', '#prRepartir', function () {
             var i = inscripcionAbierta();
             var n = Math.max(1, Math.min(36, parseInt($('#prNCuotas').val(), 10) || 1));
+            $('#prCuotas tbody tr[data-clave]').filter(filaVacia).remove();
             var pagado = 0;
             $('#prCuotas tbody tr[data-clave]').not('.pr-borrada').each(function () { pagado += num($(this).find('.pr-monto').val()); });
             var saldo = Math.round(((i.Historica ? num($('#prTotal').val()) : num(i.TotalPagar)) - pagado) * 100) / 100;
-            // Una fila nueva vacía (la que aparece sola) se reemplaza
-            $('#prCuotas tbody tr[data-clave]').filter(function () {
-                return !$(this).attr('data-id') && !num($(this).find('.pr-monto').val()) && !$(this).find('.pr-fecha').val() && !$(this).find('.pr-voucher').val();
-            }).remove();
-            if (saldo <= 0) { avisar('info', 'No queda saldo por repartir'); renumerar(); return; }
+            if (saldo <= 0) { avisar('info', 'No hay saldo por repartir'); renumerar(); return; }
             var base = Math.floor(saldo / n * 100) / 100;
-            for (var k = 0; k < n; k++) {
-                agregarFila(k === n - 1 ? Math.round((saldo - base * (n - 1)) * 100) / 100 : base, '');
-            }
+            for (var k = 0; k < n; k++) agregarCuota(k === n - 1 ? Math.round((saldo - base * (n - 1)) * 100) / 100 : base);
             renumerar();
+            cambios = true;
             $('#prCuotas tbody tr[data-clave]').not('.pr-borrada').eq(-n).find('.pr-fecha').trigger('focus');
+        })
+        .on('click', '#prAgregarClinica', function () {
+            $('#prSinClinicas').remove();
+            var $fila = $(filaClinica({}, 0, inscripcionAbierta()));
+            $('#prClinicas tbody').append($fila);
+            renumerar();
+            cambios = true;
+            $fila.find('.pr-monto-clinica').trigger('focus');
         })
         .on('click', '.pr-quitar', function () {
             var $f = $(this).closest('tr');
             var id = $f.attr('data-id');
+            cambios = true;
             if (!id) { delete fotosNuevas[$f.attr('data-clave')]; $f.remove(); renumerar(); return; }
             // Una registrada se marca (se quita al guardar); otro clic la recupera
             var marcadas = $f.attr('data-tipo') === 'clinica' ? borradasClinicas : borradas;
-            if (marcadas[id]) { delete marcadas[id]; $f.removeClass('pr-borrada'); }
-            else { marcadas[id] = true; $f.addClass('pr-borrada'); }
+            if (marcadas[id]) { delete marcadas[id]; $f.removeClass('pr-borrada'); $(this).attr('title', 'Quitar'); }
+            else { marcadas[id] = true; $f.addClass('pr-borrada'); $(this).attr('title', 'Recuperar'); }
             renumerar();
         })
-        .on("input change", ".pr-editor input", function () { cambios = true; })
+        .on('input change', '#prFormulario input', function () { cambios = true; })
         .on('input change', '.pr-monto, #prTotal', renumerar)
         .on('change', '.pr-foto input[type=file]', function () {
             var archivo = this.files && this.files[0];
@@ -513,6 +553,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!archivo) return;
             achicarFoto(archivo).done(function (blob) {
                 fotosNuevas[clave] = blob;
+                cambios = true;
                 pintarFotosNuevas();
             }).fail(function (m) { avisar('warning', m); });
         })
@@ -520,11 +561,11 @@ document.addEventListener('DOMContentLoaded', function () {
             var url = $(this).attr('data-url') || $(this).attr('src');
             if (url) window.open(url, '_blank');
         })
-        // Enter en un campo pasa al siguiente (más rápido que el mouse); en el último, guarda
-        .on('keydown', '.pr-editor input:not([type=file])', function (e) {
-            if (e.key !== 'Enter') return;
+        // Enter pasa al siguiente campo de la pestaña; en el último, guarda y pasa al siguiente estudiante
+        .on('keydown', '#prFormulario input:not([type=file])', function (e) {
+            if (e.key !== 'Enter' || this.id === 'prBuscar') return;
             e.preventDefault();
-            var $campos = $('.pr-editor input:visible').not('[type=file]');
+            var $campos = $('#prFormulario .pr-panel.activo input:visible, #prTotal').not('[type=file]');
             var k = $campos.index(this);
             if (k >= 0 && k < $campos.length - 1) $campos.eq(k + 1).trigger('focus').trigger('select');
             else guardar(true);
@@ -532,19 +573,24 @@ document.addEventListener('DOMContentLoaded', function () {
         .on('click', '#prGuardar', function () { guardar(false); })
         .on('click', '#prGuardarSiguiente', function () { guardar(true); });
 
-    // Al volver a la pantalla: mismo programa, búsqueda y filtro
+    // Avisar antes de salir de la página con cambios sin guardar
+    window.addEventListener('beforeunload', function (e) {
+        if (cambios) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    // ---------- Al volver a la pantalla: mismos filtros y programa ----------
     try {
-        var e = JSON.parse(sessionStorage.getItem(CLAVE_ESTADO) || 'null');
-        if (e) {
-            $('#prBuscar').val(e.buscar || '');
-            $('#prSoloFaltan').prop('checked', e.solo !== false);
+        var g = JSON.parse(sessionStorage.getItem(CLAVE_ESTADO) || 'null');
+        if (g) {
+            buscarGuardado = g.buscar || '';
+            if (['pendientes', 'aldia', 'todos'].indexOf(g.vista) !== -1) vista = g.vista;
             ['Sede', 'Grado', 'Estado'].forEach(function (n) {
-                var v = e[n.toLowerCase()];
+                var v = g[n.toLowerCase()];
                 if (v && $('#pr' + n + ' option').filter(function () { return this.value === v; }).length) $('#pr' + n).val(v).trigger('change.select2');
             });
             programasDelFiltro();
-            if (e.programa && $('#prPrograma option[value="' + e.programa + '"]').length) {
-                $('#prPrograma').val(e.programa).trigger('change.select2');
+            if (g.programa && $('#prPrograma option[value="' + g.programa + '"]').length) {
+                $('#prPrograma').val(g.programa).trigger('change.select2');
                 cargar(false);
             }
         }
