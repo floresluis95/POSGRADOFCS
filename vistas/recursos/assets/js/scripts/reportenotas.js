@@ -199,8 +199,17 @@ $(document).ready(function() {
                         html += '<td class="text-center rnt-fecha-aprob">' + celdaFechaAprobacion(modulo, programaID, calificados) + '</td>';
                         html += '<td class="text-center">';
 
+                        // Lista de asistencia del módulo (mismo PDF que en Módulos); sale aunque aún no haya notas
+                        const btnAsistencia = '<a class="btn btn-outline-success btn-sm" target="_blank" rel="noopener" ' +
+                                   'href="vistas/componentes/generar-lista-asistencia-pdf.php?moduloID=' + encodeURIComponent(modulo.Idmodulo) +
+                                   '&programaID=' + encodeURIComponent(modulo.ProgramaId || programaID) + '" ' +
+                                   'title="Lista de asistencia (PDF)">' +
+                                   '<i class="fas fa-clipboard-list"></i> Asistencia' +
+                                   '</a>';
+
                         if (calificados > 0) {
                             html += '<div class="btn-group" role="group">';
+                            html += btnAsistencia;
                             html += '<button type="button" class="btn btn-danger btn-sm btnGenerarPDF" ' +
                                    'data-modulo-id="' + modulo.Idmodulo + '" ' +
                                    'data-programa-id="' + (modulo.ProgramaId || programaID) + '" ' +
@@ -245,9 +254,12 @@ $(document).ready(function() {
                             }
                             html += '</div>';
                         } else {
+                            html += '<div class="btn-group" role="group">';
+                            html += btnAsistencia;
                             html += '<button type="button" class="btn btn-secondary btn-sm" disabled>' +
                                    '<i class="fas fa-ban"></i> Sin notas' +
                                    '</button>';
+                            html += '</div>';
                         }
 
                         html += '</td>';
