@@ -157,20 +157,23 @@ $pdf->setCellPaddings(1, 0, 1, 0);
 
 $anchoUtil = $pdf->getPageWidth() - 2 * $margen;
 $xDer = $margen + $anchoUtil;
+// El encabezado empieza más abajo para dejar libre el borde superior y poder
+// perforar la hoja sin perforar los logos ni el nombre de la institución.
+$yInicio = 22;
 
 // ---------- Encabezado institucional compacto (en cada hoja) ----------
-$encabezado = function () use ($pdf, $margen, $anchoUtil, $xDer) {
+$encabezado = function () use ($pdf, $margen, $anchoUtil, $xDer, $yInicio) {
     $logo = 15;
     $logoIzq = InstitucionModelo::LogoPdf('LOGO_IZQUIERDO');
     $logoDer = InstitucionModelo::LogoPdf('LOGO_DERECHO');
     if ($logoIzq) {
-        $pdf->Image($logoIzq, $margen, 7, $logo, $logo, '', '', '', true, 300, '', false, false, 0, 'CM');
+        $pdf->Image($logoIzq, $margen, $yInicio, $logo, $logo, '', '', '', true, 300, '', false, false, 0, 'CM');
     }
     if ($logoDer) {
-        $pdf->Image($logoDer, $xDer - $logo, 7, $logo, $logo, '', '', '', true, 300, '', false, false, 0, 'CM');
+        $pdf->Image($logoDer, $xDer - $logo, $yInicio, $logo, $logo, '', '', '', true, 300, '', false, false, 0, 'CM');
     }
     $anchoCentro = $anchoUtil - 2 * ($logo + 2);
-    $pdf->SetXY($margen + $logo + 2, 7);
+    $pdf->SetXY($margen + $logo + 2, $yInicio);
     $pdf->SetTextColor(0, 0, 0);
     $pdf->SetFont('times', 'B', 12);
     $pdf->Cell($anchoCentro, 5, InstitucionModelo::Universidad(), 0, 2, 'C');
@@ -181,7 +184,7 @@ $encabezado = function () use ($pdf, $margen, $anchoUtil, $xDer) {
     $pdf->Cell($anchoCentro, 3, InstitucionModelo::DireccionCompleta(' - ', false) . ' - ' . InstitucionModelo::Ciudad(), 0, 2, 'C', false, '', 1);
     $pdf->SetTextColor(0, 0, 0);
 
-    $y = max($pdf->GetY(), 22) + 1;
+    $y = max($pdf->GetY(), $yInicio + 15) + 1;
     $pdf->SetDrawColor(0, 0, 0);
     $pdf->SetLineWidth(0.4);
     $pdf->Line($margen, $y, $xDer, $y);
@@ -273,7 +276,7 @@ $cabeceraTabla = function () use ($pdf, $wNro, $wNombre, $wTurno, $altoCabecera,
 
 // Altura de fila: entre 6 y 9 mm para que entre una firma (se achica dentro de ese
 // rango si hay muchos estudiantes; si aun así no entran, sigue en otra hoja)
-$alturaPie = 22;                                   // indicación + firmas + fecha de impresión
+$alturaPie = 19;                                   // indicación + firmas
 $limiteHoja = $pdf->getPageHeight() - 6;
 $espacioFilas = $limiteHoja - $alturaPie - $pdf->GetY() - $altoCabecera;
 $total = max(1, count($estudiantes));
@@ -328,11 +331,6 @@ $pdf->SetFont('helvetica', 'B', 8);
 $pdf->Cell($anchoFirma, 3.5, 'DOCENTE', 0, 0, 'C');
 $pdf->SetXY($x2, $yFirma + 4.3);
 $pdf->Cell($anchoFirma, 3.5, 'DIRECTOR', 0, 0, 'C');
-
-$pdf->SetFont('helvetica', '', 6);
-$pdf->SetTextColorArray(AS_GRIS);
-$pdf->SetXY($margen, $pdf->getPageHeight() - 6);
-$pdf->Cell($anchoUtil, 3, 'Impreso el ' . date('d/m/Y H:i'), 0, 0, 'R');
 
 // ---------- Salida ----------
 try {
