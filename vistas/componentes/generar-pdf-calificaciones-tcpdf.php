@@ -281,6 +281,9 @@ $cabeceraTabla = function () use ($pdf, $w) {
     }
 };
 
+// En la columna MÓDULO solo va el número ("MÓDULO III" → "III")
+$moduloNumero = trim(preg_replace('/^\s*m(ó|o|Ó|O)dulo\s*/iu', '', $moduloCodigo));
+
 $altoFila = 7;
 $limiteHoja = $pdf->getPageHeight() - 12;
 $cabeceraTabla();
@@ -309,11 +312,11 @@ if (empty($estudiantes)) {
         // stretch=1: si un texto es más largo que la celda se comprime en vez de salirse
         $pdf->Cell($w[1], $altoFila, $nombreCompleto, 1, 0, 'L', false, '', 1);
         $pdf->Cell($w[2], $altoFila, $sigla, 1, 0, 'C', false, '', 1);
-        $pdf->Cell($w[3], $altoFila, $moduloCodigo, 1, 0, 'C', false, '', 1);
+        $pdf->Cell($w[3], $altoFila, $moduloNumero, 1, 0, 'C', false, '', 1);
         $pdf->SetFont('helvetica', 'B', 8.5);
         $pdf->Cell($w[4], $altoFila, $notaMostrar, 1, 0, 'C');
         $pdf->SetFont('helvetica', '', 8.5);
-        $pdf->Cell($w[5], $altoFila, $notaLiteral, 1, 1, 'C', false, '', 1);
+        $pdf->Cell($w[5], $altoFila, $notaLiteral, 1, 1, 'L', false, '', 1);
     }
 }
 
