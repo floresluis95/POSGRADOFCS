@@ -66,9 +66,6 @@ try {
 
     $sql = "SELECT
                 e.EstudianteID,
-                e.Ci,
-                e.Complemento,
-                e.Exp,
                 e.Nombre,
                 e.Apaterno,
                 e.Amaterno
@@ -94,7 +91,52 @@ try {
     die('Error al consultar estudiantes: ' . $e->getMessage() . ' - Línea: ' . $e->getLine());
 }
 
-// Crear instancia de TCPDF en orientación horizontal
+// Datos del módulo desde la base (los de la dirección solo si falta alguno): así el
+// nombre, el código, las fechas y el docente son siempre los guardados.
+try {
+    $stmt = $conexion->prepare("
+        SELECT m.nombremodulo, m.codigomodulo, m.FechaInicio, m.FechaFinal,
+               p.NombrePrograma, p.GradoAcademico,
+               TRIM(CONCAT_WS(' ', d.Nombre, d.Apaterno, d.Amaterno)) AS NombreDocente
+        FROM modulos m
+        LEFT JOIN programa p ON p.ProgramaID = m.ProgramaId
+        LEFT JOIN docente d ON d.DocenteID = m.DocenteID
+        WHERE m.Idmodulo = :moduloID AND m.ProgramaId = :programaID
+    ");
+    $stmt->execute([':moduloID' => (int) $moduloID, ':programaID' => (int) $programaID]);
+    $mod = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+} catch (Exception $e) {
+    $mod = [];
+}
+$moduloNombre = !empty($mod['nombremodulo']) ? $mod['nombremodulo'] : $moduloNombre;
+$moduloCodigo = !empty($mod['codigomodulo']) ? $mod['codigomodulo'] : $moduloCodigo;
+$programaNombre = !empty($mod['NombrePrograma']) ? $mod['NombrePrograma'] : $programaNombre;
+$grado = !empty($mod['GradoAcademico']) ? $mod['GradoAcademico'] : $grado;
+$docenteNombre = !empty($mod['NombreDocente']) ? $mod['NombreDocente'] : $docenteNombre;
+$fechaInicio = $mod['FechaInicio'] ?? null;
+$fechaFin = $mod['FechaFinal'] ?? null;
+
+// Los nombres se guardan con htmlspecialchars; se decodifican para no imprimir "&quot;"
+$programaNombre = html_entity_decode($programaNombre, ENT_QUOTES, 'UTF-8');
+$moduloNombre = html_entity_decode($moduloNombre, ENT_QUOTES, 'UTF-8');
+$docenteNombre = html_entity_decode($docenteNombre, ENT_QUOTES, 'UTF-8');
+
+// ================================================================
+// DISEÑO (2026-12-05): formal (negro y gris claro, letra helvetica en datos y
+// tabla), encabezado compacto, datos del programa sin recuadro y la tabla con
+// FECHA + turnos MAÑANA / TARDE. Todo cabe en UNA hoja con las firmas: si hay
+// muchos estudiantes se achican la altura de fila y la letra (hasta un mínimo;
+// solo por debajo de él pasa a otra hoja).
+// ================================================================
+const AS_ETIQUETA = [232, 232, 232]; // fondo gris de cabeceras
+const AS_GRIS = [70, 70, 70];
+const AS_FECHAS = 4;                 // fechas (clases) por hoja
+
+function asFechaCorta($ymd) {
+    $ts = $ymd ? strtotime($ymd) : false;
+    return $ts ? date('d/m/Y', $ts) : '____/____/______';
+}
+
 try {
     $pdf = new TCPDF('L', 'mm', 'LETTER', true, 'UTF-8', false);
 } catch (Exception $e) {
@@ -102,303 +144,186 @@ try {
     die('Error al crear instancia de TCPDF: ' . $e->getMessage());
 }
 
-// Configurar información del documento
-$pdf->SetCreator('UNIVERSIDAD TECNICA DE ORURO');
-$pdf->SetAuthor('Facultad de Ciencias de la Salud - Postgrado');
-$pdf->SetTitle('Lista de Asistencia - ' . $moduloNombre);
+$pdf->SetCreator('Sistema de Gestión Académica - ' . InstitucionModelo::NombreSistema());
+$pdf->SetAuthor(InstitucionModelo::Universidad());
+$pdf->SetTitle('Lista de Asistencia - ' . $moduloCodigo);
 $pdf->SetSubject('Lista de Asistencia');
-
-// Configurar márgenes (más pequeños para orientación horizontal)
-$pdf->SetMargins(10, 15, 10);
-$pdf->SetHeaderMargin(5);
-$pdf->SetFooterMargin(10);
-
-// Quitar header y footer por defecto
 $pdf->setPrintHeader(false);
 $pdf->setPrintFooter(false);
+$margen = 12;
+$pdf->SetMargins($margen, 8, $margen);
+$pdf->SetAutoPageBreak(false); // los saltos se controlan a mano
+$pdf->setCellPaddings(1, 0, 1, 0);
 
-// Configurar auto page break
-$pdf->SetAutoPageBreak(TRUE, 10);
+$anchoUtil = $pdf->getPageWidth() - 2 * $margen;
+$xDer = $margen + $anchoUtil;
 
-// Agregar página
-$pdf->AddPage();
-
-// Configurar fuente
-$pdf->SetFont('helvetica', '', 9);
-
-// ========================================
-// HEADER DEL DOCUMENTO
-// ========================================
-// --- CONFIGURACIÓN DE COLORES Y FUENTE ---
-// --- CONFIGURACIÓN DE COLORES Y FUENTE ---
-$pdf->SetTextColor(0, 0, 0); 
-$pdf->SetFont('helvetica', 'B', 10);
-$anchoLogo = 22; // Reducido un poco para que no se vea tan tosco con texto apretado
-$altoLogo = 22;
-$yPos = 10;
-
-// --- LOGOS ---
-$pdf->Image(InstitucionModelo::LogoPdf('LOGO_IZQUIERDO'), 10, $yPos, $anchoLogo, $altoLogo, '', '', '', false, 300, '', false, false, 0, 'CM');
-$pdf->Image(InstitucionModelo::LogoPdf('LOGO_DERECHO'), 247.4, $yPos, $anchoLogo, $altoLogo, '', '', '', false, 300, '', false, false, 0, 'CM');
-
-// --- ENCABEZADO CON INTERLINEADO REDUCIDO ---
-// Reducimos de 7 a 4 o 5 para que el texto esté más pegado
-$pdf->Cell(0, 4, InstitucionModelo::Universidad(), 0, 1, 'C', false);
-$pdf->Cell(0, 4, InstitucionModelo::Facultad(), 0, 1, 'C', false);
-$pdf->Cell(0, 4, InstitucionModelo::Unidad(), 0, 1, 'C', false);
-
-$pdf->SetFont('helvetica', '', 8); // Fuente ligeramente más pequeña para datos de contacto
-$pdf->Cell(0, 3.5, InstitucionModelo::DireccionCompleta(' - ', false), 0, 1, 'C', false);
-$pdf->Cell(0, 3.5, InstitucionModelo::Ciudad(), 0, 1, 'C', false);
-
-$pdf->Ln(2); // Salto pequeño antes de la línea
-
-// --- LÍNEA DIVISORIA ---
-$pdf->SetLineWidth(0.5);
-$pdf->Line(10, $pdf->GetY(), 269.4, $pdf->GetY()); 
-
-$pdf->Ln(4); // Espacio antes del título
-
-// --- TÍTULO DEL DOCUMENTO ---
-$pdf->SetFont('helvetica', 'B', 12); 
-$pdf->Cell(0, 6, 'LISTA DE ASISTENCIA', 0, 1, 'C');
-$pdf->Ln(2);
-
-// ========================================
-// INFORMACIÓN DEL MÓDULO
-// ========================================
-$pdf->SetTextColor(70, 78, 95);
-
-// Los nombres se guardan con htmlspecialchars; se decodifican para no imprimir "&quot;"
-$programaNombre = html_entity_decode($programaNombre, ENT_QUOTES, 'UTF-8');
-$moduloNombre = html_entity_decode($moduloNombre, ENT_QUOTES, 'UTF-8');
-$docenteNombre = html_entity_decode($docenteNombre, ENT_QUOTES, 'UTF-8');
-
-// Anchos de columna (ancho útil de la hoja horizontal: 279.4 - 10 - 10 = 259.4 mm)
-$anchoEtiqueta = 25;
-$anchoValor = 170;
-$anchoEtiqueta2 = 20;
-$anchoValor2 = 259.4 - $anchoEtiqueta - $anchoValor - $anchoEtiqueta2;
-
-/**
- * Imprime una fila "ETIQUETA: valor   ETIQUETA2: valor2". El valor usa MultiCell
- * para que un nombre largo (ej. de un módulo) baje a una segunda línea en vez de
- * salirse de su columna y montarse sobre la columna de la derecha.
- */
-$filaDato = function ($etiqueta, $valor, $etiqueta2 = null, $valor2 = '') use ($pdf, $anchoEtiqueta, $anchoValor, $anchoEtiqueta2, $anchoValor2) {
-    $alto = 5;
-    $anchoPrincipal = $etiqueta2 === null ? $anchoValor + $anchoEtiqueta2 + $anchoValor2 : $anchoValor;
-
-    // Altura de la fila según el texto más alto
-    $pdf->SetFont('helvetica', '', 9);
-    $altoFila = max($alto, $pdf->getStringHeight($anchoPrincipal, $valor));
-    if ($etiqueta2 !== null) {
-        $altoFila = max($altoFila, $pdf->getStringHeight($anchoValor2, $valor2));
+// ---------- Encabezado institucional compacto (en cada hoja) ----------
+$encabezado = function () use ($pdf, $margen, $anchoUtil, $xDer) {
+    $logo = 15;
+    $logoIzq = InstitucionModelo::LogoPdf('LOGO_IZQUIERDO');
+    $logoDer = InstitucionModelo::LogoPdf('LOGO_DERECHO');
+    if ($logoIzq) {
+        $pdf->Image($logoIzq, $margen, 7, $logo, $logo, '', '', '', true, 300, '', false, false, 0, 'CM');
     }
-
-    $x = $pdf->GetX();
-    $y = $pdf->GetY();
-
-    $pdf->SetFont('helvetica', 'B', 9);
-    $pdf->MultiCell($anchoEtiqueta, $alto, $etiqueta, 0, 'L', false, 0, $x, $y);
-    $pdf->SetFont('helvetica', '', 9);
-    $pdf->MultiCell($anchoPrincipal, $alto, $valor, 0, 'L', false, 0);
-
-    if ($etiqueta2 !== null) {
-        $pdf->SetFont('helvetica', 'B', 9);
-        $pdf->MultiCell($anchoEtiqueta2, $alto, $etiqueta2, 0, 'L', false, 0);
-        $pdf->SetFont('helvetica', '', 9);
-        $pdf->MultiCell($anchoValor2, $alto, $valor2, 0, 'L', false, 0);
+    if ($logoDer) {
+        $pdf->Image($logoDer, $xDer - $logo, 7, $logo, $logo, '', '', '', true, 300, '', false, false, 0, 'CM');
     }
+    $anchoCentro = $anchoUtil - 2 * ($logo + 2);
+    $pdf->SetXY($margen + $logo + 2, 7);
+    $pdf->SetTextColor(0, 0, 0);
+    $pdf->SetFont('times', 'B', 12);
+    $pdf->Cell($anchoCentro, 5, InstitucionModelo::Universidad(), 0, 2, 'C');
+    $pdf->SetFont('times', 'B', 9.5);
+    $pdf->Cell($anchoCentro, 4, InstitucionModelo::Facultad() . ' - ' . InstitucionModelo::Unidad(), 0, 2, 'C', false, '', 1);
+    $pdf->SetFont('helvetica', '', 6.5);
+    $pdf->SetTextColorArray(AS_GRIS);
+    $pdf->Cell($anchoCentro, 3, InstitucionModelo::DireccionCompleta(' - ', false) . ' - ' . InstitucionModelo::Ciudad(), 0, 2, 'C', false, '', 1);
+    $pdf->SetTextColor(0, 0, 0);
 
-    $pdf->SetXY($x, $y + $altoFila);
+    $y = max($pdf->GetY(), 22) + 1;
+    $pdf->SetDrawColor(0, 0, 0);
+    $pdf->SetLineWidth(0.4);
+    $pdf->Line($margen, $y, $xDer, $y);
+    $pdf->SetLineWidth(0.15);
+    $pdf->Line($margen, $y + 0.7, $xDer, $y + 0.7);
+    $pdf->SetXY($margen, $y + 2.5);
 };
 
-$filaDato('PROGRAMA:', $programaNombre, 'GRADO:', $grado);
-$filaDato('MÓDULO:', $moduloNombre, 'CÓDIGO:', $moduloCodigo);
-$filaDato('DOCENTE:', $docenteNombre);
+$pdf->AddPage();
+$encabezado();
 
-$pdf->Ln(3);
+// ---------- Datos del programa (sin recuadro): PROGRAMA y MÓDULO en negrita ----------
+// Cada línea: "ETIQUETA: valor" a la izquierda y "ETIQUETA: valor" a la derecha
+$anchoDer = 75;
+$filaDato = function ($etiqueta, $valor, $negrita, $etiqueta2, $valor2) use ($pdf, $margen, $anchoUtil, $anchoDer) {
+    $alto = 4.2;
+    $y = $pdf->GetY();
+    $pdf->SetFont('helvetica', 'B', 8.5);
+    $wEt = $pdf->GetStringWidth($etiqueta) + 2.5;
+    $pdf->SetXY($margen, $y);
+    $pdf->Cell($wEt, $alto, $etiqueta, 0, 0, 'L');
+    $pdf->SetFont('helvetica', $negrita ? 'B' : '', 8.5);
+    $pdf->Cell($anchoUtil - $anchoDer - $wEt, $alto, $valor, 0, 0, 'L', false, '', 1);
+    $pdf->SetFont('helvetica', 'B', 8.5);
+    $wEt2 = $pdf->GetStringWidth($etiqueta2) + 2.5;
+    $pdf->Cell($wEt2, $alto, $etiqueta2, 0, 0, 'L');
+    $pdf->SetFont('helvetica', '', 8.5);
+    $pdf->Cell($anchoDer - $wEt2, $alto, $valor2, 0, 1, 'L', false, '', 1);
+};
 
-// Línea separadora
-$pdf->SetDrawColor(102, 126, 234);
-$pdf->SetLineWidth(0.5);
-$pdf->Line(10, $pdf->GetY(), 269, $pdf->GetY());
+$filaDato('PROGRAMA:', $programaNombre, true, 'GRADO:', $grado !== '' ? $grado : '—');
+$filaDato('MÓDULO:', trim(($moduloCodigo !== '' ? $moduloCodigo . ' – ' : '') . $moduloNombre), true,
+          'FECHA:', asFechaCorta($fechaInicio) . ' al ' . asFechaCorta($fechaFin));
+$filaDato('DOCENTE:', $docenteNombre !== '' ? $docenteNombre : '—', false, 'INSCRITOS:', (string) count($estudiantes));
 
-$pdf->Ln(3);
+// ---------- Título ----------
+$pdf->Ln(1);
+$pdf->SetFont('helvetica', 'B', 10);
+$pdf->Cell($anchoUtil, 5, 'LISTA DE ASISTENCIA', 0, 1, 'C');
+$pdf->Ln(1);
 
-// ========================================
-// TABLA DE ASISTENCIA
-// ========================================
+// ---------- Tabla: N° | NOMBRE COMPLETO | (FECHA: MAÑANA | TARDE) x 4 ----------
+$wNro = 9;
+$wNombre = 74;
+$wTurno = round(($anchoUtil - $wNro - $wNombre) / (AS_FECHAS * 2), 2);
+$wNombre += $anchoUtil - ($wNro + $wNombre + $wTurno * AS_FECHAS * 2); // ajuste de redondeo
+$altoCabecera = 9;
 
-// Configurar colores para la tabla
-$pdf->SetFillColor(102, 126, 234);
-$pdf->SetTextColor(255, 255, 255);
-$pdf->SetDrawColor(200, 200, 200);
-$pdf->SetLineWidth(0.3);
-$pdf->SetFont('helvetica', 'B', 7);
+$cabeceraTabla = function () use ($pdf, $wNro, $wNombre, $wTurno, $altoCabecera) {
+    $pdf->SetDrawColor(0, 0, 0);
+    $pdf->SetTextColor(0, 0, 0);
+    $pdf->SetFillColorArray(AS_ETIQUETA);
+    $pdf->SetLineWidth(0.2);
+    $x = $pdf->GetX();
+    $y = $pdf->GetY();
+    $mitad = $altoCabecera / 2;
+    $pdf->SetFont('helvetica', 'B', 8);
+    $pdf->MultiCell($wNro, $altoCabecera, 'N°', 1, 'C', true, 0, $x, $y, true, 0, false, true, $altoCabecera, 'M');
+    $pdf->MultiCell($wNombre, $altoCabecera, 'NOMBRE COMPLETO', 1, 'C', true, 0, '', '', true, 0, false, true, $altoCabecera, 'M');
+    $xFechas = $pdf->GetX();
+    for ($i = 1; $i <= AS_FECHAS; $i++) {
+        $pdf->Cell($wTurno * 2, $mitad, 'FECHA: ____/____/______', 1, 0, 'C', true, '', 1);
+    }
+    $pdf->SetXY($xFechas, $y + $mitad);
+    $pdf->SetFont('helvetica', '', 7.5);
+    for ($i = 1; $i <= AS_FECHAS; $i++) {
+        $pdf->Cell($wTurno, $mitad, 'MAÑANA', 1, 0, 'C', true);
+        $pdf->Cell($wTurno, $mitad, 'TARDE', 1, 0, 'C', true);
+    }
+    $pdf->SetXY($x, $y + $altoCabecera);
+};
 
-// Ancho de las columnas
-$colNro = 10;
-$colEstudiante = 70;
-$colFecha = 22.25; // 89 / 4 = 22.25 (para 4 fechas)
-$colFirma = 22.25;
-$anchoTotal = $colNro + $colEstudiante + ($colFecha + $colFirma) * 4;
+// Altura de fila: entre 6 y 9 mm para que entre una firma (se achica dentro de ese
+// rango si hay muchos estudiantes; si aun así no entran, sigue en otra hoja)
+$alturaPie = 22;                                   // indicación + firmas + fecha de impresión
+$limiteHoja = $pdf->getPageHeight() - 6;
+$espacioFilas = $limiteHoja - $alturaPie - $pdf->GetY() - $altoCabecera;
+$total = max(1, count($estudiantes));
+$altoFila = min(9, max(6, floor($espacioFilas / $total * 10) / 10));
+$letraFila = max(5.5, min(8.5, round($altoFila * 1.45, 1)));
 
-// ENCABEZADO DE LA TABLA - Fila 1 (Fechas)
-$pdf->Cell($colNro, 8, 'N°', 1, 0, 'C', true);
-$pdf->Cell($colEstudiante, 8, 'ESTUDIANTE', 1, 0, 'C', true);
-
-// 4 Fechas
-for ($i = 1; $i <= 4; $i++) {
-    $pdf->Cell($colFecha + $colFirma, 4, 'FECHA ' . $i . ': ____/____/____', 1, 0, 'C', true);
-}
-$pdf->Ln();
-
-// ENCABEZADO DE LA TABLA - Fila 2 (Presente/Firma)
-$pdf->Cell($colNro, 4, '', 0, 0, 'C');
-$pdf->Cell($colEstudiante, 4, '', 0, 0, 'C');
-
-for ($i = 1; $i <= 4; $i++) {
-    $pdf->Cell($colFecha, 4, 'PRESENTE', 1, 0, 'C', true);
-    $pdf->Cell($colFirma, 4, 'FIRMA', 1, 0, 'C', true);
-}
-$pdf->Ln();
-
-// CONTENIDO DE LA TABLA
-$pdf->SetTextColor(51, 51, 51);
-$pdf->SetFont('helvetica', '', 7);
-
-$alturaFila = 8;
-$numeroEstudiante = 1;
-
-foreach ($estudiantes as $estudiante) {
-    // Verificar si necesita nueva página
-    if ($pdf->GetY() > 170) {
+$cabeceraTabla();
+foreach (array_values($estudiantes) as $indice => $estudiante) {
+    // Solo con muchísimos estudiantes (altura mínima) se pasa a otra hoja
+    if ($pdf->GetY() + $altoFila > $limiteHoja) {
         $pdf->AddPage();
-
-        // Re-imprimir encabezado de tabla
-        $pdf->SetFillColor(102, 126, 234);
-        $pdf->SetTextColor(255, 255, 255);
-        $pdf->SetFont('helvetica', 'B', 7);
-
-        $pdf->Cell($colNro, 8, 'N°', 1, 0, 'C', true);
-        $pdf->Cell($colEstudiante, 8, 'ESTUDIANTE', 1, 0, 'C', true);
-
-        for ($i = 1; $i <= 4; $i++) {
-            $pdf->Cell($colFecha + $colFirma, 4, 'FECHA ' . $i . ': ____/____/____', 1, 0, 'C', true);
-        }
-        $pdf->Ln();
-
-        $pdf->Cell($colNro, 4, '', 0, 0, 'C');
-        $pdf->Cell($colEstudiante, 4, '', 0, 0, 'C');
-
-        for ($i = 1; $i <= 4; $i++) {
-            $pdf->Cell($colFecha, 4, 'PRESENTE', 1, 0, 'C', true);
-            $pdf->Cell($colFirma, 4, 'FIRMA', 1, 0, 'C', true);
-        }
-        $pdf->Ln();
-
-        $pdf->SetTextColor(51, 51, 51);
-        $pdf->SetFont('helvetica', '', 7);
+        $encabezado();
+        $cabeceraTabla(); // la cabecera se repite en cada hoja
     }
+    // Apellido paterno, materno y nombre (igual que en las demás listas)
+    $nombreCompleto = trim(preg_replace('/\s+/', ' ',
+        ($estudiante['Apaterno'] ?? '') . ' ' . ($estudiante['Amaterno'] ?? '') . ' ' . ($estudiante['Nombre'] ?? '')));
 
-    // Número de estudiante
-    $pdf->Cell($colNro, $alturaFila, $numeroEstudiante, 1, 0, 'C');
-
-    // Nombre completo del estudiante con CI
-    $nombreCompleto = trim($estudiante['Apaterno'] . ' ' . $estudiante['Amaterno'] . ' ' . $estudiante['Nombre']);
-    $ci = $estudiante['Ci'];
-    if (!empty($estudiante['Complemento'])) {
-        $ci .= '-' . $estudiante['Complemento'];
+    $pdf->SetFont('helvetica', '', $letraFila);
+    $pdf->Cell($wNro, $altoFila, $indice + 1, 1, 0, 'C');
+    // stretch=1: un nombre más largo que la celda se comprime en vez de salirse
+    $pdf->Cell($wNombre, $altoFila, $nombreCompleto, 1, 0, 'L', false, '', 1);
+    for ($i = 1; $i <= AS_FECHAS * 2; $i++) {
+        $pdf->Cell($wTurno, $altoFila, '', 1, $i === AS_FECHAS * 2 ? 1 : 0, 'C');
     }
-    if (!empty($estudiante['Exp'])) {
-        $ci .= ' ' . $estudiante['Exp'];
-    }
-    $textoEstudiante = $nombreCompleto . ' (CI: ' . $ci . ')';
-
-    $pdf->Cell($colEstudiante, $alturaFila, $textoEstudiante, 1, 0, 'L');
-
-    // 4 Fechas con checkboxes y espacios para firma
-    for ($i = 1; $i <= 4; $i++) {
-        // Columna para marcar presente (checkbox)
-        $pdf->Cell($colFecha, $alturaFila, '', 1, 0, 'C');
-
-        // Columna para firma
-        $pdf->Cell($colFirma, $alturaFila, '', 1, 0, 'C');
-    }
-
-    $pdf->Ln();
-    $numeroEstudiante++;
 }
 
-$pdf->Ln(5);
-
-// ========================================
-// INFORMACIÓN ADICIONAL
-// ========================================
+// ---------- Pie: indicación + firmas (misma hoja que la tabla) ----------
+if ($pdf->GetY() + $alturaPie > $limiteHoja) {
+    $pdf->AddPage();
+    $encabezado();
+}
+$pdf->Ln(1);
 $pdf->SetFont('helvetica', '', 7);
-$pdf->SetTextColor(100, 100, 100);
-$pdf->MultiCell(0, 4, 'INSTRUCCIONES: Marcar con una X o ✓ en la columna "PRESENTE" cuando el estudiante asista a clase. El estudiante deberá firmar en la columna "FIRMA" correspondiente.', 0, 'L');
+$pdf->SetTextColorArray(AS_GRIS);
+$pdf->Cell($anchoUtil, 3.5, 'El estudiante firma en la casilla del turno (mañana o tarde) al que asistió en cada fecha.', 0, 1, 'L');
+$pdf->SetTextColor(0, 0, 0);
 
-$pdf->Ln(3);
+$yFirma = $pdf->GetY() + 9;
+$anchoFirma = 70;
+$x1 = $margen + $anchoUtil * 0.25 - $anchoFirma / 2;
+$x2 = $margen + $anchoUtil * 0.75 - $anchoFirma / 2;
+$pdf->SetLineStyle(['width' => 0.2, 'dash' => '1,1', 'color' => [0, 0, 0]]);
+$pdf->Line($x1, $yFirma, $x1 + $anchoFirma, $yFirma);
+$pdf->Line($x2, $yFirma, $x2 + $anchoFirma, $yFirma);
+$pdf->SetLineStyle(['width' => 0.2, 'dash' => 0, 'color' => [0, 0, 0]]);
 
-// Totales
-$pdf->SetFont('helvetica', 'B', 8);
-$pdf->SetTextColor(51, 51, 51);
-$pdf->Cell(0, 5, 'Total de Estudiantes Inscritos: ' . count($estudiantes), 0, 1, 'L');
-
-$pdf->Ln(5);
-
-// ========================================
-// FIRMAS DE RESPONSABLES
-// ========================================
 $pdf->SetFont('helvetica', '', 8);
-$pdf->SetTextColor(51, 51, 51);
+$pdf->SetXY($x1, $yFirma + 0.8);
+$pdf->Cell($anchoFirma, 3.5, $docenteNombre !== '' ? $docenteNombre : ' ', 0, 2, 'C', false, '', 1);
+$pdf->SetFont('helvetica', 'B', 8);
+$pdf->Cell($anchoFirma, 3.5, 'DOCENTE', 0, 0, 'C');
+$pdf->SetXY($x2, $yFirma + 4.3);
+$pdf->Cell($anchoFirma, 3.5, 'DIRECTOR', 0, 0, 'C');
 
-// Líneas para firmas
-$espacioFirma = 85;
-$pdf->Cell($espacioFirma, 5, '', 0, 0, 'C');
-$pdf->Cell($espacioFirma, 5, '', 0, 0, 'C');
-$pdf->Cell($espacioFirma, 5, '', 0, 1, 'C');
+$pdf->SetFont('helvetica', '', 6);
+$pdf->SetTextColorArray(AS_GRIS);
+$pdf->SetXY($margen, $pdf->getPageHeight() - 6);
+$pdf->Cell($anchoUtil, 3, 'Impreso el ' . date('d/m/Y H:i'), 0, 0, 'R');
 
-$pdf->Ln(8);
-
-$pdf->SetLineWidth(0.3);
-$y = $pdf->GetY();
-
-// Firma 1: Docente
-$x1 = 40;
-$pdf->Line($x1, $y, $x1 + 60, $y);
-$pdf->SetXY($x1, $y + 1);
-$pdf->Cell(60, 5, 'FIRMA DEL DOCENTE', 0, 0, 'C');
-
-// Firma 2: Director
-$x2 = 170;
-$pdf->Line($x2, $y, $x2 + 60, $y);
-$pdf->SetXY($x2, $y + 1);
-$pdf->Cell(60, 5, 'FIRMA DEL DIRECTOR', 0, 1, 'C');
-
-$pdf->Ln(3);
-
-// Pie de página
-$pdf->SetFont('helvetica', 'I', 7);
-$pdf->SetTextColor(153, 153, 153);
-$pdf->Cell(0, 4, 'Documento generado el ' . date('d/m/Y') . ' a las ' . date('H:i:s'), 0, 1, 'C');
-
-// ========================================
-// SALIDA DEL PDF
-// ========================================
+// ---------- Salida ----------
 try {
     ob_end_clean();
-
-    $nombreArchivo = 'Lista_Asistencia_' . str_replace(' ', '_', $moduloCodigo) . '_' . date('YmdHis') . '.pdf';
-    $pdf->Output($nombreArchivo, 'I'); // I = inline (mostrar en navegador)
-
+    $nombreArchivo = 'Lista_Asistencia_' . preg_replace('/[^A-Za-z0-9_-]+/', '_', $moduloCodigo) . '_' . date('YmdHis') . '.pdf';
+    $pdf->Output($nombreArchivo, 'I'); // I = se muestra en el navegador
 } catch (Exception $e) {
     ob_end_clean();
     die('Error al generar PDF: ' . $e->getMessage());
 }
-
 exit;
-?>
