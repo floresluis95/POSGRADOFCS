@@ -126,18 +126,33 @@ const HIST_TAMANO = 12;
 // 3 cm a la derecha, según las impresiones de Luis. Después, la tabla de modo que
 // "MOD.I" empiece a 2 cm del borde izquierdo de la hoja (15,7 + 1,5 + 2,8 = 20 mm),
 // y luego 1,4 cm más a la derecha (MOD.I a 3,4 cm del borde).
-const HIST_DX_ENCABEZADO = 16.2 - 30 + 30;   // nombre, N°, programa, nivel y fecha
-const HIST_DX_TABLA = 2.8 + 14;              // módulo, nombre del módulo, calif. y fecha de aprob.
+// 2026-12-05: en hoja 8,5 x 13" la fecha de aprobación quedaba pegada al borde
+// derecho: TODO (encabezado y tabla) 1,4 cm a la izquierda; la tabla queda
+// centrada (MOD.I a 2 cm del borde izquierdo y la última fecha a ~2 cm del derecho).
+const HIST_DX_TODO = -14;                    // corre todo junto (negativo = a la izquierda)
+const HIST_DX_ENCABEZADO = 16.2 - 30 + 30 + HIST_DX_TODO;   // nombre, N°, programa, nivel y fecha
+const HIST_DX_TABLA = 2.8 + 14 + HIST_DX_TODO;              // módulo, nombre del módulo, calif. y fecha de aprob.
 // Ajustes por columna dentro de la tabla (mm, negativo = a la izquierda)
 const HIST_RECORTE_NOMBRE = 7.0;   // el nombre del módulo termina 0,7 cm antes (empieza igual)
 const HIST_DX_NOTA = -5.0;         // calificación
 const HIST_DX_FECHA = -5.0;        // fecha de aprobación
-// Interlineado sencillo para los nombres de módulo (y el renglón de toda la fila)
-const HIST_INTERLINEADO = 1.0;
-// Si un nombre de módulo es tan largo que no entra en su renglón, se junta el
-// interlineado SOLO de ese nombre, hasta este mínimo, sin cambiar la letra; la letra
-// se achica únicamente si ni con el interlineado mínimo entra.
-const HIST_INTERLINEADO_MINIMO = 0.8;
+// 2026-12-05: ajustes de Luis sobre la impresión, por bloque (mm, positivo = a la
+// derecha). Bloque 0 = MOD.I-VI, bloque 1 = MOD.VII-XII.
+// Encabezado: 0,8 mm abajo, luego 1,5 mm arriba y luego 1,3 mm abajo (queda 0,6 mm abajo).
+const HIST_DY_ENCABEZADO = 0.8 - 1.5 + 1.3; // nombre, N°, programa, nivel y fecha (negativo = arriba)
+const HIST_DY_TABLA = 2.0;        // módulo, asignatura, calif. y fecha de aprob.: 2 mm más abajo
+// Luego (en los dos bloques): sigla y nombre de los módulos 1,5 mm a la izquierda;
+// fecha 2 mm y después 1,8 mm más a la izquierda, luego 1 mm y 0,8 mm a la derecha.
+const HIST_DX_BLOQUE = [
+    ['sigla' => 2.8 - 1.5, 'nombre' => 2.8 - 1.5, 'nota' => 1.2, 'fecha' => 3.5 - 2 - 1.8 + 1 + 0.8],
+    ['sigla' => 0.0 - 1.5, 'nombre' => 0.0 - 1.5, 'nota' => 0.0, 'fecha' => 3.0 - 2 - 1.8 + 1 + 0.8],
+];
+// Renglones de la tabla, letra HIST_TAMANO. Cada bloque va independiente: dentro de un
+// nombre de módulo largo las líneas van a HIST_ALTO_LINEA, y el módulo siguiente empieza
+// en la línea que sigue con ese mismo interlineado (HIST_SEPARACION_MODULOS = 0, sin
+// espacio extra entre módulos).
+const HIST_ALTO_LINEA = 5.0;      // antes 4,5 mm; Luis pidió un poco más
+const HIST_SEPARACION_MODULOS = 0.0;
 
 // Campos del encabezado: [x inicial, x final, línea base]. Cada campo empieza
 // ~1,3 mm después de su etiqueta y termina antes de la etiqueta siguiente; la
@@ -181,22 +196,6 @@ function campoHistorial($pdf, array $campo, $texto, $estilo, $tamano)
     $pdf->Cell($ancho, $alto, $texto, 0, 0, 'L', false, '', 1); // 1 = comprime si aún no entra
 }
 
-/**
- * Alto que necesita cada fila (módulo) de un bloque con la letra y el interlineado dados.
- */
-function altosFilasHistorial($pdf, array $filas, array $bloque, $tamano, $interlineado = HIST_INTERLINEADO)
-{
-    $pdf->SetFont(HIST_FUENTE, 'I', $tamano);
-    $anchoNombre = $bloque['nombre'][1] - $bloque['nombre'][0] - 2 * HIST_PADDING;
-    $altoLinea = $tamano * 0.3528 * $interlineado;
-    $altos = [];
-    foreach ($filas as $fila) {
-        $lineas = max(1, $pdf->getNumLines($fila['nombre'], $anchoNombre, false, true, 0, 0));
-        $altos[] = $lineas * $altoLinea + 2 * HIST_PADDING;
-    }
-    return $altos;
-}
-
 // ===================================
 // GENERACIÓN DEL PDF
 // ===================================
@@ -226,6 +225,12 @@ if (!$completo) {
         $b['fecha'] = [$b['fecha'][0] + HIST_DX_FECHA, $b['fecha'][1] + HIST_DX_FECHA];
     }
     unset($b);
+    foreach ($BLOQUES_DATOS as $i => &$b) {
+        foreach (HIST_DX_BLOQUE[$i] ?? [] as $columna => $dx) {
+            $b[$columna] = [$b[$columna][0] + $dx, $b[$columna][1] + $dx];
+        }
+    }
+    unset($b);
 }
 
 foreach ($modulosPorHoja as $chunk) {
@@ -237,7 +242,7 @@ foreach ($modulosPorHoja as $chunk) {
     // Sobre el papel pre-impreso, los datos se corren HIST_DX_* (corrección de la
     // impresora). En la demostración el formato y los datos salen juntos: no se corren.
     $pdf->StartTransform();
-    $pdf->Translate($completo ? 0 : HIST_DX_ENCABEZADO, 0);
+    $pdf->Translate($completo ? 0 : HIST_DX_ENCABEZADO, $completo ? 0 : HIST_DY_ENCABEZADO);
 
     // Encabezado (se repite en cada hoja)
     // Nombre en cursiva; N°, programa, nivel y fecha en negrita
@@ -257,10 +262,7 @@ foreach ($modulosPorHoja as $chunk) {
     campoHistorial($pdf, $correr($CAMPOS['fecha'], 15), $fechaTexto, 'B', HIST_TAMANO);
     $pdf->StopTransform();
     $pdf->StartTransform();
-    $pdf->Translate($completo ? 0 : HIST_DX_TABLA, 0);
-
-    // Filas de cada bloque (6 módulos a la izquierda, 6 a la derecha)
-    $altoDisponible = $Y_CUERPO_FIN - $Y_CUERPO_INI - 2 * HIST_PADDING;
+    $pdf->Translate($completo ? 0 : HIST_DX_TABLA, $completo ? 0 : HIST_DY_TABLA);
 
     // Filas de cada bloque
     $filasPorBloque = [];
@@ -277,29 +279,32 @@ foreach ($modulosPorHoja as $chunk) {
         $filasPorBloque[$i] = $filas;
     }
 
-    // Seis renglones iguales por bloque, a la misma altura en los dos bloques
-    // (MOD.I al lado de MOD.VII...). Un solo tamaño de letra para toda la hoja:
-    // HIST_TAMANO, y solo se achica si algún nombre no entra en su renglón ni con el
-    // interlineado mínimo (los largos primero se acomodan juntando su interlineado).
-    $altoParejo = $altoDisponible / $MODULOS_POR_BLOQUE;
+    // Todo (sigla, nombre, nota y fecha) en HIST_TAMANO, la misma letra del nombre del
+    // estudiante. Cada bloque (MOD.I-VI y MOD.VII-XII) va por su cuenta: un nombre largo
+    // baja a más líneas dentro de su columna con el interlineado HIST_ALTO_LINEA, y el
+    // módulo siguiente de ESE bloque empieza en la línea que sigue, con el mismo
+    // interlineado (sin espacio extra). Solo si un bloque no cabe en la tabla se achica la
+    // letra de los nombres.
+    $altoDisponible = $Y_CUERPO_FIN - $Y_CUERPO_INI - 2 * HIST_PADDING;
     $tamano = HIST_TAMANO;
-    foreach ($BLOQUES_DATOS as $i => $bloque) {
-        while ($filasPorBloque[$i] && $tamano > 6
-            && max(altosFilasHistorial($pdf, $filasPorBloque[$i], $bloque, $tamano, HIST_INTERLINEADO_MINIMO)) > $altoParejo) {
-            $tamano -= 0.5;
-        }
-    }
-    // Interlineado de cada nombre: el sencillo si entra; si no, el más grande que lo
-    // deja dentro de su renglón (sin bajar de HIST_INTERLINEADO_MINIMO).
-    foreach ($BLOQUES_DATOS as $i => $bloque) {
-        foreach ($filasPorBloque[$i] as $k => $fila) {
-            $r = HIST_INTERLINEADO;
-            while ($r > HIST_INTERLINEADO_MINIMO + 0.001
-                && altosFilasHistorial($pdf, [$fila], $bloque, $tamano, $r)[0] > $altoParejo) {
-                $r -= 0.05;
+    $tamanoNombre = HIST_TAMANO;
+    while (true) {
+        $lineasFila = [];
+        $cabe = true;
+        $pdf->SetFont(HIST_FUENTE, 'I', $tamanoNombre);
+        foreach ($BLOQUES_DATOS as $i => $bloque) {
+            $anchoNombre = $bloque['nombre'][1] - $bloque['nombre'][0] - 2 * HIST_PADDING;
+            $lineasFila[$i] = [];
+            foreach ($filasPorBloque[$i] as $k => $fila) {
+                $lineasFila[$i][$k] = max(1, $pdf->getNumLines($fila['nombre'], $anchoNombre, false, true, 0, 0));
             }
-            $filasPorBloque[$i][$k]['interlineado'] = max($r, HIST_INTERLINEADO_MINIMO);
+            $alto = array_sum($lineasFila[$i]) * HIST_ALTO_LINEA + count($lineasFila[$i]) * HIST_SEPARACION_MODULOS;
+            $cabe = $cabe && $alto <= $altoDisponible;
         }
+        if ($cabe || $tamanoNombre <= 6) {
+            break;
+        }
+        $tamanoNombre -= 0.5;
     }
 
     foreach ($BLOQUES_DATOS as $i => $bloque) {
@@ -307,40 +312,28 @@ foreach ($modulosPorHoja as $chunk) {
         if (!$filas) {
             continue;
         }
-        $altos = array_fill(0, count($filas), $altoParejo);
-
-        // Interlineado sencillo y todo alineado arriba: el primer renglón del nombre
-        // queda en la misma línea recta que la sigla, la nota y la fecha.
-        $pdf->setCellHeightRatio(HIST_INTERLINEADO);
-        $altoLinea = $tamano * 0.3528 * HIST_INTERLINEADO;
         $y = $Y_CUERPO_INI + HIST_PADDING;
         foreach ($filas as $k => $fila) {
             $yTexto = $y + HIST_PADDING;
-
-            // Sigla y nombre del módulo en cursiva; calificación y fecha en negrita
-            $pdf->SetFont(HIST_FUENTE, 'I', $tamano);
-            [$x0, $x1] = $bloque['sigla'];
-            $pdf->SetXY($x0 + HIST_PADDING, $yTexto);
-            $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['sigla'], 0, 0, 'L', false, '', 1, false, 'T', 'T');
-
-            $pdf->SetFont(HIST_FUENTE, 'I', $tamano);
-            [$x0, $x1] = $bloque['nombre'];
-            $pdf->setCellHeightRatio($fila['interlineado']);
-            $pdf->MultiCell($x1 - $x0 - 2 * HIST_PADDING, $tamano * 0.3528 * $fila['interlineado'], $fila['nombre'], 0, 'L', false, 0,
-                $x0 + HIST_PADDING, $yTexto, true, 0, false, true, 0, 'T');
-            $pdf->setCellHeightRatio(HIST_INTERLINEADO);
-
-            $pdf->SetFont(HIST_FUENTE, 'B', $tamano);
-            [$x0, $x1] = $bloque['nota'];
-            $pdf->SetXY($x0 + HIST_PADDING, $yTexto);
-            $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['nota'], 0, 0, 'C', false, '', 1, false, 'T', 'T');
-
-            $pdf->SetFont(HIST_FUENTE, 'B', $tamano);
-            [$x0, $x1] = $bloque['fecha'];
-            $pdf->SetXY($x0 + HIST_PADDING, $yTexto);
-            $pdf->Cell($x1 - $x0 - 2 * HIST_PADDING, $altoLinea, $fila['fecha'], 0, 0, 'C', false, '', 1, false, 'T', 'T');
-
-            $y += $altos[$k];
+            // Sigla y nombre del módulo en cursiva; calificación y fecha en negrita.
+            // Las cuatro columnas con el mismo alto de línea: la primera línea del nombre
+            // queda en la misma recta que la sigla, la nota y la fecha.
+            $columnas = [
+                ['sigla', 'I', $tamano, 'L', $fila['sigla']],
+                ['nombre', 'I', $tamanoNombre, 'L', $fila['nombre']],
+                ['nota', 'B', $tamano, 'C', $fila['nota']],
+                ['fecha', 'B', $tamano, 'C', $fila['fecha']],
+            ];
+            foreach ($columnas as [$col, $estilo, $t, $alin, $texto]) {
+                $pdf->SetFont(HIST_FUENTE, $estilo, $t);
+                $pdf->setCellHeightRatio(HIST_ALTO_LINEA / ($t * 0.3528));
+                [$x0, $x1] = $bloque[$col];
+                $esNombre = $col === 'nombre';
+                $pdf->MultiCell($x1 - $x0 - 2 * HIST_PADDING, HIST_ALTO_LINEA, $texto, 0, $alin, false, 0,
+                    $x0 + HIST_PADDING, $yTexto, true, $esNombre ? 0 : 1, false, true,
+                    $esNombre ? 0 : HIST_ALTO_LINEA, 'T', !$esNombre);
+            }
+            $y += $lineasFila[$i][$k] * HIST_ALTO_LINEA + HIST_SEPARACION_MODULOS;
         }
         $pdf->setCellHeightRatio(1.25);
     }
