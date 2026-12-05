@@ -212,6 +212,8 @@ $(document).ready(function() {
                                    'data-grado="' + escAttr((modulo.GradoAcademico || '')) + '" ' +
                                    'data-fecha-inicio="' + (modulo.FechaInicio || '') + '" ' +
                                    'data-fecha-final="' + (modulo.FechaFinal || '') + '" ' +
+                                   // Fecha de aprobación vigente (la editada o, si no, la del registro de notas)
+                                   'data-fecha-aprobacion="' + escAttr(String(modulo.FechaAprobacionNotas || modulo.FechaUltimaNota || '').substring(0, 10)) + '" ' +
                                    'data-sigla="' + escAttr((modulo.Sigla || '')) + '" ' +
                                    'title="Imprimir Planilla de Calificaciones">' +
                                    '<i class="fas fa-print"></i> Imprimir' +
@@ -300,9 +302,10 @@ $(document).ready(function() {
             ? mencionesDocente + ' ' + docenteNombre
             : docenteNombre;
 
-        // Fecha de hoy en formato YYYY-MM-DD, para dejarla precargada como
-        // sugerencia en "Fecha de impresión" (editable igual).
+        // "Fecha de impresión" viene precargada con la fecha de aprobación ya
+        // registrada del módulo (editable igual). Si no hay, la de hoy.
         const hoyISO = new Date().toLocaleDateString('sv-SE');
+        const fechaImpresionSugerida = String($(this).data('fecha-aprobacion') || '') || hoyISO;
 
         // Este botón vive dentro del modal de Bootstrap "Módulos del
         // Programa" (ya abierto). Mientras ese modal sigue abierto, Bootstrap
@@ -322,37 +325,23 @@ $(document).ready(function() {
 
         $modalModulos.one('hidden.bs.modal', function mostrarDialogoFechas() {
             Swal.fire({
-            title: '<i class="la la-calendar"></i> Fechas del Módulo',
-            html: `
-                <div style="text-align: left; padding: 20px;">
-                    <h5 style="color: #5867dd; margin-bottom: 15px;">
-                        <i class="la la-book"></i> ${escAttr(moduloNombre)}
-                    </h5>
-                    <div class="form-group" style="margin-bottom: 15px;">
-                        <label for="fechaInicioPDF" style="font-weight: bold; color: #333; display: block; margin-bottom: 5px;">
-                            <i class="la la-calendar-check-o"></i> Fecha de Inicio:
-                        </label>
-                        <input type="date" id="fechaInicioPDF" class="swal2-input" style="width: 100%; padding: 10px; margin: 0;" value="${fechaInicioDB || ''}">
-                    </div>
-                    <div class="form-group" style="margin-bottom: 15px;">
-                        <label for="fechaFinPDF" style="font-weight: bold; color: #333; display: block; margin-bottom: 5px;">
-                            <i class="la la-calendar-times-o"></i> Fecha de Finalización:
-                        </label>
-                        <input type="date" id="fechaFinPDF" class="swal2-input" style="width: 100%; padding: 10px; margin: 0;" value="${fechaFinalDB || ''}">
-                    </div>
-                    <div class="form-group" style="margin-bottom: 15px;">
-                        <label for="fechaImpresionPDF" style="font-weight: bold; color: #333; display: block; margin-bottom: 5px;">
-                            <i class="fa fa-print"></i> Fecha de impresión del documento (para la firma "Oruro, ..."):
-                        </label>
-                        <input type="date" id="fechaImpresionPDF" class="swal2-input" style="width: 100%; padding: 10px; margin: 0;" value="${hoyISO}">
-                    </div>
-                </div>
-            `,
+            // Mismo formato que el cuadro "Editar fecha de aprobación"
+            title: '<i class="fas fa-print"></i> Fechas del módulo',
+            html:
+                '<div style="text-align:left">' +
+                '<p style="margin-bottom:12px"><strong>' + escAttr(moduloNombre) + '</strong></p>' +
+                '<label for="fechaInicioPDF" style="font-weight:600;display:block;margin-bottom:5px">Fecha de inicio:</label>' +
+                '<input type="date" id="fechaInicioPDF" class="swal2-input" style="width:100%;margin:0 0 12px" value="' + escAttr(fechaInicioDB || '') + '">' +
+                '<label for="fechaFinPDF" style="font-weight:600;display:block;margin-bottom:5px">Fecha de finalización:</label>' +
+                '<input type="date" id="fechaFinPDF" class="swal2-input" style="width:100%;margin:0 0 12px" value="' + escAttr(fechaFinalDB || '') + '">' +
+                '<label for="fechaImpresionPDF" style="font-weight:600;display:block;margin-bottom:5px">Fecha de impresión del documento:</label>' +
+                '<input type="date" id="fechaImpresionPDF" class="swal2-input" style="width:100%;margin:0" value="' + escAttr(fechaImpresionSugerida) + '">' +
+                '<small class="text-muted" style="display:block;margin-top:8px">La fecha de impresión sale en la firma ' +
+                '<strong>"Oruro, ..."</strong> de la planilla; viene con la fecha de aprobación registrada.</small>' +
+                '</div>',
             showCancelButton: true,
-            confirmButtonText: '<i class="fa fa-print"></i> Generar PDF',
+            confirmButtonText: '<i class="fas fa-print"></i> Generar PDF',
             cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#3085d6',
-            cancelButtonColor: '#d33',
             focusConfirm: false,
             preConfirm: () => {
                 const fechaInicio = document.getElementById('fechaInicioPDF').value;
