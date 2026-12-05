@@ -313,7 +313,9 @@ class ModuloModelo
                     nombremodulo,
                     codigomodulo,
                     estadomodulo,
-                    DocenteID
+                    DocenteID,
+                    FechaInicio,
+                    FechaFinal
                 FROM modulos
                 WHERE ProgramaId = :programaID
                 ORDER BY Idmodulo ASC"

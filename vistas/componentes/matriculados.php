@@ -1459,6 +1459,10 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                     <p>Para cobrar una cuota o clínica pulse <strong>Orden</strong> en la fila del estudiante; <i class="fa fa-comment-dots"></i> anota una observación.</p>
                 </div>
                 <div class="mt-card-head-botones">
+                <!-- Lista de asistencia de un módulo (llega elegido el programa del filtro) -->
+                <button type="button" class="btn btn-outline-primary btn-abrir-panel" data-lista-asistencia data-programa-desde="#selectProgramaFiltro" title="PDF para firmar la asistencia de un módulo">
+                    <i class="fa fa-clipboard-list"></i> Lista de asistencia
+                </button>
                 <?php if (in_array($_SESSION['Tipo'] ?? '', ['ADM', 'SEC'], true)): ?>
                 <!-- Informe de observaciones con los filtros de arriba (Reportes PDF) -->
                 <button type="button" class="btn btn-outline-primary btn-abrir-panel" id="btnInformeObservaciones" title="PDF con las observaciones de los estudiantes, según los filtros de arriba">
@@ -2133,3 +2137,5 @@ $(document).ready(function() {
     console.log('=== FILTRO INICIALIZADO ===');
 });
 </script>
+
+<?php include __DIR__ . '/modulos/lista-asistencia-rapida.php'; // ventana "Lista de asistencia" ?>

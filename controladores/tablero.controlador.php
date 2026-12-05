@@ -31,6 +31,8 @@ class TableroControlador
             ['rnotasestudiante', 'fa-clipboard-check', 'Registrar notas', 'Por módulo'],
             ['reportenotas', 'fa-print', 'Imprimir notas', 'Actas por módulo'],
             ['bnotaestudiante', 'fa-search', 'Notas por estudiante', 'Buscar por C.I. o nombre'],
+            // No es una página: abre la ventana para elegir programa y módulo (modulos/lista-asistencia-rapida.php)
+            ['#lista-asistencia', 'fa-clipboard-list', 'Lista de asistencia', 'PDF por módulo'],
         ],
         // Los seis certificados se emiten desde Certificados (Emitir certificado), con el
         // estudiante ya elegido; ya no tienen un acceso cada uno
@@ -79,6 +81,9 @@ class TableroControlador
         $resultado = [];
         foreach ($grupos as $nombre => $accesos) {
             $permitidos = array_values(array_filter($accesos, function ($acceso) use ($tipo) {
+                if ($acceso[0] === '#lista-asistencia') {
+                    return in_array($tipo, ['ADM', 'SEC', 'AUX'], true);
+                }
                 return EnlacesControladores::PuedeVerPagina($tipo, $acceso[0]);
             }));
             if ($permitidos) {

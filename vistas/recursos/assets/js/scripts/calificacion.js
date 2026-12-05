@@ -12,6 +12,8 @@ let estudiantesActuales = [];
 let modulosCerrados = [];
 // Módulo elegido en el filtro "Módulo" del paso 1: se resalta en el paso 2
 let moduloFiltroID = '';
+let moduloObjetivo = ''; // módulo a dejar elegido cuando terminen de cargar los del programa
+let abrirModuloAlCargar = false; // camino A: abrir la carga de notas una sola vez (no al recargar tras guardar)
 
 // Formatear una fecha "YYYY-MM-DD" (tal como viene de la BD) a "DD/MM/AAAA"
 function formatearFechaDDMMAAAA(fecha) {
@@ -37,43 +39,25 @@ $(document).ready(function() {
         width: '100%'
     });
 
-    // Cargar sedes y programas con asignaciones para los filtros previos al
-    // docente (la lista de docentes ya viene renderizada completa desde PHP).
-    cargarSedesFiltroDocente();
+    // Paso 1, dos caminos independientes (2026-12-05):
+    //  A) Programa → Módulo: al elegir el módulo se abre directamente la carga de notas.
+    //  B) Docente: muestra todos sus módulos.
     cargarProgramasFiltroDocente('', false);
 
-    $('#filtro-sede-docente').on('change', function() {
-        cargarProgramasFiltroDocente($(this).val(), true);
-    });
-
     $('#filtro-programa-docente').on('change', function() {
-        actualizarCodigosFiltroDocente();
         cargarModulosFiltroDocente($(this).val());
-        cargarDocentesFiltrados($('#filtro-sede-docente').val(), $(this).val(), '');
     });
 
-    $('#filtro-codigo-docente').on('change', function() {
-        cargarDocentesFiltrados(
-            $('#filtro-sede-docente').val(),
-            $('#filtro-programa-docente').val(),
-            $(this).val(),
-            moduloFiltroID
-        );
-    });
-
-    // Módulo: deja solo al docente de ese módulo y lo selecciona directamente
     $('#filtro-modulo-docente').on('change', function() {
         moduloFiltroID = $(this).val() || '';
-        cargarDocentesFiltrados(
-            $('#filtro-sede-docente').val(),
-            $('#filtro-programa-docente').val(),
-            $('#filtro-codigo-docente').val(),
-            moduloFiltroID
-        );
+        if (moduloFiltroID) irAModulo(moduloFiltroID, $('#filtro-programa-docente').val());
     });
 
     // Event Listeners
-    $('#select-docente').on('change', seleccionarDocente);
+    $('#select-docente').on('change', function() {
+        moduloFiltroID = ''; // camino B: sin módulo elegido de antemano
+        seleccionarDocente.call(this);
+    });
     $('#btn-cambiar-docente').on('click', volverPaso1);
     $('#btn-volver-asignaciones').on('click', volverPaso2);
     $('#btn-guardar-notas').on('click', guardarCalificaciones);
@@ -186,7 +170,7 @@ function cargarProgramasFiltroDocente(sede, actualizarDocentes) {
         dataType: 'json',
         success: function(response) {
             const $programa = $('#filtro-programa-docente');
-            let opciones = '<option value="">Todos los programas</option>';
+            let opciones = '<option value="">Seleccione un programa...</option>';
 
             programasFiltroDocente = response.status === 'success' ? response.data : [];
             programasFiltroDocente.forEach(function(p) {
@@ -249,7 +233,7 @@ function cargarModulosFiltroDocente(programaID) {
 
             const modulos = response.status === 'success' ? response.data : [];
             let opciones = '<option value="">' +
-                (modulos.length ? 'Todos los módulos' : 'Este programa no tiene módulos con docente') + '</option>';
+                (modulos.length ? 'Seleccione un módulo...' : 'Este programa no tiene módulos con docente') + '</option>';
             modulos.forEach(function(m) {
                 const cerrado = m.EstadoModulo === 'VALIDADO' || m.EstadoModulo === 'CERRADO';
                 opciones += '<option value="' + m.Idmodulo + '">' +
@@ -257,6 +241,10 @@ function cargarModulosFiltroDocente(programaID) {
                     (cerrado ? ' (cerrado)' : '') + '</option>';
             });
             $modulo.html(opciones).prop('disabled', modulos.length === 0).val('').trigger('change.select2');
+            if (moduloObjetivo && $modulo.find('option[value="' + moduloObjetivo + '"]').length) {
+                $modulo.val(String(moduloObjetivo)).trigger('change.select2');
+            }
+            moduloObjetivo = '';
         },
         error: function() {
             $modulo.html('<option value="">No se pudieron cargar los módulos</option>').trigger('change.select2');
@@ -304,6 +292,61 @@ function cargarDocentesFiltrados(sede, programaID, codigoPrograma, moduloID) {
         }
     });
 }
+
+/**
+ * Camino A del paso 1: con el módulo elegido se busca su docente y se abre directamente
+ * la carga de notas (mostrarAsignaciones pulsa "Evaluar" en el módulo de moduloFiltroID).
+ */
+function irAModulo(moduloID, programaID) {
+    moduloFiltroID = String(moduloID || '');
+    if (!moduloFiltroID) return;
+
+    $.ajax({
+        url: 'ajax/calificacion.ajax.php',
+        method: 'POST',
+        dataType: 'json',
+        data: { accion: 'listarDocentesFiltrados', sede: '', programaID: programaID || '', codigoPrograma: '', moduloID: moduloFiltroID },
+        success: function(response) {
+            const d = response.status === 'success' && response.data.length ? response.data[0] : null;
+            if (!d) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Módulo sin docente',
+                    text: 'Este módulo no tiene un docente asignado. Asígnelo en Módulos para poder registrar las notas.',
+                    confirmButtonColor: '#1e3c72'
+                });
+                return;
+            }
+            docenteSeleccionado = {
+                id: String(d.DocenteID),
+                nombre: d.NombreCompleto,
+                ci: d.CI,
+                especialidad: d.Especialidad,
+                menciones: d.Menciones
+            };
+            abrirModuloAlCargar = true;
+            cargarAsignacionesDocente(d.DocenteID);
+        },
+        error: function() {
+            Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo abrir el módulo' });
+        }
+    });
+}
+
+// "Calificar" desde la lista de Calificaciones pendientes (calificacion-pendientes.js):
+// deja elegidos el programa y el módulo en el paso 1 y abre la carga de notas.
+window.rnIrACalificar = function(programaID, moduloID) {
+    const $programa = $('#filtro-programa-docente');
+    if (String($programa.val()) !== String(programaID) && $programa.find('option[value="' + programaID + '"]').length) {
+        moduloObjetivo = String(moduloID);
+        $programa.val(String(programaID)).trigger('change.select2');
+        cargarModulosFiltroDocente(programaID);
+    } else {
+        $('#filtro-modulo-docente').val(String(moduloID)).trigger('change.select2');
+    }
+    irAModulo(moduloID, programaID);
+    $('html, body').animate({ scrollTop: $('.rn-pasos').offset().top - 90 }, 250);
+};
 
 /**
  * ================================================================
@@ -405,6 +448,8 @@ function mostrarAsignaciones(asignaciones) {
     if (moduloFiltroID) {
         const cerrado = modulosCerrados.some(m => String(m.Idmodulo) === String(moduloFiltroID));
         if (cerrado) {
+            if (!abrirModuloAlCargar) return; // solo al elegirlo, no al recargar la lista
+            abrirModuloAlCargar = false;
             Swal.fire({
                 icon: 'info',
                 title: 'Módulo cerrado',
@@ -412,10 +457,20 @@ function mostrarAsignaciones(asignaciones) {
                 confirmButtonText: 'Entendido'
             });
         } else {
-            setTimeout(function() {
-                const fila = document.querySelector('#asignaciones-container tr.rn-fila-elegida');
-                if (fila) fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }, 450);
+            // Directo a la carga de notas del módulo elegido ("Volver a módulos" lleva a la lista)
+            // (solo la primera vez: al recargar después de guardar se queda en la lista)
+            const $evaluar = !abrirModuloAlCargar ? $() : $('#asignaciones-container .btn-evaluar').filter(function() {
+                return String($(this).data('modulo-id')) === String(moduloFiltroID);
+            }).first();
+            abrirModuloAlCargar = false;
+            if ($evaluar.length) {
+                $evaluar.trigger('click');
+            } else {
+                setTimeout(function() {
+                    const fila = document.querySelector('#asignaciones-container tr.rn-fila-elegida');
+                    if (fila) fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 450);
+            }
         }
     }
 }
@@ -993,10 +1048,13 @@ function enviarCalificaciones(calificaciones) {
  */
 
 function volverPaso1() {
-    $('#paso2-container').slideUp();
+    $('#paso2-container, #paso3-container').slideUp();
     $('#paso1-container').slideDown();
-    $('#select-docente').val('').trigger('change');
+    $('#select-docente').val('').trigger('change.select2');
+    $('#filtro-modulo-docente').val('').trigger('change.select2');
+    moduloFiltroID = '';
     docenteSeleccionado = null;
+    asignacionSeleccionada = null;
 }
 
 function volverPaso2() {

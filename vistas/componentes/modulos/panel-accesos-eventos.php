@@ -18,7 +18,7 @@ $nombresEvento = ['CLASE' => 'Clase', 'ACTIVIDAD' => 'Actividad', 'CLINICA' => '
   <?php endif; ?>
   <div class="pn-accesos<?php echo $grupo === 'Certificados' ? ' is-certificados' : ''; ?>">
     <?php foreach ($accesos as [$ruta, $icono, $titulo, $descripcion]): ?>
-    <a href="<?php echo htmlspecialchars($ruta); ?>" class="pn-acceso" title="<?php echo htmlspecialchars($titulo . ' · ' . $descripcion); ?>">
+    <a href="<?php echo htmlspecialchars($ruta); ?>" class="pn-acceso"<?php echo $ruta === '#lista-asistencia' ? ' data-lista-asistencia' : ''; ?> title="<?php echo htmlspecialchars($titulo . ' · ' . $descripcion); ?>">
       <span class="pn-acceso-icono"><i class="fas <?php echo htmlspecialchars($icono); ?>"></i></span>
       <span>
         <strong><?php echo htmlspecialchars($titulo); ?></strong>

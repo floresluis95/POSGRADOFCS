@@ -167,7 +167,7 @@ $sedes = ProgramasModelos::ListarSedesModelo();
                                 <th>Periodo</th>
                                 <th>Docente</th>
                                 <th>Estado</th>
-                                <th class="text-right">Editar</th>
+                                <th class="text-right">Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="tablaModulosBody">
@@ -2057,7 +2057,8 @@ $(document).ready(function() {
     justify-content: center;
     cursor: pointer;
 }
-.md-accion:hover { background: var(--md-primario); border-color: var(--md-primario); color: #fff; }
+.md-accion:hover { background: var(--md-primario); border-color: var(--md-primario); color: #fff; text-decoration: none; }
+.md-accion + .md-accion { margin-left: 4px; }
 .md-vacio { text-align: center; padding: 40px 20px !important; color: var(--md-texto-2); }
 .md-vacio i { display: block; font-size: 26px; color: #c7cdd8; margin-bottom: 10px; }
 .md-vacio strong { display: block; color: var(--md-texto); }

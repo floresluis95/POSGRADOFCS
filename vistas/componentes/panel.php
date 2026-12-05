@@ -853,3 +853,5 @@ window.addEventListener('load', function() {
 <?php if ($esAdminOSecPanel): ?>
 <script src="vistas/recursos/assets/js/scripts/panel-admin.js?v=<?php echo time(); ?>"></script>
 <?php endif; ?>
+
+<?php include __DIR__ . '/modulos/lista-asistencia-rapida.php'; // ventana "Lista de asistencia" (acceso rápido del personal) ?>

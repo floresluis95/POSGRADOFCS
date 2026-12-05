@@ -33,6 +33,10 @@
 
     function pintar() {
         $('#rnPendN').text(pendientes.length).toggleClass('is-cero', pendientes.length === 0);
+        $('#rnPendResumen').text(pendientes.length
+            ? pendientes.length + (pendientes.length === 1 ? ' módulo terminado tiene' : ' módulos terminados tienen') + ' estudiantes sin nota. Pulse «Ver lista» para calificarlos o avisar a sus docentes.'
+            : 'Todos los módulos terminados tienen sus notas registradas.');
+        $('#rnPendToggle').toggle(pendientes.length > 0);
         if (!pendientes.length) {
             $('#rnPendLista').html('<div class="rn-pend-vacio"><i class="fa fa-check-circle" style="color:#15803d"></i> Todos los módulos terminados tienen sus calificaciones registradas.</div>');
             $('#rnPendAcciones, #rnPendCaja').hide();
@@ -40,7 +44,7 @@
         }
         let html = '<div class="table-responsive rn-pend-lista-scroll"><table class="rn-pend-tabla"><thead><tr>' +
             '<th style="width:32px"><input type="checkbox" id="rnPendTodos" checked aria-label="Marcar todos"></th>' +
-            '<th>Módulo</th><th>Docente</th><th>Terminó</th><th>Calificados</th><th>Aviso</th></tr></thead><tbody>';
+            '<th>Módulo</th><th>Docente</th><th>Terminó</th><th>Calificados</th><th>Aviso</th><th></th></tr></thead><tbody>';
         pendientes.forEach(function (m) {
             const total = parseInt(m.TotalEstudiantes, 10) || 0;
             const hechos = parseInt(m.TotalCalificados, 10) || 0;
@@ -60,6 +64,7 @@
                 '<td style="white-space:nowrap">' + fecha(m.FechaFinal) + '<small class="rn-pend-atraso">hace ' + dias + (dias === 1 ? ' día' : ' días') + '</small></td>' +
                 '<td style="white-space:nowrap"><span class="rn-pend-barra"><span style="width:' + pct + '%"></span></span>' + hechos + ' de ' + total + '</td>' +
                 '<td>' + aviso + '</td>' +
+                '<td class="text-right"><button type="button" class="btn btn-sm rn-pend-calificar" data-programa-id="' + esc(m.ProgramaID) + '" data-modulo-id="' + esc(m.Idmodulo) + '" title="Abrir la carga de notas de este módulo"><i class="fa fa-edit"></i> Calificar</button></td>' +
             '</tr>';
         });
         html += '</tbody></table></div>';
@@ -82,11 +87,24 @@
         if (!$('#rnPendientes').length) return;
         cargar();
 
-        $('#rnPendToggle').on('click', function () {
-            const $c = $('#rnPendCuerpo').slideToggle(150);
-            setTimeout(function () {
-                $('#rnPendToggle').html($c.is(':visible') ? '<i class="fa fa-chevron-up"></i> Ocultar' : '<i class="fa fa-chevron-down"></i> Ver');
-            }, 160);
+        function plegar(abrir) {
+            const $c = $('#rnPendCuerpo');
+            if (abrir === undefined) abrir = !$c.is(':visible');
+            $c.stop(true, true)[abrir ? 'slideDown' : 'slideUp'](150);
+            $('#rnPendToggle').attr('aria-expanded', abrir ? 'true' : 'false')
+                .html(abrir ? '<i class="fa fa-chevron-up"></i> Ocultar lista' : '<i class="fa fa-chevron-down"></i> Ver lista');
+        }
+        // La lista empieza plegada: se abre con "Ver lista" o pulsando la cabecera
+        $('#rnPendientes .rn-card-head').on('click', function (e) {
+            if ($(e.target).closest('button').length && e.target.id !== 'rnPendToggle' && !$(e.target).closest('#rnPendToggle').length) return;
+            plegar();
+        });
+        // "Calificar": abre directamente la carga de notas de ese módulo (calificacion.js)
+        $(document).on('click', '.rn-pend-calificar', function () {
+            plegar(false);
+            if (typeof window.rnIrACalificar === 'function') {
+                window.rnIrACalificar($(this).data('programa-id'), $(this).data('modulo-id'));
+            }
         });
         $(document).on('change', '#rnPendTodos', function () {
             $('.rn-pend-check').prop('checked', this.checked).closest('tr').toggleClass('is-marcada', this.checked);

@@ -196,20 +196,35 @@ $encabezado();
 // ---------- Datos del programa (sin recuadro): PROGRAMA y MÓDULO en negrita ----------
 // Cada línea: "ETIQUETA: valor" a la izquierda y "ETIQUETA: valor" a la derecha
 $anchoDer = 75;
+// Un valor largo (ej. el nombre del módulo) baja a otra línea dentro de su columna:
+// nunca se monta sobre GRADO / FECHA / INSCRITOS de la derecha.
 $filaDato = function ($etiqueta, $valor, $negrita, $etiqueta2, $valor2) use ($pdf, $margen, $anchoUtil, $anchoDer) {
-    $alto = 4.2;
+    $linea = 4.2;
+    $separacion = 4; // aire entre la columna izquierda y la derecha
     $y = $pdf->GetY();
     $pdf->SetFont('helvetica', 'B', 8.5);
     $wEt = $pdf->GetStringWidth($etiqueta) + 2.5;
-    $pdf->SetXY($margen, $y);
-    $pdf->Cell($wEt, $alto, $etiqueta, 0, 0, 'L');
-    $pdf->SetFont('helvetica', $negrita ? 'B' : '', 8.5);
-    $pdf->Cell($anchoUtil - $anchoDer - $wEt, $alto, $valor, 0, 0, 'L', false, '', 1);
-    $pdf->SetFont('helvetica', 'B', 8.5);
     $wEt2 = $pdf->GetStringWidth($etiqueta2) + 2.5;
-    $pdf->Cell($wEt2, $alto, $etiqueta2, 0, 0, 'L');
+    $wVal = $anchoUtil - $anchoDer - $wEt - $separacion;
+    $wVal2 = $anchoDer - $wEt2;
+
+    // Alto de la fila según el texto que ocupe más líneas
+    $pdf->SetFont('helvetica', $negrita ? 'B' : '', 8.5);
+    $lineas = $pdf->getNumLines($valor, $wVal);
     $pdf->SetFont('helvetica', '', 8.5);
-    $pdf->Cell($anchoDer - $wEt2, $alto, $valor2, 0, 1, 'L', false, '', 1);
+    $lineas = max($lineas, $pdf->getNumLines($valor2, $wVal2));
+    $alto = $linea * max(1, $lineas);
+
+    $pdf->SetFont('helvetica', 'B', 8.5);
+    $pdf->MultiCell($wEt, $linea, $etiqueta, 0, 'L', false, 0, $margen, $y);
+    $pdf->SetFont('helvetica', $negrita ? 'B' : '', 8.5);
+    $pdf->MultiCell($wVal, $linea, $valor, 0, 'L', false, 0, $margen + $wEt, $y);
+    $xDerCol = $margen + $anchoUtil - $anchoDer;
+    $pdf->SetFont('helvetica', 'B', 8.5);
+    $pdf->MultiCell($wEt2, $linea, $etiqueta2, 0, 'L', false, 0, $xDerCol, $y);
+    $pdf->SetFont('helvetica', '', 8.5);
+    $pdf->MultiCell($wVal2, $linea, $valor2, 0, 'L', false, 0, $xDerCol + $wEt2, $y);
+    $pdf->SetXY($margen, $y + $alto);
 };
 
 $filaDato('PROGRAMA:', $programaNombre, true, 'GRADO:', $grado !== '' ? $grado : '—');
@@ -223,33 +238,35 @@ $pdf->SetFont('helvetica', 'B', 10);
 $pdf->Cell($anchoUtil, 5, 'LISTA DE ASISTENCIA', 0, 1, 'C');
 $pdf->Ln(1);
 
-// ---------- Tabla: N° | NOMBRE COMPLETO | (FECHA: MAÑANA | TARDE) x 4 ----------
+// ---------- Tabla: N° | NOMBRE COMPLETO | (fecha ___/___/___: MAÑANA | TARDE) x 4 ----------
 $wNro = 9;
 $wNombre = 74;
 $wTurno = round(($anchoUtil - $wNro - $wNombre) / (AS_FECHAS * 2), 2);
 $wNombre += $anchoUtil - ($wNro + $wNombre + $wTurno * AS_FECHAS * 2); // ajuste de redondeo
-$altoCabecera = 9;
+$altoFecha = 7.5;   // fila de las barras de la fecha: alta para escribirla a mano
+$altoTurno = 4.5;   // fila MAÑANA | TARDE
+$altoCabecera = $altoFecha + $altoTurno;
 
-$cabeceraTabla = function () use ($pdf, $wNro, $wNombre, $wTurno, $altoCabecera) {
+$cabeceraTabla = function () use ($pdf, $wNro, $wNombre, $wTurno, $altoCabecera, $altoFecha, $altoTurno) {
     $pdf->SetDrawColor(0, 0, 0);
     $pdf->SetTextColor(0, 0, 0);
     $pdf->SetFillColorArray(AS_ETIQUETA);
     $pdf->SetLineWidth(0.2);
     $x = $pdf->GetX();
     $y = $pdf->GetY();
-    $mitad = $altoCabecera / 2;
     $pdf->SetFont('helvetica', 'B', 8);
     $pdf->MultiCell($wNro, $altoCabecera, 'N°', 1, 'C', true, 0, $x, $y, true, 0, false, true, $altoCabecera, 'M');
     $pdf->MultiCell($wNombre, $altoCabecera, 'NOMBRE COMPLETO', 1, 'C', true, 0, '', '', true, 0, false, true, $altoCabecera, 'M');
     $xFechas = $pdf->GetX();
+    $pdf->SetFont('helvetica', '', 8); // las barras de la fecha, en letra normal
     for ($i = 1; $i <= AS_FECHAS; $i++) {
-        $pdf->Cell($wTurno * 2, $mitad, 'FECHA: ____/____/______', 1, 0, 'C', true, '', 1);
+        $pdf->Cell($wTurno * 2, $altoFecha, '_____ / _____ / _________', 1, 0, 'C', true, '', 1); // solo las barras: el docente escribe la fecha
     }
-    $pdf->SetXY($xFechas, $y + $mitad);
+    $pdf->SetXY($xFechas, $y + $altoFecha);
     $pdf->SetFont('helvetica', '', 7.5);
     for ($i = 1; $i <= AS_FECHAS; $i++) {
-        $pdf->Cell($wTurno, $mitad, 'MAÑANA', 1, 0, 'C', true);
-        $pdf->Cell($wTurno, $mitad, 'TARDE', 1, 0, 'C', true);
+        $pdf->Cell($wTurno, $altoTurno, 'MAÑANA', 1, 0, 'C', true);
+        $pdf->Cell($wTurno, $altoTurno, 'TARDE', 1, 0, 'C', true);
     }
     $pdf->SetXY($x, $y + $altoCabecera);
 };

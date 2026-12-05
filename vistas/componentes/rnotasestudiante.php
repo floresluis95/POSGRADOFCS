@@ -67,6 +67,20 @@ $esAdministrador = ($tipoUsuario === 'ADM');
 .table-calificaciones tr.rn-fila-elegida td:first-child { box-shadow: inset 3px 0 0 #0f6674; }
 .rn-marca-elegida { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; color: #0f6674; }
 .rn-marca-pendiente { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; color: #b91c1c; }
+/* ---------- Paso 1: dos caminos (A programa/módulo · B docente) ---------- */
+.rn-rutas { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 18px; align-items: stretch; }
+.rn-ruta { border: 1px solid var(--rn-borde); border-radius: 12px; padding: 16px 18px; background: #fafbfd; }
+.rn-ruta-titulo { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--rn-texto); margin-bottom: 12px; }
+.rn-ruta-letra { width: 26px; height: 26px; border-radius: 50%; background: var(--rn-primario); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+.rn-ruta-badge { margin-left: auto; font-size: 11px; font-weight: 700; color: #0f6674; background: #e6f2f3; border-radius: 10px; padding: 2px 9px; }
+.rn-ruta-o { display: flex; align-items: center; justify-content: center; }
+.rn-ruta-o span { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rn-borde); background: #fff; color: var(--rn-texto-2); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.rn-ruta .rn-ayuda-campo i { color: #0f6674; }
+@media (max-width: 991px) { .rn-rutas { grid-template-columns: 1fr; } .rn-ruta-o span { margin: -6px 0; } }
+/* Pendientes: botón Calificar en cada fila y resumen cuando la lista está plegada */
+.rn-pend-calificar { background: var(--rn-primario); color: #fff; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px; white-space: nowrap; }
+.rn-pend-calificar:hover, .rn-pend-calificar:focus { background: #0f6674; color: #fff; }
+.rn-pend .rn-card-head { cursor: pointer; }
 .rn-pasos { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
 .rn-paso { display: flex; align-items: center; gap: 12px; }
 .rn-paso strong { display: block; font-size: 13.5px; color: var(--rn-texto-2); }
@@ -344,11 +358,12 @@ $esAdministrador = ($tipoUsuario === 'ADM');
                                 <div class="rn-card-head">
                                     <div>
                                         <h3><i class="fa fa-bell"></i> Calificaciones pendientes <span class="rn-pend-n" id="rnPendN"></span></h3>
-                                        <p>Módulos que ya terminaron y tienen estudiantes sin nota. Marque los módulos y avise a sus docentes.</p>
+                                        <p id="rnPendResumen">Módulos que ya terminaron y tienen estudiantes sin nota.</p>
                                     </div>
-                                    <button type="button" class="btn btn-abrir-panel" id="rnPendToggle"><i class="fa fa-chevron-up"></i> Ocultar</button>
+                                    <button type="button" class="btn btn-abrir-panel" id="rnPendToggle" aria-expanded="false" aria-controls="rnPendCuerpo"><i class="fa fa-chevron-down"></i> Ver lista</button>
                                 </div>
-                                <div class="rn-card-body" id="rnPendCuerpo">
+                                <!-- Plegada al entrar: la pantalla empieza por el paso 1 (se abre con "Ver lista") -->
+                                <div class="rn-card-body" id="rnPendCuerpo" style="display:none;">
                                     <div id="rnPendLista"><div class="rn-pend-vacio"><i class="fa fa-spinner fa-spin"></i> Cargando...</div></div>
                                     <div class="rn-pend-caja" id="rnPendCaja" style="display:none;">
                                         <label for="rnPendMensaje" class="rn-label">Mensaje para los docentes</label>
@@ -371,12 +386,12 @@ $esAdministrador = ($tipoUsuario === 'ADM');
                             <div class="rn-pasos">
                                 <div class="rn-paso active" id="rnPaso1">
                                     <span class="rn-paso-num">1</span>
-                                    <div><strong>Docente</strong><small>Seleccionar docente</small></div>
+                                    <div><strong>Elegir</strong><small>Programa y módulo, o docente</small></div>
                                 </div>
                                 <div class="rn-paso-linea"></div>
                                 <div class="rn-paso" id="rnPaso2">
                                     <span class="rn-paso-num">2</span>
-                                    <div><strong>Módulo</strong><small>Elegir la asignación</small></div>
+                                    <div><strong>Módulos</strong><small>Del docente</small></div>
                                 </div>
                                 <div class="rn-paso-linea"></div>
                                 <div class="rn-paso" id="rnPaso3">
@@ -385,51 +400,49 @@ $esAdministrador = ($tipoUsuario === 'ADM');
                                 </div>
                             </div>
 
-                            <!-- PASO 1: SELECCIÓN DE DOCENTE -->
+                            <!-- PASO 1: ELEGIR QUÉ CALIFICAR (dos caminos):
+                                 A) Programa → Módulo: abre directamente la carga de notas de ese módulo.
+                                 B) Docente: muestra todos sus módulos para elegir uno. -->
                             <div id="paso1-container" class="rn-card">
                                 <div class="rn-card-head">
                                     <div>
-                                        <h3><i class="fa fa-chalkboard-teacher"></i> Seleccionar docente</h3>
-                                        <p>Los filtros son opcionales: acotan la lista de docentes por sede, programa, código o módulo.</p>
+                                        <h3><i class="fa fa-search"></i> ¿Qué módulo va a calificar?</h3>
+                                        <p>Use <strong>uno</strong> de los dos caminos. El más rápido es elegir el programa y el módulo.</p>
                                     </div>
                                 </div>
                                 <div class="rn-card-body">
-                                    <div class="row">
-                                        <div class="col-md-4 mb-3">
-                                            <label for="filtro-sede-docente" class="rn-label"><i class="fa fa-map-marker-alt"></i> Sede</label>
-                                            <select id="filtro-sede-docente" class="form-control select2-uniforme">
-                                                <option value="">Todas las sedes</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-4 mb-3">
+                                    <div class="rn-rutas">
+                                        <div class="rn-ruta">
+                                            <div class="rn-ruta-titulo">
+                                                <span class="rn-ruta-letra">A</span> Por programa y módulo
+                                                <span class="rn-ruta-badge">Más rápido</span>
+                                            </div>
                                             <label for="filtro-programa-docente" class="rn-label"><i class="fa fa-university"></i> Programa</label>
                                             <select id="filtro-programa-docente" class="form-control select2-uniforme">
-                                                <option value="">Todos los programas</option>
+                                                <option value="">Seleccione un programa...</option>
                                             </select>
-                                        </div>
-                                        <div class="col-md-4 mb-3">
-                                            <label for="filtro-codigo-docente" class="rn-label"><i class="fa fa-code"></i> Código de programa</label>
-                                            <select id="filtro-codigo-docente" class="form-control select2-uniforme">
-                                                <option value="">Todos los códigos</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-6 mb-3 mb-md-0">
-                                            <label for="filtro-modulo-docente" class="rn-label"><i class="fa fa-book"></i> Módulo</label>
+                                            <label for="filtro-modulo-docente" class="rn-label mt-3"><i class="fa fa-book"></i> Módulo</label>
                                             <select id="filtro-modulo-docente" class="form-control select2-uniforme" disabled>
                                                 <option value="">Primero elija un programa</option>
                                             </select>
-                                            <small class="rn-ayuda-campo">Al elegirlo se carga su docente y se resalta el módulo.</small>
+                                            <small class="rn-ayuda-campo"><i class="fa fa-bolt"></i> Al elegir el módulo se abre la lista de estudiantes para cargar las notas.</small>
                                         </div>
-                                        <div class="col-md-6">
-                                            <label for="select-docente" class="rn-label"><i class="fa fa-user-tie"></i> Docente <span class="text-danger">*</span></label>
+
+                                        <div class="rn-ruta-o"><span>o</span></div>
+
+                                        <div class="rn-ruta">
+                                            <div class="rn-ruta-titulo">
+                                                <span class="rn-ruta-letra">B</span> Por docente
+                                            </div>
+                                            <label for="select-docente" class="rn-label"><i class="fa fa-user-tie"></i> Docente</label>
                                             <select id="select-docente" class="form-control select2-uniforme">
-                                                <option value="">-- Seleccione un docente --</option>
+                                                <option value="">Escriba o elija un docente...</option>
                                                 <?php
                                                     $controlador = new CalificacionControlador();
                                                     $controlador->ListarDocentesSelectControlador();
                                                 ?>
                                             </select>
-                                            <small class="rn-ayuda-campo">Al elegirlo se muestran sus módulos asignados.</small>
+                                            <small class="rn-ayuda-campo"><i class="fa fa-list"></i> Verá todos los módulos que tiene asignados y elige cuál calificar.</small>
                                         </div>
                                     </div>
                                 </div>
@@ -477,7 +490,7 @@ $esAdministrador = ($tipoUsuario === 'ADM');
                                 <div class="rn-card-head">
                                     <div>
                                         <h3><i class="fa fa-edit"></i> Registrar calificaciones</h3>
-                                        <p>Nota final de 0 a 100; se aprueba con 76 o más.</p>
+                                        <p>Nota final de 0 a 100; se aprueba con <?php echo (int) ConfiguracionModelo::NotaAprobacion(); ?> o más.</p>
                                     </div>
                                     <div class="rn-acciones">
                                         <button type="button" class="btn btn-abrir-panel" id="btn-imprimir-calificaciones">
@@ -559,12 +572,7 @@ $esAdministrador = ($tipoUsuario === 'ADM');
 <?php endif; ?>
 
 <script>
-// Actualizar fecha
-function actualizarFecha() {
-    const opciones = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-    const fecha = new Date().toLocaleDateString('es-ES', opciones);
-    $('#lafecha').text(fecha.charAt(0).toUpperCase() + fecha.slice(1));
-}
+// La fecha de arriba (#lafecha) la escribe app.js para todo el sistema (un reloj propio aquí la hacía parpadear)
 
 // Indicador de pasos: calificacion.js muestra/oculta #paso1/2/3-container con
 // slideUp/slideDown; aquí solo se observa cuál quedó visible para marcar el
@@ -580,8 +588,6 @@ function actualizarPasosNotas() {
 }
 
 $(document).ready(function() {
-    actualizarFecha();
-    setInterval(actualizarFecha, 60000);
 
     const observador = new MutationObserver(function() {
         // Espera a que termine la animación de slideDown/slideUp

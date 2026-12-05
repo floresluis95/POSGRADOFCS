@@ -490,6 +490,9 @@ class ModuloControlador
                     <td class="md-docente">' . $docente . '</td>
                     <td><span class="md-estado ' . $estado[1] . '"><i class="fa ' . $estado[2] . '"></i> ' . $estado[0] . '</span></td>
                     <td class="text-right">
+                        <a class="md-accion" target="_blank" rel="noopener" href="vistas/componentes/generar-lista-asistencia-pdf.php?moduloID=' . (int)$modulo['Idmodulo'] . '&amp;programaID=' . (int)$modulo['ProgramaId'] . '" title="Lista de asistencia (PDF)" aria-label="Lista de asistencia">
+                            <i class="fa fa-clipboard-list"></i>
+                        </a>
                         <button type="button" class="md-accion btn-editar-modulo" data-modulo=\'' . $datosModulo . '\' title="Editar módulo" aria-label="Editar módulo">
                             <i class="fa fa-pen"></i>
                         </button>
