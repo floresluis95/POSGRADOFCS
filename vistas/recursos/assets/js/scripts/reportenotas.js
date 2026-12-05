@@ -4,7 +4,7 @@
  */
 
 $(document).ready(function() {
-    // Select2 (mismo tamaño/estilo en Sede y Programa)
+    // Select2 en Sede y Grado (Programa tiene el suyo, con el código en la lista)
     $('.select2-uniforme').select2({ width: '100%' });
 
     // Inicializar DataTables
@@ -24,62 +24,67 @@ $(document).ready(function() {
         }
     });
 
-    // Filtros por Sede (columna 2) y Programa (columna 1): coincidencia exacta
-    // sobre el texto de la celda, para no mezclar programas con nombres parecidos.
-    function escaparRegex(texto) {
-        return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    }
+    // Filtros con el formato de Matriculados: Sede, Grado académico y Programa.
+    // Se filtra por los data-* de cada fila (programa por su ID: dos versiones con el
+    // mismo nombre ya no se mezclan). Sede y Grado acotan la lista de programas.
+    $.fn.dataTable.ext.search.push(function(settings, datos, indice) {
+        if (settings.nTable.id !== 'tablaProgramas') return true;
+        const fila = settings.aoData[indice].nTr;
+        const sede = $('#filtroSedeReporte').val() || '';
+        const grado = $('#filtroGradoReporte').val() || '';
+        const programa = $('#filtroProgramaReporte').val() || '';
+        if (sede && fila.getAttribute('data-sede') !== sede) return false;
+        if (grado && fila.getAttribute('data-grado') !== grado) return false;
+        if (programa && fila.getAttribute('data-programa-id') !== programa) return false;
+        return true;
+    });
 
     function aplicarFiltrosReporte() {
-        const sede = $('#filtroSedeReporte').val();
-        const programa = $('#filtroProgramaReporte').val();
-        const codigo = $('#filtroCodigoReporte').val();
-
-        tablaProgramas.column(2).search(sede ? '^' + escaparRegex(sede) + '$' : '', true, false);
-        tablaProgramas.column(1).search(programa ? '^' + escaparRegex(programa) + '$' : '', true, false);
-        tablaProgramas.column(4).search(codigo ? '^' + escaparRegex(codigo) + '$' : '', true, false);
         tablaProgramas.draw();
     }
 
-    // El select de Código depende del Programa seleccionado: solo muestra
-    // los códigos que pertenecen al programa elegido (o todos si no hay filtro).
-    const $filtroCodigoReporte = $('#filtroCodigoReporte');
-    const relacionProgramaCodigo = Array.isArray(window.programasParaFiltroCodigo) ? window.programasParaFiltroCodigo : [];
-
-    function actualizarOpcionesCodigoSegunPrograma(mantenerSeleccion) {
-        const programaSeleccionado = $('#filtroProgramaReporte').val();
-        const codigoActual = mantenerSeleccion ? $filtroCodigoReporte.val() : '';
-
-        let codigosDisponibles = relacionProgramaCodigo
-            .filter(function(item) { return !programaSeleccionado || item.nombre === programaSeleccionado; })
-            .map(function(item) { return item.codigo; });
-        codigosDisponibles = Array.from(new Set(codigosDisponibles)).sort();
-
-        $filtroCodigoReporte.empty().append('<option value="">Todos los códigos...</option>');
-        codigosDisponibles.forEach(function(codigo) {
-            $filtroCodigoReporte.append($('<option></option>').val(codigo).text(codigo));
-        });
-
-        // Mantiene la selección previa si sigue siendo válida para el programa actual.
-        if (codigoActual && codigosDisponibles.indexOf(codigoActual) !== -1) {
-            $filtroCodigoReporte.val(codigoActual);
-        } else {
-            $filtroCodigoReporte.val('');
+    // Programa: nombre · versión; el código va pequeño en la lista y también se busca por él
+    $('#filtroProgramaReporte').select2({
+        width: '100%',
+        templateResult: function(opcion) {
+            const codigo = opcion.element ? $(opcion.element).attr('data-codigo') : '';
+            if (!codigo) return opcion.text;
+            return $('<span>').text(opcion.text).append($('<small class="rnt-opcion-codigo">').text(codigo));
+        },
+        matcher: function(params, data) {
+            const buscado = $.trim(params.term || '').toUpperCase();
+            if (!buscado) return data;
+            const $op = $(data.element || []);
+            const texto = (data.text + ' ' + ($op.attr('data-codigo') || '') + ' ' + ($op.attr('data-sede') || '')).toUpperCase();
+            return texto.indexOf(buscado) !== -1 ? data : null;
         }
-        $filtroCodigoReporte.trigger('change.select2');
-    }
-
-    $('#filtroSedeReporte, #filtroCodigoReporte').on('change', aplicarFiltrosReporte);
-
-    $('#filtroProgramaReporte').on('change', function() {
-        actualizarOpcionesCodigoSegunPrograma(true);
-        aplicarFiltrosReporte();
     });
 
+    // Sede y Grado: la lista de Programa muestra solo los de esa sede y ese grado
+    const $opcionesPrograma = $('#filtroProgramaReporte option').clone();
+    function programasDelFiltro() {
+        const grado = $('#filtroGradoReporte').val() || '';
+        const sede = $('#filtroSedeReporte').val() || '';
+        const $sel = $('#filtroProgramaReporte');
+        const elegido = $sel.val();
+        $sel.empty().append($opcionesPrograma.filter(function() {
+            return !this.value || ((!grado || $(this).attr('data-grado') === grado) &&
+                                   (!sede || $(this).attr('data-sede') === sede));
+        }).clone());
+        $sel.val($sel.find('option[value="' + elegido + '"]').length ? elegido : '').trigger('change.select2');
+    }
+
+    $('#filtroSedeReporte, #filtroGradoReporte').on('change', function() {
+        programasDelFiltro();
+        aplicarFiltrosReporte();
+    });
+    $('#filtroProgramaReporte').on('change', aplicarFiltrosReporte);
+
     $('#btnLimpiarFiltroReporte').on('click', function() {
-        $('#filtroSedeReporte').val('').trigger('change');
-        $('#filtroProgramaReporte').val('').trigger('change');
-        $('#filtroCodigoReporte').val('').trigger('change');
+        $('#filtroSedeReporte, #filtroGradoReporte').val('').trigger('change.select2');
+        programasDelFiltro();
+        $('#filtroProgramaReporte').val('').trigger('change.select2');
+        aplicarFiltrosReporte();
     });
 
     // Evento: Ver módulos del programa

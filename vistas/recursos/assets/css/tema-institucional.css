@@ -640,3 +640,30 @@ form .btn.btn-danger[type="submit"]:not(td *) {
     border-color: var(--acc-borde);
     color: #9aa3b5;
 }
+
+/* ========================================================
+   PAGINACION DE LAS TABLAS (2026-12-05): el tema demo9 pintaba la
+   pagina activa y los botones Anterior/Siguiente en lila (#591df1 /
+   #ebe9f2). En todo el sistema: pagina activa en azul institucional,
+   Anterior/Siguiente en gris azulado claro. Al pasar el mouse manda
+   hover-uniforme.css (verde petroleo).
+   ======================================================== */
+.page-item.active .page-link,
+.dataTables_wrapper .pagination .page-item.active > .page-link,
+.dataTables_wrapper .dataTables_paginate .paginate_button.current {
+    background: var(--inst-primario-ini) !important;
+    border-color: var(--inst-primario-ini) !important;
+    color: #fff !important;
+}
+.dataTables_wrapper .pagination .page-item.previous > .page-link,
+.dataTables_wrapper .pagination .page-item.next > .page-link,
+.dataTables_wrapper .pagination .page-item.first > .page-link,
+.dataTables_wrapper .pagination .page-item.last > .page-link {
+    background: #eef2f9;
+    color: var(--inst-primario-ini);
+}
+.page-link:focus { box-shadow: 0 0 0 3px rgba(30, 60, 114, .15); }
+.dataTables_wrapper .pagination .page-item.disabled:hover > .page-link {
+    background: #eef2f9;
+    color: var(--inst-primario-ini);
+}

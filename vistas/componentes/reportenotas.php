@@ -69,12 +69,22 @@ $csrf_token = bin2hex(random_bytes(32));
 .rnt-filtro { min-width: 0; }
 .rnt-filtro-sede { flex: 0 0 180px; }
 .rnt-filtro-programa { flex: 1 1 320px; }
-.rnt-filtro-codigo { flex: 0 0 170px; }
+.rnt-filtro-grado { flex: 0 0 190px; }
+/* Versión junto al nombre (tabla) y código pequeño en la lista del filtro Programa */
+.rnt-version { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 8px; background: #eef2f9; color: #1e3c72; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.rnt-opcion-codigo { display: block; font-size: 11px; color: #94a3b8; }
+.select2-results__option--highlighted .rnt-opcion-codigo { color: inherit; opacity: .85; }
+/* Select2 con el mismo formato que Matriculados (38 px, borde gris, texto centrado) */
+.rnt .select2-container { width: 100% !important; display: block !important; }
+.rnt .select2-container--default .select2-selection--single { height: 38px !important; border: 1px solid #ced4da !important; border-radius: .25rem !important; padding: 0 !important; display: flex !important; align-items: center !important; background-color: #fff !important; }
+.rnt .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 36px !important; padding: 0 28px 0 12px !important; color: #495057 !important; font-size: 14px !important; display: block !important; }
+.rnt .select2-container--default .select2-selection--single .select2-selection__arrow { top: 50% !important; transform: translateY(-50%) !important; height: auto !important; right: 5px !important; }
+.select2-dropdown { border: 1px solid #ced4da !important; border-radius: .25rem !important; box-shadow: 0 4px 8px rgba(0,0,0,.15) !important; }
 .rnt-filtro-boton { flex: 0 0 auto; }
 .rnt-filtro-boton .btn-abrir-panel { height: 38px; padding: 0 16px; }
 @media (max-width: 575px) {
     .rnt-filtro-programa, .rnt-filtro-boton { flex-basis: 100%; }
-    .rnt-filtro-sede, .rnt-filtro-codigo { flex: 1 1 0; }
+    .rnt-filtro-sede, .rnt-filtro-grado { flex: 1 1 0; }
     .rnt-filtro-boton .btn { width: 100%; }
 }
 
@@ -253,56 +263,48 @@ $csrf_token = bin2hex(random_bytes(32));
                   <div class="rnt-card-head">
                     <div>
                       <h3><i class="fas fa-filter"></i> Filtrar programas</h3>
-                      <p>Acote la lista por sede, programa o código.</p>
+                      <p>Acote la lista por sede, grado o programa (en Programa también puede escribir el código).</p>
                     </div>
                   </div>
                   <div class="rnt-card-body">
+                    <?php
+                      // Mismos programas que la tabla (activos); los filtros usan el formato de
+                      // Matriculados: Sede, Grado académico y Programa (nombre · versión, código pequeño)
+                      $programasReporteNotas = ReporteNotasModelo::ObtenerTodosProgramasConModulosModelo();
+                      $sedesReporteNotas = array_values(array_unique(array_filter(array_map(function ($p) { return trim($p['Sede'] ?? ''); }, $programasReporteNotas))));
+                      sort($sedesReporteNotas);
+                      $gradosReporteNotas = array_values(array_unique(array_filter(array_map(function ($p) { return trim($p['GradoAcademico'] ?? ''); }, $programasReporteNotas))));
+                      sort($gradosReporteNotas);
+                    ?>
                     <div class="rnt-filtros">
                       <div class="rnt-filtro rnt-filtro-sede">
                         <label class="rnt-label" for="filtroSedeReporte"><i class="fas fa-map-marker-alt"></i> Sede</label>
-                        <select class="form-control select2-uniforme" id="filtroSedeReporte">
+                        <select class="form-control select2-uniforme" id="filtroSedeReporte" style="width: 100%;">
                           <option value="">Todas las sedes...</option>
-                          <?php
-                            require_once 'modelos/programa.modelo.php';
-                            $sedesReporteNotas = ProgramasModelos::ListarSedesModelo();
-                            foreach ($sedesReporteNotas as $sedeOpcionReporte) {
-                                $sedeValorReporte = htmlspecialchars($sedeOpcionReporte, ENT_QUOTES);
-                                echo '<option value="' . $sedeValorReporte . '">' . $sedeValorReporte . '</option>';
-                            }
-                          ?>
+                          <?php foreach ($sedesReporteNotas as $sedeOpcion): ?>
+                          <option value="<?php echo htmlspecialchars($sedeOpcion, ENT_QUOTES); ?>"><?php echo htmlspecialchars($sedeOpcion); ?></option>
+                          <?php endforeach; ?>
+                        </select>
+                      </div>
+                      <div class="rnt-filtro rnt-filtro-grado">
+                        <label class="rnt-label" for="filtroGradoReporte"><i class="fas fa-graduation-cap"></i> Grado académico</label>
+                        <select class="form-control select2-uniforme" id="filtroGradoReporte" style="width: 100%;">
+                          <option value="">Todos los grados...</option>
+                          <?php foreach ($gradosReporteNotas as $gradoOpcion): ?>
+                          <option value="<?php echo htmlspecialchars($gradoOpcion, ENT_QUOTES); ?>"><?php echo htmlspecialchars($gradoOpcion); ?></option>
+                          <?php endforeach; ?>
                         </select>
                       </div>
                       <div class="rnt-filtro rnt-filtro-programa">
                         <label class="rnt-label" for="filtroProgramaReporte"><i class="fas fa-university"></i> Programa</label>
-                        <select class="form-control select2-uniforme" id="filtroProgramaReporte">
+                        <select class="form-control" id="filtroProgramaReporte" style="width: 100%;">
                           <option value="">Todos los programas...</option>
-                          <?php
-                            $programasReporteNotas = ProgramasModelos::ListaProgramaModelo();
-                            foreach ($programasReporteNotas as $progReporte) {
-                                $nombreProgReporte = htmlspecialchars($progReporte['NombrePrograma'] ?? '', ENT_QUOTES);
-                                echo '<option value="' . $nombreProgReporte . '">' . $nombreProgReporte . '</option>';
-                            }
-                          ?>
-                        </select>
-                      </div>
-                      <div class="rnt-filtro rnt-filtro-codigo">
-                        <label class="rnt-label" for="filtroCodigoReporte"><i class="fas fa-code"></i> Código</label>
-                        <select class="form-control select2-uniforme" id="filtroCodigoReporte">
-                          <option value="">Todos los códigos...</option>
-                          <?php
-                            $codigosReporteNotas = array();
-                            foreach ($programasReporteNotas as $progCodigoReporte) {
-                                $codigoValorReporte = trim($progCodigoReporte['Codigo'] ?? '');
-                                if ($codigoValorReporte !== '' && !in_array($codigoValorReporte, $codigosReporteNotas, true)) {
-                                    $codigosReporteNotas[] = $codigoValorReporte;
-                                }
-                            }
-                            sort($codigosReporteNotas);
-                            foreach ($codigosReporteNotas as $codigoOpcionReporte) {
-                                $codigoEscapadoReporte = htmlspecialchars($codigoOpcionReporte, ENT_QUOTES);
-                                echo '<option value="' . $codigoEscapadoReporte . '">' . $codigoEscapadoReporte . '</option>';
-                            }
-                          ?>
+                          <?php foreach ($programasReporteNotas as $progReporte): ?>
+                          <option value="<?php echo (int) $progReporte['ProgramaID']; ?>"
+                                  data-grado="<?php echo htmlspecialchars(trim($progReporte['GradoAcademico'] ?? ''), ENT_QUOTES); ?>"
+                                  data-sede="<?php echo htmlspecialchars($progReporte['Sede'] ?? '', ENT_QUOTES); ?>"
+                                  data-codigo="<?php echo htmlspecialchars($progReporte['CodigoPrograma'] ?? '', ENT_QUOTES); ?>"><?php echo htmlspecialchars(EtiquetaPrograma($progReporte, $programasReporteNotas), ENT_QUOTES); ?></option>
+                          <?php endforeach; ?>
                         </select>
                       </div>
                       <div class="rnt-filtro rnt-filtro-boton">
@@ -312,19 +314,6 @@ $csrf_token = bin2hex(random_bytes(32));
                       </div>
                     </div>
                     <script>
-                      // Relación Programa -> Código, para que el filtro de Código
-                      // se limite a los códigos del/los programa(s) seleccionado(s).
-                      window.programasParaFiltroCodigo = <?php
-                        $programasParaFiltroCodigo = array();
-                        foreach ($programasReporteNotas as $progMapReporte) {
-                            $nombreMapReporte = trim($progMapReporte['NombrePrograma'] ?? '');
-                            $codigoMapReporte = trim($progMapReporte['Codigo'] ?? '');
-                            if ($codigoMapReporte !== '') {
-                                $programasParaFiltroCodigo[] = array('nombre' => $nombreMapReporte, 'codigo' => $codigoMapReporte);
-                            }
-                        }
-                        echo json_encode($programasParaFiltroCodigo, JSON_UNESCAPED_UNICODE);
-                      ?>;
                       // Solo el ADM ve el botón "Resetear notas" (el servidor también lo valida)
                       window.esAdminReporteNotas = <?php echo (($_SESSION['Tipo'] ?? '') === 'ADM') ? 'true' : 'false'; ?>;
                     </script>

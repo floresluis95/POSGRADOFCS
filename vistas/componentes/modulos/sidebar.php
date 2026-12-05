@@ -29,6 +29,12 @@ if (in_array($_SESSION["Tipo"] ?? '', ['ADM', 'SEC', 'AUX'], true)) {
             // Completar cuotas, fechas, vouchers y fotos de los inscritos de un programa (2026-12-04)
             ['pagosrapidos', 'flaticon2-checking', 'Carga rápida de pagos', ['ADM']],
         ]],
+        // Después de Pagos (pedido 2026-12-05)
+        ['PROGRAMAS DE POSGRADO', 'flaticon2-layers-1', '#6f94c9', [
+            ['programas', 'flaticon2-box-1', 'Programas', ['ADM', 'SEC']],
+            ['modulos', 'flaticon2-layers-2', 'Módulos', ['ADM', 'SEC']],
+            ['asignaciondocente', 'flaticon2-add-1', 'Asignación de módulos', ['ADM', 'SEC']],
+        ]],
         ['CALIFICACIONES', 'flaticon2-chart2', '#a9b4bd', [
             ['rnotasestudiante', 'flaticon2-edit', 'Registrar notas', ['ADM', 'AUX']],
             ['reportenotas', 'flaticon2-document', 'Reporte de notas', $todos],
@@ -44,11 +50,6 @@ if (in_array($_SESSION["Tipo"] ?? '', ['ADM', 'SEC', 'AUX'], true)) {
         ['REPORTES', 'flaticon2-printer', '#c49bbb', [
             ['reportemodulos', 'flaticon2-file-1', 'Reporte general de programas', $todos],
             ['reportes', 'flaticon2-file-2', 'Reportes PDF', ['ADM', 'SEC']],
-        ]],
-        ['PROGRAMAS DE POSGRADO', 'flaticon2-layers-1', '#6f94c9', [
-            ['programas', 'flaticon2-box-1', 'Programas', ['ADM', 'SEC']],
-            ['modulos', 'flaticon2-layers-2', 'Módulos', ['ADM', 'SEC']],
-            ['asignaciondocente', 'flaticon2-add-1', 'Asignación de módulos', ['ADM', 'SEC']],
         ]],
         ['AGENDA', 'flaticon2-calendar-3', '#6f94c9', [
             ['calendario', 'flaticon2-calendar-3', 'Calendario académico', $todos],

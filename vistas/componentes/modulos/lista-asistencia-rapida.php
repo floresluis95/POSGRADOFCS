@@ -17,7 +17,7 @@ $laProgramas = ProgramasModelos::ListaProgramaModelo();
   <div class="modal-dialog" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="laTitulo"><i class="fa fa-clipboard-list"></i> Lista de asistencia</h5>
+        <h5 class="modal-title text-white" id="laTitulo"><i class="fa fa-clipboard-list"></i> Lista de asistencia</h5>
         <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
       </div>
       <div class="modal-body">
@@ -47,8 +47,12 @@ $laProgramas = ProgramasModelos::ListaProgramaModelo();
 </div>
 
 <style>
-  #modalListaAsistencia .modal-header { background: #1e3c72; color: #fff; }
-  #modalListaAsistencia .modal-header .close { color: #fff; opacity: .85; }
+  /* !important: el tema pinta el título de los modales en gris oscuro y no se veía sobre el azul */
+  #modalListaAsistencia .modal-header { background: #1e3c72 !important; color: #fff !important; border-bottom: 0; }
+  #modalListaAsistencia .modal-header .modal-title,
+  #modalListaAsistencia .modal-header .modal-title i { color: #fff !important; font-weight: 600; }
+  #modalListaAsistencia .modal-header .close,
+  #modalListaAsistencia .modal-header .close span { color: #fff !important; opacity: .9; text-shadow: none; }
   #modalListaAsistencia .la-etiqueta { font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .4px; }
   #modalListaAsistencia .la-btn-abrir { background: #1e3c72; color: #fff; font-weight: 600; }
   #modalListaAsistencia .la-btn-abrir:hover:not(:disabled) { background: #0f6674; color: #fff; }

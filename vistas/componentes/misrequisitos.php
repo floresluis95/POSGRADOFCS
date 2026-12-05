@@ -159,7 +159,7 @@ document.addEventListener('DOMContentLoaded', function () {
         'CULMINADO': { texto: 'Culminado', clase: 'mr-chip-culminado' },
         'ABANDONO':  { texto: 'Abandono',  clase: 'mr-chip-abandono' }
     };
-    var nombresGrado = { DIPLOMADO: 'Diplomado', ESPECIALIDAD: 'Especialidad', MAESTRIA: 'Maestría', 'MAESTRÍA': 'Maestría', DOCTORADO: 'Doctorado' };
+    var nombresGrado = { DIPLOMADO: 'DIPLOMADO', ESPECIALIDAD: 'ESPECIALIDAD', MAESTRIA: 'MAESTRÍA', 'MAESTRÍA': 'MAESTRÍA', DOCTORADO: 'DOCTORADO' };
 
     function esc(texto) {
         return $('<div>').text(texto == null ? '' : String(texto)).html();

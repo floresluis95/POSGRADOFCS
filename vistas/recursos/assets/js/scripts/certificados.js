@@ -28,7 +28,7 @@
     const TERMINOS_CORRECTOS = ['OROFACIAL', 'MAXILOFACIAL', 'ENDODONCIA', 'PERIODONCIA', 'ORTODONCIA', 'IMPLANTOLOGÍA',
         'ODONTOPEDIATRÍA', 'PERIIMPLANTARIA', 'ODONTOLÓGICA', 'ODONTOLÓGICO', 'BUCOMAXILOFACIAL', 'ESTOMATOLOGÍA'];
 
-    const NOMBRES_GRADO = { DIPLOMADO: 'Diplomado', ESPECIALIDAD: 'Especialidad', MAESTRIA: 'Maestría', DOCTORADO: 'Doctorado' };
+    const NOMBRES_GRADO = { DIPLOMADO: 'DIPLOMADO', ESPECIALIDAD: 'ESPECIALIDAD', MAESTRIA: 'MAESTRÍA', DOCTORADO: 'DOCTORADO' };
 
     function claveGrado(grado) {
         return String(grado || '').toLocaleUpperCase('es').trim()

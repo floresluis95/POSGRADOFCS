@@ -832,10 +832,10 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
                     <label for="filtroGrado">Grado</label>
                     <select class="form-control select2-uniforme" id="filtroGrado" name="grado">
                       <option value="">Todos los grados</option>
-                      <option value="DIPLOMADO">Diplomado</option>
-                      <option value="ESPECIALIDAD">Especialidad</option>
-                      <option value="MAESTRIA">Maestría</option>
-                      <option value="DOCTORADO">Doctorado</option>
+                      <option value="DIPLOMADO">DIPLOMADO</option>
+                      <option value="ESPECIALIDAD">ESPECIALIDAD</option>
+                      <option value="MAESTRIA">MAESTRÍA</option>
+                      <option value="DOCTORADO">DOCTORADO</option>
                     </select>
                   </div>
                   <div class="pg-filtro">
@@ -1116,7 +1116,7 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
                             <option value="" disabled selected>Elija el grado</option>
                             <option value="DIPLOMADO">DIPLOMADO</option>
                             <option value="ESPECIALIDAD">ESPECIALIDAD</option>
-                            <option value="MAESTRIA">MAESTRIA</option>
+                            <option value="MAESTRIA">MAESTRÍA</option>
                             <option value="DOCTORADO">DOCTORADO</option>
                           </select>
                         </div>
@@ -1439,7 +1439,7 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
                 <option value="" disabled>Elija el grado</option>
                 <option value="DIPLOMADO">DIPLOMADO</option>
                 <option value="ESPECIALIDAD">ESPECIALIDAD</option>
-                <option value="MAESTRIA">MAESTRIA</option>
+                <option value="MAESTRIA">MAESTRÍA</option>
                 <option value="DOCTORADO">DOCTORADO</option>
               </select>
             </div>

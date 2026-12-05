@@ -138,6 +138,33 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
 @media (max-width: 575px) { .ad-tab { white-space: nowrap; } .ad-tab .ad-tab-num { display: none; } }
 .cd-cantidad { display: inline-block; min-width: 28px; padding: 1px 8px; border-radius: 10px; font-weight: 700;
     background: var(--ad-primario-suave); color: var(--ad-primario); }
+/* Formato 2026-12-05: explicación, tarjetas que filtran, faltantes por programa y ficha en la ventana */
+.ad-cab-texto { margin: 3px 0 0; font-size: 12.5px; color: var(--ad-texto-2); }
+.ad-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--ad-borde); }
+.ad-chip { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border: 1px solid var(--ad-borde); border-radius: 8px; background: #fff; cursor: pointer; text-align: left; }
+.ad-chip b { font-size: 20px; line-height: 1; color: var(--ad-texto); }
+.ad-chip span { font-size: 12.5px; font-weight: 600; color: var(--ad-texto-2); }
+.ad-chip.is-sin b { color: var(--ad-peligro); }
+.ad-chip.is-con b { color: var(--ad-exito); }
+.ad-chip.is-activa { border-color: var(--ad-primario); background: var(--ad-primario-suave); box-shadow: 0 0 0 2px rgba(30,60,114,.12); }
+.ad-chip:focus { outline: none; }
+@media (max-width: 575px) { .ad-chips { grid-template-columns: 1fr; } }
+.ad-grupo-falta, .ad-grupo-ok { float: right; font-size: 11.5px; font-weight: 700; border-radius: 10px; padding: 1px 9px; }
+.ad-grupo-falta { background: #fee2e2; color: var(--ad-peligro); }
+.ad-grupo-ok { background: #dcfce7; color: var(--ad-exito); }
+.tabla-asignacion tr.fila-modulo[data-tiene-docente="false"] td:first-child { box-shadow: inset 3px 0 0 var(--ad-peligro); }
+.tabla-asignacion .btn-asignar-docente { background: var(--ad-primario) !important; border-color: var(--ad-primario) !important; color: #fff !important; }
+.ad-vacio-icono { width: 56px; height: 56px; border-radius: 50%; background: var(--ad-primario-suave); color: var(--ad-primario); display: flex; align-items: center; justify-content: center; font-size: 22px; margin: 0 auto 10px; }
+.ad-vacio b { display: block; font-size: 15px; color: var(--ad-texto); margin-bottom: 4px; }
+.ad-vacio p { max-width: 520px; margin: 0 auto; }
+#modalAsignarDocente .modal-header { background: var(--ad-primario) !important; }
+#modalAsignarDocente .modal-title, #modalAsignarDocente .modal-header .close, #modalAsignarDocente .modal-header .close span { color: #fff !important; opacity: 1; text-shadow: none; }
+.ad-ficha { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; }
+.ad-ficha th, .ad-ficha td { border: 1px solid #d6dbe4; padding: 7px 10px; vertical-align: middle; }
+.ad-ficha th { width: 34%; background: #f1f4f9; color: #475569; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+.ad-ficha td b { color: var(--ad-primario); }
+.ad-ficha td small { color: var(--ad-texto-2); }
+.ad-ficha-label { font-size: 11.5px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: .4px; }
 .ad-estado { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11.5px; font-weight: 600;
     background: #f1f5f9; color: var(--ad-texto-2); }
 .ad-estado.is-activo { background: #dcfce7; color: var(--ad-exito); }
@@ -229,7 +256,7 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                                     p.Sede,
                                     p.Version,
                                     p.Estado AS EstadoPrograma,
-                                    CONCAT(d.Nombre, ' ', d.Apaterno, ' ', IFNULL(d.Amaterno, '')) as NombreDocente,
+                                    CONCAT(d.Apaterno, ' ', IFNULL(d.Amaterno, ''), ' ', d.Nombre) as NombreDocente,
                                     (SELECT COUNT(DISTINCT ep.EstudianteID)
                                      FROM estudianteprograma ep
                                      WHERE ep.ProgramaID = p.ProgramaID) as TotalEstudiantes
@@ -313,16 +340,21 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                             <div class="ad-card">
                                 <!-- Título y resumen en una línea (se recalcula con los filtros) -->
                                 <div class="ad-cab">
-                                    <h3><i class="fas fa-chalkboard-teacher"></i> Módulos vigentes</h3>
-                                    <div class="ad-resumen">
-                                        <span><b id="stat-total"><?php echo $totalModulos; ?></b> módulos</span>
-                                        <span><b id="stat-con"><?php echo $conDocente; ?></b> con docente</span>
-                                        <span class="is-sin"><b id="stat-sin"><?php echo $sinDocente; ?></b> sin docente</span>
-                                        <span class="ad-cobertura" title="Porcentaje de módulos con docente asignado">
-                                            <span class="ad-barra"><span id="stat-barra" style="width: <?php echo $porcentajeAsignado; ?>%"></span></span>
-                                            <b><span id="stat-porcentaje"><?php echo $porcentajeAsignado; ?></span>%</b> cobertura
-                                        </span>
+                                    <div>
+                                        <h3><i class="fas fa-chalkboard-teacher"></i> Módulos vigentes</h3>
+                                        <p class="ad-cab-texto">Busque el módulo y pulse <b>Asignar</b> (o <b>Cambiar</b> si ya tiene docente). Los módulos sin docente se marcan en rojo.</p>
                                     </div>
+                                    <span class="ad-cobertura" title="Porcentaje de módulos con docente asignado">
+                                        <span class="ad-barra"><span id="stat-barra" style="width: <?php echo $porcentajeAsignado; ?>%"></span></span>
+                                        <b><span id="stat-porcentaje"><?php echo $porcentajeAsignado; ?></span>%</b> con docente
+                                    </span>
+                                </div>
+
+                                <!-- Resumen: cada tarjeta también filtra la tabla -->
+                                <div class="ad-chips">
+                                    <button type="button" class="ad-chip is-activa" data-estado=""><b id="stat-total"><?php echo $totalModulos; ?></b><span>Todos los módulos</span></button>
+                                    <button type="button" class="ad-chip is-sin" data-estado="sin_asignar"><b id="stat-sin"><?php echo $sinDocente; ?></b><span>Sin docente</span></button>
+                                    <button type="button" class="ad-chip is-con" data-estado="asignado"><b id="stat-con"><?php echo $conDocente; ?></b><span>Con docente</span></button>
                                 </div>
 
                                 <!-- Filtros -->
@@ -349,7 +381,7 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
-                                    <div class="ad-filtro">
+                                    <div class="ad-filtro" style="display:none;">
                                         <label for="filtro-estado">Docente</label>
                                         <select class="form-control select2-uniforme" id="filtro-estado">
                                             <option value="">Todos</option>
@@ -357,13 +389,18 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                                             <option value="sin_asignar">Sin docente</option>
                                         </select>
                                     </div>
+                                    <div class="ad-filtro ad-filtro-boton">
+                                        <button type="button" class="btn btn-light" id="ad-limpiar" style="display:none;"><i class="fas fa-eraser"></i> Limpiar</button>
+                                    </div>
                                 </div>
                                 <div id="stat-detalle-filtro" class="ad-detalle"></div>
 
                                 <!-- Tabla de módulos, agrupada por programa -->
                                 <?php if (empty($modulos)): ?>
                                     <div class="ad-vacio">
-                                        <i class="fas fa-info-circle"></i> No hay módulos vigentes (activos y de un programa activo).
+                                        <div class="ad-vacio-icono"><i class="fas fa-layer-group"></i></div>
+                                        <b>No hay módulos vigentes</b>
+                                        <p>Aquí se listan los módulos activos de los programas activos. Registre o active los módulos desde la página Módulos para poder asignarles un docente.</p>
                                     </div>
                                 <?php else: ?>
                                 <div class="table-responsive">
@@ -385,6 +422,12 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                                                         <span class="ad-grupo-meta">
                                                             <?php echo htmlspecialchars(implode(' · ', array_filter([$prog['GradoAcademico'], $prog['Sede'], (int)$prog['TotalEstudiantes'] . ' inscrito(s)']))); ?>
                                                         </span>
+                                                        <?php $faltanPrograma = count(array_filter($modsPrograma, function ($m) { return empty($m['DocenteID']); })); ?>
+                                                        <?php if ($faltanPrograma > 0): ?>
+                                                            <span class="ad-grupo-falta"><?php echo $faltanPrograma; ?> sin docente</span>
+                                                        <?php else: ?>
+                                                            <span class="ad-grupo-ok"><i class="fas fa-check"></i> Completo</span>
+                                                        <?php endif; ?>
                                                     </td>
                                                 </tr>
                                                 <?php foreach ($modsPrograma as $modulo): ?>
@@ -397,7 +440,7 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                                                         <td><?php echo htmlspecialchars($modulo['nombremodulo']); ?></td>
                                                         <td>
                                                             <?php if ($tieneDocente): ?>
-                                                                <span class="ad-docente"><i class="fas fa-check-circle"></i><?php echo htmlspecialchars(trim($modulo['NombreDocente'])); ?></span>
+                                                                <span class="ad-docente"><i class="fas fa-check-circle"></i><?php echo htmlspecialchars(trim(preg_replace('/\s+/', ' ', (string)$modulo['NombreDocente']))); ?></span>
                                                             <?php else: ?>
                                                                 <span class="ad-sin"><i class="fas fa-exclamation-circle"></i>Sin asignar</span>
                                                             <?php endif; ?>
@@ -406,6 +449,9 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                                                             <button type="button" class="btn <?php echo $tieneDocente ? 'btn-cambiar-docente' : 'btn-asignar-docente'; ?>"
                                                                     data-modulo-id="<?php echo (int)$modulo['Idmodulo']; ?>"
                                                                     data-modulo-nombre="<?php echo htmlspecialchars($modulo['nombremodulo']); ?>"
+                                                                    data-modulo-codigo="<?php echo htmlspecialchars($modulo['codigomodulo']); ?>"
+                                                                    data-programa-nombre="<?php echo htmlspecialchars($prog['NombrePrograma'] . (!empty($prog['Version']) ? ' · ' . $prog['Version'] : '')); ?>"
+                                                                    data-docente-nombre="<?php echo htmlspecialchars(trim(preg_replace('/\s+/', ' ', (string)$modulo['NombreDocente']))); ?>"
                                                                     data-docente-id="<?php echo (int)$modulo['DocenteID']; ?>">
                                                                 <i class="fas <?php echo $tieneDocente ? 'fa-exchange-alt' : 'fa-user-plus'; ?>"></i> <?php echo $tieneDocente ? 'Cambiar' : 'Asignar'; ?>
                                                             </button>
@@ -415,7 +461,7 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                                             </tbody>
                                         <?php endforeach; ?>
                                         <tbody id="ad-sin-resultados" style="display:none;">
-                                            <tr><td colspan="4" class="ad-vacio">Ningún módulo coincide con los filtros.</td></tr>
+                                            <tr><td colspan="4" class="ad-vacio">Ningún módulo coincide con lo elegido. Pulse <b>Limpiar</b> para ver todos.</td></tr>
                                         </tbody>
                                     </table>
                                 </div>
@@ -608,11 +654,15 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                     </button>
                 </div>
                 <div class="modal-body">
-                    <div class="ad-modulo">Módulo<b id="modal-modulo-nombre"></b></div>
+                    <table class="ad-ficha">
+                        <tr><th>Programa</th><td id="modal-programa-nombre"></td></tr>
+                        <tr><th>Módulo</th><td><b id="modal-modulo-nombre"></b> <small id="modal-modulo-codigo"></small></td></tr>
+                        <tr id="modal-fila-actual"><th>Docente actual</th><td id="modal-docente-actual"></td></tr>
+                    </table>
                     <div class="form-group mb-0">
-                        <label for="select-docente" style="font-size:12px; font-weight:600; color:#64748b;">Docente</label>
-                        <select class="form-control" id="select-docente">
-                            <option value="">-- Seleccione un docente --</option>
+                        <label for="select-docente" class="ad-ficha-label" id="modal-label-docente">Docente que dictará el módulo</label>
+                        <select class="form-control" id="select-docente" style="width:100%;">
+                            <option value="">Escriba o elija un docente...</option>
                             <?php
                             $stmtDocentes = Conexion::Conectar()->prepare("
                                 SELECT DocenteID, Nombre, Apaterno, Amaterno, Especialidad
@@ -623,10 +673,11 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                             $stmtDocentes->execute();
                             $docentes = $stmtDocentes->fetchAll(PDO::FETCH_ASSOC);
                             foreach ($docentes as $doc) {
-                                $nombreCompleto = trim($doc['Nombre'] . ' ' . $doc['Apaterno'] . ' ' . ($doc['Amaterno'] ?? ''));
-                                $especialidad = !empty($doc['Especialidad']) ? ' - ' . $doc['Especialidad'] : '';
+                                // Por apellido, igual que el orden de la lista
+                                $nombreCompleto = trim(preg_replace('/\s+/', ' ', $doc['Apaterno'] . ' ' . ($doc['Amaterno'] ?? '') . ' ' . $doc['Nombre']));
+                                // Solo el nombre completo (sin especialidad)
                                 echo '<option value="' . $doc['DocenteID'] . '">' .
-                                     htmlspecialchars($nombreCompleto . $especialidad) .
+                                     htmlspecialchars($nombreCompleto) .
                                      '</option>';
                             }
                             ?>
@@ -635,7 +686,7 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-sm btn-light" data-dismiss="modal">Cancelar</button>
-                    <button type="button" class="btn btn-sm" id="btn-guardar-asignacion">Guardar</button>
+                    <button type="button" class="btn btn-sm" id="btn-guardar-asignacion"><i class="fas fa-save"></i> Guardar</button>
                 </div>
             </div>
         </div>
@@ -648,6 +699,10 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
 
         // Select2 (mismo tamaño/estilo en los tres filtros)
         $('.select2-uniforme').select2({ width: '100%' });
+
+        // Docente de la ventana Asignar: con buscador, como los demás selects del sistema
+        // (dropdownParent: la lista se abre dentro de la ventana y su buscador recibe el foco)
+        $('#select-docente').select2({ width: '100%', dropdownParent: $('#modalAsignarDocente') });
 
         // Copia completa de las opciones de Programa (con su Sede), para
         // reconstruir el combo al filtrar por Sede: con Select2 no basta con
@@ -667,6 +722,21 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
         // Filtros
         $('#filtro-sede, #filtro-programa, #filtro-estado').on('change', aplicarFiltros);
         $('#filtro-buscar').on('input', aplicarFiltros);
+
+        // Tarjetas del resumen: Todos / Sin docente / Con docente
+        $('.ad-chip').on('click', function() {
+            $('.ad-chip').removeClass('is-activa');
+            $(this).addClass('is-activa');
+            $('#filtro-estado').val($(this).data('estado')).trigger('change.select2');
+            aplicarFiltros();
+        });
+        $('#ad-limpiar').on('click', function() {
+            $('#filtro-buscar').val('');
+            $('.ad-chip').removeClass('is-activa').first().addClass('is-activa');
+            $('#filtro-estado').val('').trigger('change.select2');
+            $('#filtro-programa').val('').trigger('change.select2');
+            $('#filtro-sede').val('').trigger('change');
+        });
 
         // Cascada: al elegir sede, limitar el combo de programas a los de esa sede
         $('#filtro-sede').on('change', function() {
@@ -695,38 +765,35 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
             const estado = $('#filtro-estado').val();
             const busqueda = $('#filtro-buscar').val().toLowerCase();
 
-            let total = 0, con = 0, sin = 0;
+            let total = 0, con = 0, sin = 0, visibles = 0;
 
             $('.fila-modulo').each(function() {
                 let mostrar = true;
 
                 if (sede && $(this).data('sede') != sede) mostrar = false;
                 if (programaId && $(this).data('programa-id') != programaId) mostrar = false;
-                if (estado === 'asignado' && $(this).data('tiene-docente') !== true) mostrar = false;
-                if (estado === 'sin_asignar' && $(this).data('tiene-docente') !== false) mostrar = false;
+                const tiene = $(this).data('tiene-docente') === true;
                 // La búsqueda también mira el nombre del programa (va en la fila del grupo)
                 if (busqueda) {
                     const texto = ($(this).text() + ' ' + $(this).closest('tbody').find('.ad-grupo').text()).toLowerCase();
                     if (texto.indexOf(busqueda) === -1) mostrar = false;
                 }
 
-                $(this).toggle(mostrar);
-
+                // Las tarjetas cuentan con Buscar/Sede/Programa; el estado elegido solo oculta filas
                 if (mostrar) {
                     total++;
-                    if ($(this).data('tiene-docente') === true) {
-                        con++;
-                    } else {
-                        sin++;
-                    }
+                    if (tiene) { con++; } else { sin++; }
                 }
+                if ((estado === 'asignado' && !tiene) || (estado === 'sin_asignar' && tiene)) mostrar = false;
+                $(this).toggle(mostrar);
+                if (mostrar) visibles++;
             });
 
             // Programas sin módulos visibles: se oculta también su encabezado
             $('tbody.ad-programa').each(function() {
                 $(this).toggle($(this).find('.fila-modulo').filter(function() { return $(this).css('display') !== 'none'; }).length > 0);
             });
-            $('#ad-sin-resultados').toggle(total === 0 && $('.fila-modulo').length > 0);
+            $('#ad-sin-resultados').toggle(visibles === 0 && $('.fila-modulo').length > 0);
 
             actualizarEstadisticas(total, con, sin, sede, programaId);
         }
@@ -740,6 +807,7 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
             $('#stat-barra').css('width', porcentaje + '%');
 
             const hayFiltro = sede || programaId || $('#filtro-estado').val() || $('#filtro-buscar').val();
+            $('#ad-limpiar').toggle(!!hayFiltro);
             if (hayFiltro) {
                 let detalle = 'Resultados filtrados';
                 if (sede) detalle += ' · Sede: ' + sede;
@@ -755,9 +823,15 @@ if ($esDocente && isset($_SESSION['IdUsuario'])) {
             moduloActual = $(this).data('modulo-id');
             const moduloNombre = $(this).data('modulo-nombre');
             const docenteActual = $(this).data('docente-id');
+            const esCambio = $(this).hasClass('btn-cambiar-docente');
             $('#modal-modulo-nombre').text(moduloNombre);
-            $('#modalAsignarDocenteTitulo').text($(this).hasClass('btn-cambiar-docente') ? 'Cambiar docente' : 'Asignar docente');
-            $('#select-docente').val(docenteActual ? String(docenteActual) : '');
+            $('#modal-modulo-codigo').text($(this).data('modulo-codigo') ? '(' + $(this).data('modulo-codigo') + ')' : '');
+            $('#modal-programa-nombre').text($(this).data('programa-nombre') || '');
+            $('#modal-docente-actual').text($(this).data('docente-nombre') || '');
+            $('#modal-fila-actual').toggle(esCambio);
+            $('#modal-label-docente').text(esCambio ? 'Nuevo docente' : 'Docente que dictará el módulo');
+            $('#modalAsignarDocenteTitulo').text(esCambio ? 'Cambiar docente del módulo' : 'Asignar docente al módulo');
+            $('#select-docente').val(docenteActual ? String(docenteActual) : '').trigger('change.select2');
             $('#modalAsignarDocente').modal('show');
         });
 

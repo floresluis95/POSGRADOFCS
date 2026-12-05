@@ -34,9 +34,13 @@ class ReporteNotasControlador
                     $badgeGrado = '<span class="badge badge-secondary">' . htmlspecialchars($programa['GradoAcademico']) . '</span>';
             }
 
-            echo '<tr>';
+            // data-*: los filtros de la página (Sede, Grado, Programa) filtran por estos valores
+            echo '<tr data-programa-id="' . (int) $programa['ProgramaID'] . '"'
+                . ' data-sede="' . htmlspecialchars($programa['Sede'] ?? '', ENT_QUOTES) . '"'
+                . ' data-grado="' . htmlspecialchars(trim($programa['GradoAcademico'] ?? ''), ENT_QUOTES) . '">';
             echo '<td class="text-center">' . $contador . '</td>';
-            echo '<td><strong>' . htmlspecialchars($programa['NombrePrograma']) . '</strong></td>';
+            echo '<td><strong>' . htmlspecialchars($programa['NombrePrograma']) . '</strong>'
+                . ' <span class="rnt-version">' . htmlspecialchars(($programa['Version'] ?? '') ?: 'V-1') . '</span></td>';
             echo '<td class="text-center">' . htmlspecialchars($programa['Sede'] ?? '') . '</td>';
             echo '<td class="text-center">' . $badgeGrado . '</td>';
             echo '<td class="text-center">' . htmlspecialchars($programa['CodigoPrograma']) . '</td>';

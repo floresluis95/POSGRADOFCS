@@ -27,6 +27,11 @@ class TableroControlador
             ['ordenespago', 'fa-file-invoice-dollar', 'Órdenes de pago', 'Buscar y reimprimir'],
             ['estudiantes', 'fa-users', 'Estudiantes', 'Datos y cuentas'],
         ],
+        // Solo ADM y SEC los ven (el filtro de abajo usa los permisos del menú)
+        'Programas y módulos' => [
+            ['programas', 'fa-university', 'Programas', 'Crear, editar e inscritos'],
+            ['modulos', 'fa-layer-group', 'Módulos', 'Fechas, docentes y asistencia'],
+        ],
         'Calificaciones' => [
             ['rnotasestudiante', 'fa-clipboard-check', 'Registrar notas', 'Por módulo'],
             ['reportenotas', 'fa-print', 'Imprimir notas', 'Actas por módulo'],

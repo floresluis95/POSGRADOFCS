@@ -35,7 +35,7 @@ $bt_url = function (array $params) {
         return $v !== '' && $v !== null && $v !== 0 && $v !== false;
     }));
 };
-$bt_grados = ['DIPLOMADO' => ['DIP', 'Diplomado'], 'ESPECIALIDAD' => ['ESP', 'Especialidad'], 'MAESTRIA' => ['MSc', 'Maestría'], 'DOCTORADO' => ['PhD', 'Doctorado']];
+$bt_grados = ['DIPLOMADO' => ['DIP', 'DIPLOMADO'], 'ESPECIALIDAD' => ['ESP', 'ESPECIALIDAD'], 'MAESTRIA' => ['MSc', 'MAESTRÍA'], 'DOCTORADO' => ['PhD', 'DOCTORADO']];
 $bt_contadores = $bt_esAdm ? PrestamoTesisModelo::Contadores() : null;
 $bt_misActivos = $bt_esLector ? PrestamoTesisModelo::ActivosDePersona($bt_tipo, $bt_personaID) : [];
 $bt_plazo = PrestamoTesisModelo::PlazoDias();
@@ -189,7 +189,9 @@ $bt_hoy = date('Y-m-d');
         <h2>Repositorio de Trabajos de Grado</h2>
         <p>Tesis y trabajos de grado de los programas de <?php echo $bt_e(InstitucionModelo::NombreSistema()); ?>. Busque por autor, título o tema y solicite el ejemplar físico en préstamo.</p>
         <div class="bt-cifras">
-            <div class="bt-cifra"><b><?php echo (int) $bt_cifras['Tesis']; ?></b><span><?php echo $bt_esPersonal ? 'trabajos registrados' : 'tesis aprobadas'; ?></span></div>
+            <?php if ($bt_esPersonal): // estudiantes y docentes: sin la cifra de "tesis aprobadas" (pedido 2026-12-05) ?>
+            <div class="bt-cifra"><b><?php echo (int) $bt_cifras['Tesis']; ?></b><span>trabajos registrados</span></div>
+            <?php endif; ?>
             <div class="bt-cifra"><b><?php echo (int) $bt_cifras['Programas']; ?></b><span>programas</span></div>
             <div class="bt-cifra"><b><?php echo (int) $bt_cifras['Autores']; ?></b><span>autores</span></div>
             <?php if ($bt_hayPrestamos): ?>

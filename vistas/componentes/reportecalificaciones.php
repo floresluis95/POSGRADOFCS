@@ -65,81 +65,76 @@ date_default_timezone_set("America/La_Paz");
                     </div>
 
                     <!-- CONTENIDO PRINCIPAL -->
-                    <div class="container-fluid">
+                    <div class="container-fluid rc">
                         <?php include __DIR__ . '/modulos/aviso-calificaciones-docente.php'; ?>
-                        <div class="kt-portlet kt-portlet--mobile">
-                            <div class="kt-portlet__head" style="background-color: #34495e; border-radius: 4px 4px 0 0;">
-                                <div class="kt-portlet__head-label">
-                                    <h3 class="kt-portlet__head-title text-white">
-                                        <i class="fa fa-chart-bar"></i> Mis Módulos Asignados - Estado de Calificaciones
-                                    </h3>
+                        <div class="rc-card">
+                            <div class="rc-card-head">
+                                <div>
+                                    <h3><i class="fa fa-chalkboard-teacher"></i> Mis módulos y calificaciones</h3>
+                                    <p>Pulse <strong>Poner notas</strong> en el módulo que desea calificar. Las demás acciones están en el mismo renglón.</p>
                                 </div>
-                                <div class="kt-portlet__head-toolbar">
-                                    <button type="button" class="btn btn-danger btn-sm btn-accion-uniforme mr-2" id="btn-reporte-completo">
-                                        <i class="fa fa-file-pdf"></i> Reporte Completo
+                                <div class="rc-acciones">
+                                    <button type="button" class="btn rc-btn-secundario" id="btn-reporte-completo" style="display:none;" title="PDF con la planilla de todos sus módulos">
+                                        <i class="fa fa-file-pdf"></i> Reporte completo
                                     </button>
-                                    <button type="button" class="btn btn-light btn-sm btn-accion-uniforme" onclick="location.reload()">
+                                    <button type="button" class="btn rc-btn-secundario" onclick="location.reload()" title="Volver a cargar la lista">
                                         <i class="fa fa-sync-alt"></i> Actualizar
                                     </button>
                                 </div>
                             </div>
 
-                            <div class="kt-portlet__body" style="padding: 2rem;">
-
-                                <!-- LOADING -->
-                                <div id="loading-modulos" class="text-center py-5" style="display: none;">
-                                    <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
-                                        <span class="sr-only">Cargando...</span>
-                                    </div>
-                                    <p class="mt-3">Cargando modulos asignados...</p>
+                            <div class="rc-card-body">
+                                <!-- Cargando -->
+                                <div id="loading-modulos" class="rc-cargando" style="display: none;">
+                                    <div class="spinner-border" role="status"><span class="sr-only">Cargando...</span></div>
+                                    <p>Cargando sus módulos...</p>
                                 </div>
 
-                                <!-- INFORMACIÓN DEL DOCENTE -->
-                                <div id="info-docente" class="alert alert-light mb-4" style="display: none; border-left: 4px solid #34495e;">
-                                    <div class="row">
-                                        <div class="col-md-6">
-                                            <p class="mb-1"><strong><i class="fa fa-user"></i> Docente:</strong> <span id="docente-nombre"></span></p>
-                                            <p class="mb-0"><strong><i class="fa fa-id-card"></i> C.I.:</strong> <span id="docente-ci"></span></p>
-                                        </div>
-                                        <div class="col-md-6">
-                                            
-                                            <p class="mb-1"><strong><i class="fa fa-graduation-cap"></i> Especialidad:</strong> <span id="docente-especialidad"></span></p>
-                                            <p class="mb-0"><strong><i class="fa fa-book"></i> Total Modulos:</strong> <span id="total-modulos" class="kt-badge kt-badge--brand kt-badge--inline"></span></p>
-                                        </div>
+                                <!-- Docente -->
+                                <div id="info-docente" class="rc-docente" style="display: none;">
+                                    <div class="rc-docente-avatar"><i class="fa fa-user-tie"></i></div>
+                                    <div class="rc-docente-datos">
+                                        <strong id="docente-nombre"></strong>
+                                        <span><i class="fa fa-id-card"></i> C.I. <span id="docente-ci"></span></span>
+                                        <span><i class="fa fa-graduation-cap"></i> <span id="docente-especialidad"></span></span>
+                                    </div>
+                                    <div class="rc-docente-total" id="rc-total-caja" style="display:none;">
+                                        <b id="total-modulos">0</b><span>módulos asignados</span>
                                     </div>
                                 </div>
 
-                                <!-- FILTROS DE LA TABLA DE MÓDULOS -->
-                                <div class="row mb-3" id="filtros-modulos-container" style="display:none;">
-                                    <div class="col-md-3">
-                                        <label class="small font-weight-bold mb-1" for="filtro-sede-reporte">
-                                            <i class="fa fa-map-marker-alt"></i> Sede
-                                        </label>
+                                <!-- Resumen por estado: cada tarjeta también filtra la tabla -->
+                                <div class="rc-resumen" id="rc-resumen" style="display:none;">
+                                    <button type="button" class="rc-chip activo" data-estado=""><b id="rc-n-todos">0</b><span>Todos</span></button>
+                                    <button type="button" class="rc-chip is-pendiente" data-estado="pendiente"><b id="rc-n-pendiente">0</b><span>Por calificar</span></button>
+                                    <button type="button" class="rc-chip is-completo" data-estado="completo"><b id="rc-n-completo">0</b><span>Notas completas</span></button>
+                                    <button type="button" class="rc-chip is-cerrado" data-estado="cerrado"><b id="rc-n-cerrado">0</b><span>Cerrados</span></button>
+                                </div>
+
+                                <!-- Filtros (solo se muestran los que sirven: con más de una opción) -->
+                                <div class="rc-filtros" id="filtros-modulos-container" style="display:none;">
+                                    <div class="rc-filtro" id="rc-filtro-sede">
+                                        <label class="rc-label" for="filtro-sede-reporte"><i class="fa fa-map-marker-alt"></i> Sede</label>
                                         <select id="filtro-sede-reporte" class="form-control select2-uniforme">
                                             <option value="">Todas las sedes</option>
                                         </select>
                                     </div>
-                                    <div class="col-md-5">
-                                        <label class="small font-weight-bold mb-1" for="filtro-programa-reporte">
-                                            <i class="fa fa-university"></i> Programa
-                                        </label>
+                                    <div class="rc-filtro rc-filtro-ancho" id="rc-filtro-programa">
+                                        <label class="rc-label" for="filtro-programa-reporte"><i class="fa fa-university"></i> Programa</label>
                                         <select id="filtro-programa-reporte" class="form-control select2-uniforme">
                                             <option value="">Todos los programas</option>
                                         </select>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="small font-weight-bold mb-1" for="filtro-modulo-reporte">
-                                            <i class="fa fa-book"></i> Módulo
-                                        </label>
+                                    <div class="rc-filtro rc-filtro-ancho">
+                                        <label class="rc-label" for="filtro-modulo-reporte"><i class="fa fa-book"></i> Módulo</label>
                                         <select id="filtro-modulo-reporte" class="form-control select2-uniforme">
                                             <option value="">Todos los módulos</option>
                                         </select>
                                     </div>
                                 </div>
 
-                                <!-- TABLA DE MÓDULOS -->
+                                <!-- Tabla de módulos (la arma mostrarTablaModulos) -->
                                 <div id="tabla-modulos-container"></div>
-
                             </div>
                         </div>
                     </div>
@@ -165,21 +160,31 @@ date_default_timezone_set("America/La_Paz");
                 </button>
             </div>
             <div class="modal-body">
-                <div class="alert alert-info mb-3">
-                    <div class="row">
-                        <div class="col-md-6">
-                            <strong><i class="fa fa-book"></i> Módulo:</strong> <span id="modal-calificar-modulo"></span><br>
-                            <strong><i class="fa fa-code"></i> Código:</strong> <span id="modal-calificar-codigo"></span><br>
-                            <strong><i class="fa fa-tag"></i> Sigla:</strong> <span id="modal-calificar-sigla"></span>
-                        </div>
-                        <div class="col-md-6">
-                            <strong><i class="fa fa-university"></i> Programa:</strong> <span id="modal-calificar-programa"></span><br>
-                            <strong><i class="fa fa-graduation-cap"></i> Grado:</strong> <span id="modal-calificar-grado"></span><br>
-                            <strong><i class="fa fa-calendar-check-o"></i> Fecha Inicio:</strong> <span id="modal-calificar-fecha-inicio"></span><br>
-                            <strong><i class="fa fa-calendar-times-o"></i> Fecha Final:</strong> <span id="modal-calificar-fecha-final"></span>
-                        </div>
-                    </div>
-                </div>
+                <!-- Datos del módulo: cuadro formal (etiqueta en gris | dato), como en las planillas -->
+                <table class="rc-ficha-modulo">
+                    <tbody>
+                        <tr>
+                            <th>Programa</th>
+                            <td colspan="3"><strong id="modal-calificar-programa"></strong></td>
+                        </tr>
+                        <tr>
+                            <th>Módulo</th>
+                            <td colspan="3"><strong id="modal-calificar-modulo"></strong></td>
+                        </tr>
+                        <tr>
+                            <th>Código</th>
+                            <td id="modal-calificar-codigo"></td>
+                            <th>Sigla</th>
+                            <td id="modal-calificar-sigla"></td>
+                        </tr>
+                        <tr>
+                            <th>Grado</th>
+                            <td id="modal-calificar-grado"></td>
+                            <th>Periodo</th>
+                            <td><span id="modal-calificar-fecha-inicio"></span> al <span id="modal-calificar-fecha-final"></span></td>
+                        </tr>
+                    </tbody>
+                </table>
                 <div id="modal-calificar-aviso"></div>
                 <div id="modal-calificar-container">
                     <div class="text-center py-4">
@@ -211,56 +216,106 @@ date_default_timezone_set("America/La_Paz");
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
 
 <style>
-.table-modulos {
-    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
-}
+/* =========================================================
+   REPORTE DE CALIFICACIONES DEL DOCENTE (prefijo rc-), 2026-12-05.
+   Formato de las demás pantallas: tarjeta blanca, azul institucional
+   #1e3c72, estados con colores suaves. La tabla la arma mostrarTablaModulos.
+   ========================================================= */
+.rc { --rc-primario: #1e3c72; --rc-suave: #eef2f9; --rc-texto: #1f2937; --rc-texto-2: #64748b; --rc-borde: #e3e7ef; }
+.rc-card { background: #fff; border: 1px solid var(--rc-borde); border-radius: 14px; box-shadow: 0 2px 10px rgba(15,23,42,.05); margin-bottom: 18px; overflow: hidden; }
+.rc-card-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; padding: 18px 24px; border-bottom: 1px solid var(--rc-borde); }
+.rc-card-head h3 { font-size: 16px; font-weight: 700; margin: 0; color: var(--rc-texto); }
+.rc-card-head h3 i { color: var(--rc-primario); margin-right: 4px; }
+.rc-card-head p { font-size: 12.5px; color: var(--rc-texto-2); margin: 3px 0 0; }
+.rc-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.rc-btn-secundario { background: #fff; border: 1px solid var(--rc-borde); color: var(--rc-primario); font-weight: 600; font-size: 13px; height: 38px; padding: 0 14px; border-radius: 8px; }
+.rc-card-body { padding: 20px 24px; }
+.rc-cargando { text-align: center; padding: 40px 0; color: var(--rc-texto-2); }
+.rc-cargando .spinner-border { color: var(--rc-primario); width: 2.5rem; height: 2.5rem; }
+.rc-cargando p { margin: 12px 0 0; }
 
-.table-modulos thead {
-    background-color: #34495e;
-    color: white;
-}
+/* Docente */
+.rc-docente { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: #f8fafc; border: 1px solid var(--rc-borde); border-radius: 12px; margin-bottom: 16px; }
+.rc-docente-avatar { width: 46px; height: 46px; border-radius: 50%; background: var(--rc-suave); color: var(--rc-primario); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.rc-docente-datos { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.rc-docente-datos strong { width: 100%; font-size: 15px; color: var(--rc-texto); }
+.rc-docente-datos span { font-size: 12.5px; color: var(--rc-texto-2); }
+.rc-docente-datos i { color: #94a3b8; margin-right: 3px; }
+.rc-docente-total { text-align: center; padding-left: 16px; border-left: 1px solid var(--rc-borde); }
+.rc-docente-total b { display: block; font-size: 24px; line-height: 1; color: var(--rc-primario); }
+.rc-docente-total span { font-size: 11.5px; color: var(--rc-texto-2); }
 
-.table-modulos tbody tr:hover {
-    background-color: #f4f5f7;
-}
+/* Resumen por estado (también filtra) */
+.rc-resumen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.rc-chip { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--rc-borde); border-radius: 10px; background: #fff; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.rc-chip b { font-size: 22px; line-height: 1; color: var(--rc-texto); }
+.rc-chip span { font-size: 12.5px; color: var(--rc-texto-2); font-weight: 600; }
+.rc-chip.is-pendiente b { color: #b45309; }
+.rc-chip.is-completo b { color: #15803d; }
+.rc-chip.is-cerrado b { color: #64748b; }
+.rc-chip.activo { border-color: var(--rc-primario); box-shadow: 0 0 0 2px rgba(30,60,114,.15); background: var(--rc-suave); }
 
-.btn-print-planilla {
-    background-color: #c0392b;
-    border: none;
-    color: white;
-}
+/* Filtros */
+.rc-filtros { display: flex; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
+.rc-filtro { flex: 0 0 200px; min-width: 0; }
+.rc-filtro-ancho { flex: 1 1 260px; }
+.rc-label { display: block; font-size: 12px; font-weight: 600; color: var(--rc-texto); margin-bottom: 6px; }
+.rc-label i { color: var(--rc-primario); width: 14px; }
+.rc .select2-container--default .select2-selection--single { height: 38px; border: 1px solid #ced4da; border-radius: .25rem; display: flex; align-items: center; }
+.rc .select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 36px; padding: 0 28px 0 12px; color: #495057; }
+.rc .select2-container--default .select2-selection--single .select2-selection__arrow { top: 50%; transform: translateY(-50%); }
 
-.btn-print-planilla:hover {
-    background-color: #a93226;
-    color: white;
-}
+/* Tabla de módulos */
+.table-modulos { margin: 0; font-size: 13px; }
+.table-modulos thead th { background: #f8fafc; color: var(--rc-texto-2, #64748b); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; border-bottom: 1px solid #e3e7ef; white-space: nowrap; }
+.table-modulos td { vertical-align: middle; }
+.rc-mod-codigo { display: block; font-size: 11.5px; color: #64748b; font-weight: 600; }
+.rc-mod-nombre { display: block; font-weight: 700; color: #1f2937; }
+.rc-mod-programa { display: block; font-size: 12px; color: #1e3c72; margin-top: 2px; }
+.rc-mod-programa small { color: #64748b; }
+.rc-fechas { font-size: 12px; color: #475569; white-space: nowrap; }
+.rc-fechas small { display: block; color: #94a3b8; }
+.rc-avance-barra { height: 6px; border-radius: 3px; background: #e5e7eb; overflow: hidden; margin: 4px 0 3px; min-width: 90px; }
+.rc-avance-barra span { display: block; height: 100%; background: #1e3c72; }
+.rc-avance-barra span.completo { background: #15803d; }
+.rc-avance-texto { font-size: 12px; color: #475569; white-space: nowrap; }
+.rc-estado { display: inline-block; border-radius: 12px; padding: 3px 10px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.rc-estado.is-pendiente { background: #fdf6e7; color: #92400e; }
+.rc-estado.is-completo { background: #ecf6ef; color: #166534; }
+.rc-estado.is-cerrado { background: #f1f5f9; color: #475569; }
+.rc-estado.is-sin-inscritos { background: #f1f5f9; color: #94a3b8; }
+.table-modulos tr.rc-fila-pendiente td:first-child { box-shadow: inset 3px 0 0 #b45309; }
+.rc-aviso-fila { display: block; font-size: 11px; color: #b45309; font-weight: 600; margin-top: 4px; }
+.rc-btn-notas { background: #1e3c72; color: #fff; font-weight: 600; font-size: 12.5px; padding: 5px 12px; border-radius: 6px; white-space: nowrap; }
+.rc-btn-notas:hover, .rc-btn-notas:focus { background: #0f6674; color: #fff; }
+.rc-btn-icono { width: 32px; height: 32px; padding: 0; border: 1px solid #e3e7ef; border-radius: 6px; background: #fff; color: #1e3c72; display: inline-flex; align-items: center; justify-content: center; }
+.rc-btn-icono:hover { background: #0f6674; border-color: #0f6674; color: #fff; }
+.rc-btn-icono.is-validar { color: #b45309; }
+.rc-acciones-fila { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.rc-sin-coincidencias { text-align: center; color: #64748b; padding: 24px !important; }
 
-.badge-modulo {
-    padding: 6px 12px;
-    font-size: 11px;
-    font-weight: 600;
-    border-radius: 3px;
-}
+/* Mensaje sin módulos (formal) */
+.rc-vacio { text-align: center; padding: 44px 20px; border: 1px dashed #cbd5e1; border-radius: 14px; background: #fafbfd; }
+.rc-vacio-icono { width: 64px; height: 64px; border-radius: 50%; background: var(--rc-suave); color: var(--rc-primario); display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 14px; }
+.rc-vacio h4 { font-size: 17px; font-weight: 700; color: #1f2937; margin-bottom: 8px; }
+.rc-vacio p { font-size: 13.5px; color: #475569; max-width: 560px; margin: 0 auto 6px; line-height: 1.55; }
+.rc-vacio small { display: block; color: #94a3b8; margin-top: 10px; }
 
-/* Todos los botones de la vista comparten un mismo ancho mínimo, para que no
-   varíen de tamaño según el largo de su texto. */
-.btn-accion-uniforme {
-    min-width: 150px;
-}
+/* Ventana de notas: datos del módulo en un cuadro formal */
+.rc-ficha-modulo { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 13px; }
+.rc-ficha-modulo th, .rc-ficha-modulo td { border: 1px solid #d6dbe4; padding: 7px 12px; vertical-align: middle; }
+.rc-ficha-modulo th { width: 16%; background: #f1f4f9; color: #475569; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
+.rc-ficha-modulo td { color: #1f2937; }
+.rc-ficha-modulo td strong { color: #1e3c72; }
+/* Ventana de notas */
+#modalCalificar .modal-header { background: #1e3c72 !important; }
+#modalCalificar .modal-title, #modalCalificar .modal-header .close { color: #fff !important; }
 
-#tabla-modulos-container .btn {
-    min-width: 110px;
-    margin-bottom: 4px;
-}
-
-/* Badges puramente informativos (conteos, sigla): tono neutro; se conservan
-   en color solo los que indican un estado real (calificado/pendiente,
-   módulo abierto/cerrado), que sí aportan información útil de un vistazo. */
-.kt-badge--brand,
-.kt-badge--info,
-.kt-badge--primary {
-    background-color: #e9ecef !important;
-    color: #34495e !important;
+@media (max-width: 767px) {
+    .rc-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rc-docente { flex-wrap: wrap; }
+    .rc-docente-total { border-left: 0; padding-left: 0; }
+    .rc-filtro { flex-basis: 100%; }
 }
 </style>
 
@@ -284,9 +339,6 @@ $(document).ready(function() {
     // Cargar módulos del docente
     cargarModulosDocente();
 
-    // Actualizar fecha
-    actualizarFecha();
-    setInterval(actualizarFecha, 60000);
 
     // Select2 (mismo tamaño/estilo en Sede y Programa)
     $('.select2-uniforme').select2({ width: '100%' });
@@ -298,19 +350,13 @@ $(document).ready(function() {
 
     // Filtros de Sede / Programa / Módulo: se filtran los módulos ya
     // cargados, sin volver a pedirle nada al servidor.
-    $(document).on('change', '#filtro-sede-reporte, #filtro-programa-reporte, #filtro-modulo-reporte', function() {
-        const sede = $('#filtro-sede-reporte').val();
-        const programaID = $('#filtro-programa-reporte').val();
-        const moduloID = $('#filtro-modulo-reporte').val();
+    $(document).on('change', '#filtro-sede-reporte, #filtro-programa-reporte, #filtro-modulo-reporte', aplicarFiltrosRC);
 
-        const filtrados = modulosCompletos.filter(function(modulo) {
-            if (sede && modulo.Sede !== sede) return false;
-            if (programaID && String(modulo.ProgramaID) !== String(programaID)) return false;
-            if (moduloID && String(modulo.Idmodulo) !== String(moduloID)) return false;
-            return true;
-        });
-
-        mostrarTablaModulos(filtrados);
+    // Resumen por estado: cada tarjeta filtra la tabla (Todos / Por calificar / Completas / Cerrados)
+    $(document).on('click', '.rc-chip', function() {
+        $('.rc-chip').removeClass('activo');
+        $(this).addClass('activo');
+        aplicarFiltrosRC();
     });
 
     // Abrir modal de calificar (delegado porque la tabla se genera dinámicamente)
@@ -344,8 +390,48 @@ $(document).ready(function() {
 });
 
 /**
+ * Estado de un módulo para el resumen y el filtro rápido:
+ *  cerrado (validado), completo (todos con nota), pendiente (faltan notas) o sin inscritos.
+ */
+function estadoModuloRC(modulo) {
+    const cerrado = modulo.EstadoModulo === 'VALIDADO' || modulo.EstadoModulo === 'CERRADO';
+    const inscritos = parseInt(modulo.TotalEstudiantes, 10) || 0;
+    const calificados = parseInt(modulo.TotalCalificados, 10) || 0;
+    if (cerrado) return 'cerrado';
+    if (inscritos === 0) return 'sin-inscritos';
+    return calificados >= inscritos ? 'completo' : 'pendiente';
+}
+
+// Sede, Programa, Módulo y la tarjeta de estado elegida, sobre los módulos ya cargados
+function aplicarFiltrosRC() {
+    const sede = $('#filtro-sede-reporte').val();
+    const programaID = $('#filtro-programa-reporte').val();
+    const moduloID = $('#filtro-modulo-reporte').val();
+    const estado = $('.rc-chip.activo').data('estado') || '';
+
+    mostrarTablaModulos(modulosCompletos.filter(function(modulo) {
+        if (sede && modulo.Sede !== sede) return false;
+        if (programaID && String(modulo.ProgramaID) !== String(programaID)) return false;
+        if (moduloID && String(modulo.Idmodulo) !== String(moduloID)) return false;
+        if (estado && estadoModuloRC(modulo) !== estado) return false;
+        return true;
+    }));
+}
+
+// Números de las tarjetas del resumen
+function pintarResumenRC(modulos) {
+    const n = { pendiente: 0, completo: 0, cerrado: 0 };
+    modulos.forEach(function(m) { const e = estadoModuloRC(m); if (e in n) n[e]++; });
+    $('#rc-n-todos').text(modulos.length);
+    $('#rc-n-pendiente').text(n.pendiente);
+    $('#rc-n-completo').text(n.completo);
+    $('#rc-n-cerrado').text(n.cerrado);
+    $('#rc-resumen').show();
+}
+
+/**
  * Llenar los selects de Sede, Programa y Módulo con los valores presentes en
- * los módulos asignados al docente logueado.
+ * los módulos del docente. Solo se muestran los que sirven (más de una opción).
  */
 function poblarFiltrosModulosReporte(modulos) {
     const $filtroSede = $('#filtro-sede-reporte');
@@ -363,26 +449,28 @@ function poblarFiltrosModulosReporte(modulos) {
 
     const sedes = [...new Set(modulos.map(m => m.Sede).filter(Boolean))].sort();
     const programas = [...new Map(modulos.map(m => [m.ProgramaID, m.NombrePrograma])).entries()]
-        .sort((a, b) => a[1].localeCompare(b[1]));
+        .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
     const modulosOrdenados = [...modulos].sort((a, b) =>
         (a.codigomodulo || '').localeCompare(b.codigomodulo || ''));
 
     $filtroSede.html('<option value="">Todas las sedes</option>' +
-        sedes.map(s => `<option value="${s}">${s}</option>`).join(''));
+        sedes.map(s => `<option value="${escaparHtml(s)}">${escaparHtml(s)}</option>`).join(''));
     $filtroPrograma.html('<option value="">Todos los programas</option>' +
-        programas.map(([id, nombre]) => `<option value="${id}">${nombre}</option>`).join(''));
+        programas.map(([id, nombre]) => `<option value="${id}">${escaparHtml(nombre)}</option>`).join(''));
     $filtroModulo.html('<option value="">Todos los módulos</option>' +
         modulosOrdenados.map(m =>
             `<option value="${m.Idmodulo}">${escaparHtml((m.codigomodulo || '') + ' - ' + m.nombremodulo)}</option>`
         ).join(''));
 
-    // trigger('change') es necesario para que Select2 actualice el texto
-    // visible (un .val() plano no repinta el widget).
-    if (sedeSeleccionada) $filtroSede.val(sedeSeleccionada).trigger('change');
-    if (programaSeleccionado) $filtroPrograma.val(programaSeleccionado).trigger('change');
-    if (moduloSeleccionado) $filtroModulo.val(moduloSeleccionado).trigger('change');
+    // change.select2: repinta el texto visible sin volver a filtrar en cada uno
+    $filtroSede.val(sedeSeleccionada || '').trigger('change.select2');
+    $filtroPrograma.val(programaSeleccionado || '').trigger('change.select2');
+    $filtroModulo.val(moduloSeleccionado || '').trigger('change.select2');
 
-    $('#filtros-modulos-container').show();
+    $('#rc-filtro-sede').toggle(sedes.length > 1);
+    $('#rc-filtro-programa').toggle(programas.length > 1);
+    // Con pocos módulos los filtros no hacen falta: basta el resumen por estado
+    $('#filtros-modulos-container').toggle(modulos.length > 3);
 }
 
 function escaparHtml(texto) {
@@ -390,51 +478,32 @@ function escaparHtml(texto) {
     return $('<div>').text(texto == null ? '' : texto).html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function actualizarFecha() {
-    const opciones = {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-    };
-    const fecha = new Date().toLocaleDateString('es-ES', opciones);
-    $('#lafecha').text(fecha.charAt(0).toUpperCase() + fecha.slice(1));
-}
-
 function cargarModulosDocente() {
     $('#loading-modulos').show();
-    $('#info-docente').hide();
+    $('#info-docente, #rc-resumen, #rc-total-caja, #btn-reporte-completo, #filtros-modulos-container').hide();
     $('#tabla-modulos-container').html('');
 
     $.ajax({
         url: 'ajax/calificacion.ajax.php',
         method: 'POST',
-        data: {
-            accion: 'obtenerDocente'
-        },
+        data: { accion: 'obtenerDocente' },
         dataType: 'json',
         success: function(response) {
             if (response.status === 'success' && response.data) {
                 docenteData = response.data;
-
-                // Mostrar información del docente
-                $('#docente-nombre').text(docenteData.NombreCompleto);
-                $('#docente-ci').text(docenteData.CICompleto);
-                $('#docente-especialidad').text(docenteData.Especialidad || 'No especificada');
+                $('#docente-nombre').text(nombreDocenteParaImprimir());
+                $('#docente-ci').text(docenteData.CICompleto || '—');
+                $('#docente-especialidad').text(docenteData.Especialidad || 'Especialidad no registrada');
                 $('#info-docente').fadeIn();
-
-                // Cargar asignaciones
                 cargarAsignaciones(docenteData.DocenteID);
             } else {
                 $('#loading-modulos').hide();
-                mostrarError('No se pudo cargar la información del docente');
+                mostrarError('No se pudo cargar la información del docente.');
             }
         },
         error: function() {
             $('#loading-modulos').hide();
-            mostrarError('Error al conectar con el servidor');
+            mostrarError('No se pudo conectar con el servidor. Verifique su conexión a internet.');
         }
     });
 }
@@ -443,184 +512,143 @@ function cargarAsignaciones(docenteID) {
     $.ajax({
         url: 'ajax/calificacion.ajax.php',
         method: 'POST',
-        data: {
-            accion: 'obtenerAsignaciones',
-            docenteID: docenteID
-        },
+        data: { accion: 'obtenerAsignaciones', docenteID: docenteID },
         dataType: 'json',
         success: function(response) {
             $('#loading-modulos').hide();
 
             if (response.status === 'success' && response.data && response.data.length > 0) {
-                modulosCompletos = response.data;
-                $('#total-modulos').text(response.data.length);
+                // Primero los más recientes (por fecha de inicio)
+                modulosCompletos = response.data.slice().sort(function(a, b) {
+                    return String(b.FechaInicio || '').localeCompare(String(a.FechaInicio || ''));
+                });
+                $('#total-modulos').text(modulosCompletos.length);
+                $('#rc-total-caja, #btn-reporte-completo').show();
+                pintarResumenRC(modulosCompletos);
                 poblarFiltrosModulosReporte(modulosCompletos);
-                mostrarTablaModulos(modulosCompletos);
+                aplicarFiltrosRC();
             } else {
-                $('#filtros-modulos-container').hide();
+                modulosCompletos = [];
                 mostrarSinModulos();
             }
         },
         error: function() {
             $('#loading-modulos').hide();
-            mostrarError('Error al cargar los modulos asignados');
+            mostrarError('No se pudieron cargar sus módulos asignados.');
         }
     });
 }
 
 function mostrarTablaModulos(modulos) {
+    const hoy = new Date().toLocaleDateString('sv-SE');
     let html = `
         <div class="table-responsive">
-            <table class="table table-bordered table-hover table-modulos">
+            <table class="table table-hover table-modulos">
                 <thead>
                     <tr>
-                        <th class="text-center" style="width: 4%;">Nro</th>
-                        <th style="width: 10%;">Codigo</th>
-                        <th style="width: 16%;">Modulo</th>
-                        <th style="width: 16%;">Programa</th>
-                        <th class="text-center" style="width: 8%;">Sede</th>
-                        <th class="text-center" style="width: 12%;">Fechas</th>
-                        <th class="text-center" style="width: 7%;">Inscritos</th>
-                        <th class="text-center" style="width: 9%;">Calificados</th>
-                        <th class="text-center" style="width: 10%;">Estado Modulo</th>
-                        <th class="text-center" style="width: 18%;">Acciones</th>
+                        <th class="text-center" style="width: 4%;">N°</th>
+                        <th>Módulo</th>
+                        <th style="width: 13%;">Fechas</th>
+                        <th style="width: 15%;">Calificados</th>
+                        <th class="text-center" style="width: 12%;">Estado</th>
+                        <th class="text-right" style="width: 24%;">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
     `;
 
     if (modulos.length === 0) {
-        html += '<tr><td colspan="10" class="text-center text-muted py-3">Ningún módulo coincide con el filtro seleccionado</td></tr>';
+        html += '<tr><td colspan="6" class="rc-sin-coincidencias"><i class="fa fa-filter"></i> Ningún módulo coincide con lo elegido. Pulse <strong>Todos</strong> o cambie los filtros.</td></tr>';
     }
 
     modulos.forEach(function(modulo, index) {
-        const inscritos = parseInt(modulo.TotalEstudiantes) || 0;
-        const calificados = parseInt(modulo.TotalCalificados) || 0;
+        const inscritos = parseInt(modulo.TotalEstudiantes, 10) || 0;
+        const calificados = parseInt(modulo.TotalCalificados, 10) || 0;
         const porcentaje = inscritos > 0 ? Math.round((calificados / inscritos) * 100) : 0;
-
-        let estadoBadge = '';
-        if (calificados === 0) {
-            estadoBadge = '<span class="badge badge-secondary badge-modulo">Sin calificar</span>';
-        } else if (calificados < inscritos) {
-            estadoBadge = '<span class="badge badge-warning badge-modulo">Parcial ' + porcentaje + '%</span>';
-        } else {
-            estadoBadge = '<span class="badge badge-success badge-modulo">Completo 100%</span>';
-        }
-
-        // Determinar estado del módulo
+        const estado = estadoModuloRC(modulo);
         const estadoModulo = modulo.EstadoModulo || 'ACTIVO';
-        const moduloCerrado = (estadoModulo === 'VALIDADO' || estadoModulo === 'CERRADO');
-        let estadoModuloBadge = '';
-        let estadoModuloIcono = '';
-
-        if (moduloCerrado) {
-            estadoModuloBadge = 'kt-badge--danger';
-            estadoModuloIcono = 'la-lock';
-        } else {
-            estadoModuloBadge = 'kt-badge--success';
-            estadoModuloIcono = 'la-unlock';
-        }
-
+        const moduloCerrado = estado === 'cerrado';
         const sigla = modulo.Sigla || '';
         const fechaInicio = modulo.FechaInicio || '';
         const fechaFinal = modulo.FechaFinal || '';
+        // Terminó y faltan notas: se marca para que no se pase por alto
+        const atrasado = estado === 'pendiente' && fechaFinal && String(fechaFinal).substring(0, 10) < hoy;
+
+        const etiquetas = {
+            'pendiente': ['is-pendiente', 'Por calificar'],
+            'completo': ['is-completo', 'Notas completas'],
+            'cerrado': ['is-cerrado', '<i class="fa fa-lock"></i> Cerrado'],
+            'sin-inscritos': ['is-sin-inscritos', 'Sin inscritos']
+        };
+        const datosModulo = `data-modulo-id="${modulo.Idmodulo}" data-programa-id="${modulo.ProgramaID}"
+                    data-modulo-nombre="${escaparHtml(modulo.nombremodulo)}" data-modulo-codigo="${escaparHtml(modulo.codigomodulo)}"
+                    data-programa-nombre="${escaparHtml(modulo.NombrePrograma)}" data-grado="${escaparHtml(modulo.GradoAcademico)}"
+                    data-fecha-inicio="${fechaInicio}" data-fecha-final="${fechaFinal}" data-sigla="${escaparHtml(sigla)}"`;
 
         html += `
-            <tr>
+            <tr class="${atrasado ? 'rc-fila-pendiente' : ''}">
                 <td class="text-center">${index + 1}</td>
-                <td><strong>${modulo.codigomodulo}</strong></td>
-                <td>${escaparHtml(modulo.nombremodulo)}</td>
-                <td>${modulo.NombrePrograma}${sigla ? ' <span class="kt-badge kt-badge--brand kt-badge--inline">' + sigla + '</span>' : ''}<br><small class="text-muted">${modulo.GradoAcademico}</small></td>
-                <td class="text-center"><small>${modulo.Sede || '-'}</small></td>
-                <td class="text-center">
-                    <small>
-                        <i class="fa fa-calendar-check-o text-muted"></i> ${formatearFechaDDMMAAAA(fechaInicio)}<br>
-                        <i class="fa fa-calendar-times-o text-muted"></i> ${formatearFechaDDMMAAAA(fechaFinal)}
-                    </small>
+                <td>
+                    <span class="rc-mod-codigo">${escaparHtml(modulo.codigomodulo)}</span>
+                    <span class="rc-mod-nombre">${escaparHtml(modulo.nombremodulo)}</span>
+                    <span class="rc-mod-programa">${escaparHtml(modulo.NombrePrograma)}${sigla ? ' (' + escaparHtml(sigla) + ')' : ''}
+                        <small>· ${escaparHtml(modulo.GradoAcademico || '')}${modulo.Sede ? ' · ' + escaparHtml(modulo.Sede) : ''}</small></span>
+                    ${atrasado ? '<span class="rc-aviso-fila"><i class="fa fa-exclamation-circle"></i> El módulo ya terminó: faltan calificaciones</span>' : ''}
                 </td>
-                <td class="text-center">
-                    <span class="kt-badge kt-badge--info kt-badge--inline">${inscritos}</span>
+                <td class="rc-fechas">
+                    ${formatearFechaDDMMAAAA(fechaInicio)}<small>al ${formatearFechaDDMMAAAA(fechaFinal)}</small>
                 </td>
-                <td class="text-center">
-                    <span class="kt-badge kt-badge--primary kt-badge--inline">${calificados}</span>
-                    ${estadoBadge}
+                <td>
+                    <div class="rc-avance-barra"><span class="${porcentaje === 100 ? 'completo' : ''}" style="width:${porcentaje}%"></span></div>
+                    <span class="rc-avance-texto">${calificados} de ${inscritos} estudiantes</span>
                 </td>
-                <td class="text-center">
-                    <span class="kt-badge ${estadoModuloBadge} kt-badge--inline kt-badge--bold">
-                        <i class="la ${estadoModuloIcono}"></i> ${estadoModulo}
-                    </span>
-        `;
-
-        if (moduloCerrado) {
-            html += `
-                    <br><button type="button" class="btn btn-info btn-sm btn-reabrir"
-                            data-modulo-id="${modulo.Idmodulo}" data-modulo-nombre="${escaparHtml(modulo.nombremodulo)}">
-                        <i class="la la-unlock"></i> Reabrir
-                    </button>
-            `;
-        } else if (calificados > 0) {
-            html += `
-                    <br><button type="button" class="btn btn-warning btn-sm btn-validar"
-                            data-modulo-id="${modulo.Idmodulo}" data-modulo-nombre="${escaparHtml(modulo.nombremodulo)}">
-                        <i class="la la-lock"></i> Validar y Cerrar
-                    </button>
-            `;
-        }
-
-        html += `
-                </td>
-                <td class="text-center">
-                    <button type="button" class="btn btn-brand btn-sm btn-calificar"
-                            data-modulo-id="${modulo.Idmodulo}" data-programa-id="${modulo.ProgramaID}"
-                            data-modulo-nombre="${escaparHtml(modulo.nombremodulo)}" data-modulo-codigo="${escaparHtml(modulo.codigomodulo)}"
-                            data-programa-nombre="${escaparHtml(modulo.NombrePrograma)}" data-grado="${escaparHtml(modulo.GradoAcademico)}"
-                            data-estado-modulo="${estadoModulo}"
-                            data-fecha-inicio="${fechaInicio}" data-fecha-final="${fechaFinal}" data-sigla="${escaparHtml(sigla)}">
-                        <i class="la la-edit"></i> ${moduloCerrado ? 'Ver Notas' : 'Poner Notas'}
-                    </button>
+                <td class="text-center"><span class="rc-estado ${etiquetas[estado][0]}">${etiquetas[estado][1]}</span></td>
+                <td>
+                    <div class="rc-acciones-fila">
+                        <button type="button" class="btn btn-sm rc-btn-notas btn-calificar" ${datosModulo} data-estado-modulo="${estadoModulo}">
+                            <i class="fa fa-${moduloCerrado ? 'eye' : 'edit'}"></i> ${moduloCerrado ? 'Ver notas' : 'Poner notas'}
+                        </button>
         `;
 
         if (calificados > 0) {
             html += `
-                <button type="button" class="btn btn-print-planilla btn-sm btn-imprimir-reporte"
-                        data-modulo-id="${modulo.Idmodulo}" data-programa-id="${modulo.ProgramaID}"
-                        data-modulo-nombre="${escaparHtml(modulo.nombremodulo)}" data-modulo-codigo="${escaparHtml(modulo.codigomodulo)}"
-                        data-programa-nombre="${escaparHtml(modulo.NombrePrograma)}" data-grado="${escaparHtml(modulo.GradoAcademico)}"
-                        data-fecha-inicio="${fechaInicio}" data-fecha-final="${fechaFinal}" data-sigla="${escaparHtml(sigla)}">
-                    <i class="fa fa-print"></i> Imprimir
-                </button>
-                <button type="button" class="btn btn-outline-secondary btn-sm btn-planillas-generadas"
-                        data-modulo-id="${modulo.Idmodulo}" data-programa-id="${modulo.ProgramaID}"
-                        data-modulo-nombre="${escaparHtml(modulo.nombremodulo)}" data-modulo-codigo="${escaparHtml(modulo.codigomodulo)}"
-                        title="Volver a abrir e imprimir una planilla ya generada">
-                    <i class="fa fa-folder-open"></i> Generadas
-                </button>
+                        <button type="button" class="btn rc-btn-icono btn-imprimir-reporte" ${datosModulo} title="Imprimir la planilla de calificaciones">
+                            <i class="fa fa-print"></i>
+                        </button>
+                        <button type="button" class="btn rc-btn-icono btn-planillas-generadas" ${datosModulo} title="Planillas ya generadas (volver a imprimir)">
+                            <i class="fa fa-folder-open"></i>
+                        </button>
             `;
         }
 
         html += `
-                    <button type="button" class="btn btn-danger btn-sm btn-asistencia-reporte"
-                            data-modulo-id="${modulo.Idmodulo}" data-programa-id="${modulo.ProgramaID}"
-                            data-modulo-nombre="${escaparHtml(modulo.nombremodulo)}" data-modulo-codigo="${escaparHtml(modulo.codigomodulo)}"
-                            data-programa-nombre="${escaparHtml(modulo.NombrePrograma)}" data-grado="${escaparHtml(modulo.GradoAcademico)}"
-                            data-total-estudiantes="${inscritos}"
-                            title="Lista de asistencia">
-                        <i class="fa fa-file-pdf"></i> Asistencia
-                    </button>
+                        <button type="button" class="btn rc-btn-icono btn-asistencia-reporte" ${datosModulo} data-total-estudiantes="${inscritos}" title="Lista de asistencia (PDF)">
+                            <i class="fa fa-clipboard-list"></i>
+                        </button>
         `;
 
+        if (moduloCerrado) {
+            html += `
+                        <button type="button" class="btn rc-btn-icono btn-reabrir" data-modulo-id="${modulo.Idmodulo}" data-modulo-nombre="${escaparHtml(modulo.nombremodulo)}" title="Reabrir el módulo (solo administración)">
+                            <i class="fa fa-unlock"></i>
+                        </button>
+            `;
+        } else if (calificados > 0) {
+            html += `
+                        <button type="button" class="btn rc-btn-icono is-validar btn-validar" data-modulo-id="${modulo.Idmodulo}" data-modulo-nombre="${escaparHtml(modulo.nombremodulo)}" title="Validar y cerrar el módulo (ya no se podrán cambiar las notas)">
+                            <i class="fa fa-lock"></i>
+                        </button>
+            `;
+        }
+
         html += `
+                    </div>
                 </td>
             </tr>
         `;
     });
 
-    html += `
-                </tbody>
-            </table>
-        </div>
-    `;
-
+    html += '</tbody></table></div>';
     $('#tabla-modulos-container').html(html);
 }
 
@@ -865,7 +893,7 @@ function renderizarFormularioCalificarReporte(estudiantes, puedeEditar) {
     `;
 
     estudiantes.forEach(function(estudiante, index) {
-        const nombreCompleto = escaparHtml(`${estudiante.Nombre} ${estudiante.Apaterno} ${estudiante.Amaterno}`);
+        const nombreCompleto = escaparHtml([estudiante.Apaterno, estudiante.Amaterno, estudiante.Nombre].filter(Boolean).join(' '));
         const notaActual = estudiante.Nota !== null ? Math.round(parseFloat(estudiante.Nota)) : '';
         const estadoClass = notaActual === '' ? 'kt-badge--secondary' : (parseFloat(notaActual) >= (window.NOTA_APROBACION || 76) ? 'kt-badge--success' : 'kt-badge--danger');
         const estadoTexto = notaActual === '' ? 'Pendiente' : (parseFloat(notaActual) >= (window.NOTA_APROBACION || 76) ? 'Aprobado' : 'Reprobado');
@@ -1061,24 +1089,25 @@ function reabrirModuloReporte(moduloID, moduloNombre) {
 }
 
 function mostrarSinModulos() {
+    $('#rc-resumen, #rc-total-caja, #btn-reporte-completo, #filtros-modulos-container').hide();
     $('#tabla-modulos-container').html(`
-        <div class="alert alert-warning text-center py-5">
-            <i class="fa fa-info-circle" style="font-size: 3rem;"></i>
-            <h4 class="mt-3">No tiene modulos asignados</h4>
-            <p class="text-muted">No se encontraron modulos asignados a su usuario</p>
+        <div class="rc-vacio">
+            <div class="rc-vacio-icono"><i class="fa fa-book-open"></i></div>
+            <h4>Sin módulos asignados</h4>
+            <p>Por el momento no tiene módulos asignados en el sistema.</p>
+            <p>Cuando la Coordinación de Posgrado le asigne un módulo, se mostrará en esta pantalla y podrá registrar las calificaciones de sus estudiantes.</p>
+            <small>Si considera que se trata de un error, comuníquese con la Coordinación de Posgrado.</small>
         </div>
     `);
 }
 
 function mostrarError(mensaje) {
     $('#tabla-modulos-container').html(`
-        <div class="alert alert-danger text-center py-5">
-            <i class="fa fa-times-circle" style="font-size: 3rem;"></i>
-            <h4 class="mt-3">Error</h4>
-            <p>${mensaje}</p>
-            <button class="btn btn-primary" onclick="location.reload()">
-                <i class="fa fa-sync-alt"></i> Reintentar
-            </button>
+        <div class="rc-vacio">
+            <div class="rc-vacio-icono" style="background:#fbeeee;color:#9b1c1c;"><i class="fa fa-exclamation-triangle"></i></div>
+            <h4>No se pudo cargar la información</h4>
+            <p>${escaparHtml(mensaje)}</p>
+            <button type="button" class="btn rc-btn-notas mt-2" onclick="location.reload()"><i class="fa fa-sync-alt"></i> Intentar nuevamente</button>
         </div>
     `);
 }

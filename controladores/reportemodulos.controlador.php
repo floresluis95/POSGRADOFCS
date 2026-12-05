@@ -152,7 +152,7 @@ class ReporteModulosControlador
         // Detalle para la franja de indicadores: "1 Especialidad · 1 Maestría"
         $detalleGrados = [];
         foreach ($porGrado as $grado => $lista) {
-            $detalleGrados[] = count($lista) . ' ' . mb_convert_case($grado, MB_CASE_TITLE, 'UTF-8');
+            $detalleGrados[] = count($lista) . ' ' . mb_strtoupper(preg_replace('/^MAESTRIA$/i', 'MAESTRÍA', trim($grado)), 'UTF-8');
         }
 
         return [

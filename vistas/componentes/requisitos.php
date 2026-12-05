@@ -81,10 +81,10 @@
               <div class="col-md-4 mb-2 mb-md-0">
                 <select id="filtroGradoRequisito" class="form-control" aria-label="Grado académico">
                   <option value="">Todos los grados</option>
-                  <option value="DIPLOMADO">Diplomado</option>
-                  <option value="ESPECIALIDAD">Especialidad</option>
-                  <option value="MAESTRIA">Maestría</option>
-                  <option value="DOCTORADO">Doctorado</option>
+                  <option value="DIPLOMADO">DIPLOMADO</option>
+                  <option value="ESPECIALIDAD">ESPECIALIDAD</option>
+                  <option value="MAESTRIA">MAESTRÍA</option>
+                  <option value="DOCTORADO">DOCTORADO</option>
                 </select>
               </div>
               <div class="col-md-4 offset-md-4">
@@ -153,7 +153,7 @@
           </div>
           <div class="form-group">
             <label class="d-block">Se pide en <small class="text-muted">(ninguno marcado = todos los grados)</small></label>
-            <?php foreach (['DIPLOMADO' => 'Diplomado', 'ESPECIALIDAD' => 'Especialidad', 'MAESTRIA' => 'Maestría', 'DOCTORADO' => 'Doctorado'] as $grado => $etiqueta) { ?>
+            <?php foreach (['DIPLOMADO' => 'DIPLOMADO', 'ESPECIALIDAD' => 'ESPECIALIDAD', 'MAESTRIA' => 'MAESTRÍA', 'DOCTORADO' => 'DOCTORADO'] as $grado => $etiqueta) { ?>
             <div class="custom-control custom-checkbox custom-control-inline">
               <input type="checkbox" class="custom-control-input chk-grado" id="reqGrado<?php echo $grado; ?>" name="grados[]" value="<?php echo $grado; ?>">
               <label class="custom-control-label" for="reqGrado<?php echo $grado; ?>"><?php echo $etiqueta; ?></label>
@@ -182,7 +182,7 @@
 // jQuery y SweetAlert se cargan al final de la plantilla: esperar a que estén.
 document.addEventListener('DOMContentLoaded', function () {
     var catalogo = [];
-    var nombresGrado = { DIPLOMADO: 'Diplomado', ESPECIALIDAD: 'Especialidad', MAESTRIA: 'Maestría', DOCTORADO: 'Doctorado' };
+    var nombresGrado = { DIPLOMADO: 'DIPLOMADO', ESPECIALIDAD: 'ESPECIALIDAD', MAESTRIA: 'MAESTRÍA', DOCTORADO: 'DOCTORADO' };
 
     function gradosDe(r) {
         return r.Grados ? r.Grados.split(',') : [];

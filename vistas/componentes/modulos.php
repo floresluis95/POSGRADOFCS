@@ -102,10 +102,10 @@ $sedes = ProgramasModelos::ListarSedesModelo();
                     <label for="selectGrado">Grado académico</label>
                     <select class="form-control select2-uniforme" id="selectGrado">
                         <option value="">Todos los grados</option>
-                        <option value="DIPLOMADO">Diplomado</option>
-                        <option value="ESPECIALIDAD">Especialidad</option>
-                        <option value="MAESTRIA">Maestría</option>
-                        <option value="DOCTORADO">Doctorado</option>
+                        <option value="DIPLOMADO">DIPLOMADO</option>
+                        <option value="ESPECIALIDAD">ESPECIALIDAD</option>
+                        <option value="MAESTRIA">MAESTRÍA</option>
+                        <option value="DOCTORADO">DOCTORADO</option>
                     </select>
                 </div>
                 <div class="md-filtro md-filtro-programa">

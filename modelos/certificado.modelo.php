@@ -396,10 +396,10 @@ class CertificadoModelo
     public static function GradosAcademicos()
     {
         return [
-            'DIPLOMADO' => 'Diplomado',
-            'ESPECIALIDAD' => 'Especialidad',
-            'MAESTRIA' => 'Maestría',
-            'DOCTORADO' => 'Doctorado',
+            'DIPLOMADO' => 'DIPLOMADO',
+            'ESPECIALIDAD' => 'ESPECIALIDAD',
+            'MAESTRIA' => 'MAESTRÍA',
+            'DOCTORADO' => 'DOCTORADO',
         ];
     }
 

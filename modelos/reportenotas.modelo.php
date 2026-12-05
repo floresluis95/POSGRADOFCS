@@ -27,6 +27,8 @@ class ReporteNotasModelo
                     p.FechaInicio,
                     p.DuracionMeses,
                     p.Sede,
+                    p.Version,
+                    p.Estado,
                     COUNT(DISTINCT m.Idmodulo) as TotalModulos,
                     COUNT(DISTINCT ep.EstudianteID) as TotalEstudiantes
                 FROM programa p
