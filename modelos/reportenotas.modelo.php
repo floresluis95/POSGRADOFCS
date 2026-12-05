@@ -384,6 +384,28 @@ class ReporteNotasModelo
      * para volver a la fecha en que se registró cada nota.
      * @return bool
      */
+    /**
+     * Fecha final del módulo ('AAAA-MM-DD') o null si no tiene: la fecha de
+     * aprobación de sus notas no puede ser anterior a ella.
+     * @return string|null
+     */
+    public static function ObtenerFechaFinalModuloModelo($moduloID, $programaID)
+    {
+        try {
+            $stmt = Conexion::Conectar()->prepare("
+                SELECT FechaFinal FROM modulos WHERE Idmodulo = :moduloID AND ProgramaId = :programaID
+            ");
+            $stmt->bindValue(':moduloID', (int) $moduloID, PDO::PARAM_INT);
+            $stmt->bindValue(':programaID', (int) $programaID, PDO::PARAM_INT);
+            $stmt->execute();
+            $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+            return ($fila && !empty($fila['FechaFinal'])) ? substr($fila['FechaFinal'], 0, 10) : null;
+        } catch (PDOException $e) {
+            error_log("Error en ObtenerFechaFinalModuloModelo: " . $e->getMessage());
+            return null;
+        }
+    }
+
     public static function GuardarFechaAprobacionNotasModelo($moduloID, $programaID, $fecha)
     {
         try {

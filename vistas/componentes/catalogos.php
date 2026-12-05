@@ -6,6 +6,14 @@
 
 <body class="kt-page--loading-enabled kt-page--loading kt-quick-panel--right kt-demo-panel--right kt-offcanvas-panel--right kt-header--fixed kt-header--minimize-menu kt-header-mobile--fixed kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left kt-aside--fixed kt-page--loading">
 <link rel="stylesheet" href="vistas/recursos/assets/css/gestion-registros.css?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/css/gestion-registros.css'); ?>">
+<style>
+.ayuda-cat { opacity: .75; cursor: help; font-size: 14px; }
+.cat-barra { border-bottom: 1px solid #dee2e6; gap: 8px; }
+.cat-barra .nav-tabs { border-bottom: 0; }
+.cat-buscador { width: 33%; min-width: 260px; margin-bottom: 6px; }
+/* selects con buscador dentro de las ventanas: el menú por encima de la ventana */
+#modalCorregirCatalogo .select2-dropdown, #modalUnirCatalogo .select2-dropdown { z-index: 1600; }
+</style>
   <div id="kt_header_mobile" class="kt-header-mobile  kt-header-mobile--fixed " >
     <div class="kt-header-mobile__logo">
       <a href="panel">
@@ -59,26 +67,27 @@
           <div class="card-header bg-gradient-primary">
             <h4 class="card-title text-white mb-0">
               <i class="fas fa-university"></i> Universidades y profesiones de los estudiantes
+              <i class="fas fa-info-circle ayuda-cat" title="Se agregan con el botón + del formulario del estudiante. Aquí se corrigen los errores de tipeo."></i>
             </h4>
           </div>
           <div class="card-body">
-            <p class="text-muted mb-3">
-              Se agregan con el botón <strong>"+"</strong> del formulario del estudiante. Aquí se corrigen los errores de tipeo.
-              <strong>Corregir:</strong> cambia el nombre en todos los estudiantes que la usan.
-              <strong>Unir con…:</strong> si la misma quedó registrada dos veces (una mal escrita), pasa sus estudiantes
-              a la correcta y quita la mal escrita.
-              <strong>Eliminar:</strong> solo si ningún estudiante la usa.
-            </p>
-            <ul class="nav nav-tabs mb-3" role="tablist">
-              <li class="nav-item">
-                <a class="nav-link active" href="#" data-catalogo="universidad" id="tabUniversidades"><i class="fas fa-university mr-1"></i> Universidades</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link" href="#" data-catalogo="profesion" id="tabProfesiones"><i class="fas fa-user-graduate mr-1"></i> Profesiones</a>
-              </li>
-            </ul>
-            <div class="form-inline mb-3">
-              <input type="search" id="buscarCatalogo" class="form-control form-control-sm" style="min-width:280px;" placeholder="Buscar por nombre...">
+            <!-- Pestañas a la izquierda y buscador con lupa a la derecha (mismo formato que Docentes).
+                 Lo que hace cada botón se lee al pasar el mouse por él (en lugar de un párrafo). -->
+            <div class="d-flex flex-wrap justify-content-between align-items-end mb-3 cat-barra">
+              <ul class="nav nav-tabs mb-0" role="tablist">
+                <li class="nav-item">
+                  <a class="nav-link active" href="#" data-catalogo="universidad" id="tabUniversidades"><i class="fas fa-university mr-1"></i> Universidades</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="#" data-catalogo="profesion" id="tabProfesiones"><i class="fas fa-user-graduate mr-1"></i> Profesiones</a>
+                </li>
+              </ul>
+              <div class="input-group cat-buscador">
+                <div class="input-group-prepend">
+                  <span class="input-group-text"><i class="fa fa-search"></i></span>
+                </div>
+                <input type="text" id="buscarCatalogo" class="form-control" placeholder="Buscar por nombre..." autocomplete="off">
+              </div>
             </div>
             <div class="table-responsive">
               <table class="table table-hover table-bordered align-middle mb-0">
@@ -191,6 +200,25 @@ document.addEventListener('DOMContentLoaded', function () {
         return $('<div>').text(texto == null ? '' : String(texto)).html();
     }
 
+    // Para buscar sin importar mayúsculas ni tildes ("politecnica" encuentra "POLITÉCNICA")
+    function sinTildes(t) {
+        return String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    }
+
+    // Selects con buscador (select2) dentro de las ventanas Corregir y Unir
+    function conBuscador(selector, ventana) {
+        if (!$.fn.select2) return;
+        var $s = $(selector);
+        if ($s.hasClass('select2-hidden-accessible')) $s.select2('destroy');
+        $s.select2({
+            width: '100%',
+            dropdownParent: $(ventana),
+            language: { noResults: function () { return 'Sin resultados'; } }
+        });
+    }
+    conBuscador('#catTipo', '#modalCorregirCatalogo');
+    if ($.fn.tooltip) $('.ayuda-cat').tooltip({ container: 'body' });
+
     function porId(id) {
         return registros.filter(function (r) { return parseInt(r.Id) === parseInt(id); })[0];
     }
@@ -198,10 +226,10 @@ document.addEventListener('DOMContentLoaded', function () {
     function dibujar() {
         var esUniversidad = catalogo === 'universidad';
         $('.col-universidad').toggle(esUniversidad);
-        var filtro = $('#buscarCatalogo').val().trim().toUpperCase();
+        var filtro = sinTildes($('#buscarCatalogo').val().trim());
         var html = '';
         registros.forEach(function (r) {
-            if (filtro && String(r.Nombre).toUpperCase().indexOf(filtro) === -1) return;
+            if (filtro && sinTildes(r.Nombre).indexOf(filtro) === -1) return;
             var activa = parseInt(r.Estado) === 1;
             var usos = parseInt(r.Estudiantes) || 0;
             html += '<tr' + (activa ? '' : ' class="text-muted" style="background:#f8f9fa;"') + '>' +
@@ -212,10 +240,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     ? '<span class="badge badge-success">Activa</span>'
                     : '<span class="badge badge-secondary">Inactiva</span>') + '</td>' : '') +
                 '<td class="text-center text-nowrap">' +
-                    '<button type="button" class="btn btn-sm btn-warning btn-corregir" data-id="' + r.Id + '" title="Corregir"><i class="fas fa-edit"></i></button> ' +
-                    '<button type="button" class="btn btn-sm btn-primary btn-unir" data-id="' + r.Id + '" title="Unir con..."><i class="fas fa-object-group"></i></button> ' +
+                    '<button type="button" class="btn btn-sm btn-warning btn-corregir" data-id="' + r.Id + '" title="Corregir: cambia el nombre en todos los estudiantes que la usan"><i class="fas fa-edit"></i></button> ' +
+                    '<button type="button" class="btn btn-sm btn-primary btn-unir" data-id="' + r.Id + '" title="Unir con...: si quedó registrada dos veces, pasa sus estudiantes a la correcta y quita esta"><i class="fas fa-object-group"></i></button> ' +
                     (usos === 0
-                        ? '<button type="button" class="btn btn-sm btn-danger btn-eliminar" data-id="' + r.Id + '" title="Eliminar"><i class="fas fa-trash"></i></button>'
+                        ? '<button type="button" class="btn btn-sm btn-danger btn-eliminar" data-id="' + r.Id + '" title="Eliminar (ningún estudiante la usa)"><i class="fas fa-trash"></i></button>'
                         : '') +
                 '</td></tr>';
         });
@@ -261,7 +289,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('#catId').val(r.Id);
         $('#catNombre').val(r.Nombre).attr('maxlength', catalogo === 'universidad' ? 150 : 100);
         $('.campos-universidad').toggle(catalogo === 'universidad');
-        $('#catTipo').val(r.TipoUniversidad || 'PUBLICA');
+        $('#catTipo').val(r.TipoUniversidad || 'PUBLICA').trigger('change.select2');
         $('#catActiva').prop('checked', parseInt(r.Estado) === 1);
         $('#avisoUsoCatalogo').text(usos
             ? 'El cambio se verá en los ' + usos + ' estudiante(s) que la tienen.'
@@ -299,6 +327,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
         $('#unirDestino').html(opciones);
+        conBuscador('#unirDestino', '#modalUnirCatalogo');
         $('#modalUnirCatalogo').modal('show');
     });
 

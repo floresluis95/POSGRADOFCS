@@ -97,6 +97,17 @@ $csrf_token = bin2hex(random_bytes(32));
               </div>
               <div class="card-content collapse show">
                 <div class="card-body card-dashboard">
+                  <!-- Mismo buscador que Docentes: filtra la tabla por cualquier columna -->
+                  <div class="row mb-3">
+                    <div class="col-md-4 offset-md-8">
+                      <div class="input-group">
+                        <div class="input-group-prepend">
+                          <span class="input-group-text"><i class="fa fa-search"></i></span>
+                        </div>
+                        <input type="text" class="form-control buscador-tabla-dt" data-tabla="#kt_table_1" id="buscadorTablaEstudiantes" placeholder="Buscar por C.I., nombre, correo, usuario, etc." autocomplete="off">
+                      </div>
+                    </div>
+                  </div>
                   <div class="table-responsive">
                     <table class="table table-hover table-bordered align-middle TablaEstudiantes" id="kt_table_1" data-exportar="Estudiantes">
                       <thead class="thead-dark">
@@ -907,6 +918,7 @@ $csrf_token = bin2hex(random_bytes(32));
 ?>
 
 <!-- Scripts -->
+<script src="vistas/recursos/assets/js/scripts/buscador-tabla.js?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/js/scripts/buscador-tabla.js'); ?>"></script>
 <script>
 // Función que se ejecuta cuando jQuery está disponible
 function inicializarModalAsignarUsuario() {

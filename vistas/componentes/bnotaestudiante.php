@@ -5,6 +5,8 @@
 ?>
 
 <body class="kt-page--loading-enabled kt-page--loading kt-quick-panel--right kt-demo-panel--right kt-offcanvas-panel--right kt-header--fixed kt-header--minimize-menu kt-header-mobile--fixed kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left kt-aside--fixed kt-page--loading">
+<!-- Estilos compartidos de las pantallas de gestión (tarjeta, tabla), al inicio para que no se vea sin estilo al cargar -->
+<link rel="stylesheet" href="vistas/recursos/assets/css/gestion-registros.css?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/css/gestion-registros.css'); ?>">
     <div id="kt_header_mobile" class="kt-header-mobile  kt-header-mobile--fixed ">
         <div class="kt-header-mobile__logo">
             <a href="demo9/index.html">
@@ -58,106 +60,52 @@
                         </div>
                         <div class="kt-container kt-grid__item kt-grid__item--fluid">
 
-                            <!-- Card de Filtros Mejorado -->
-                            <div class="kt-portlet kt-portlet--modern">
-                                <div class="kt-portlet__head kt-portlet__head--gradient">
-                                    <div class="kt-portlet__head-label">
-                                        <span class="kt-portlet__head-icon">
-                                            <i class="flaticon2-search-1"></i>
-                                        </span>
-                                        <h3 class="kt-portlet__head-title">
-                                            <span>Filtros de Búsqueda</span>
-                                            <small>Busque y filtre las calificaciones de estudiantes</small>
-                                        </h3>
-                                    </div>
+                            <!-- Mismo formato que Estudiantes, Docentes y Usuarios (gestion-registros.css):
+                                 tarjeta blanca, encabezado claro y acentos en el azul institucional. -->
+                            <div class="card shadow-sm bn-tarjeta">
+                                <div class="card-header bg-gradient-primary">
+                                    <h4 class="card-title mb-0">
+                                        <i class="fas fa-graduation-cap"></i> Calificaciones finales por estudiante
+                                    </h4>
+                                    <span class="bn-contador" id="results_counter">0 resultados</span>
                                 </div>
-                                <div class="kt-portlet__body kt-portlet__body--modern">
+                                <div class="card-body card-dashboard">
 
                                     <!-- Un solo buscador: C.I., nombre o apellido (en cualquier orden). El
                                          programa no se filtra antes: aparece en cada resultado, agrupado. -->
-                                    <div class="search-section">
-                                        <div class="search-section__header">
-                                            <i class="flaticon-user-settings"></i>
-                                            <h5>Búsqueda de Estudiante</h5>
-                                        </div>
-                                        <div class="row search-section__body">
-                                            <div class="col-lg-9 col-md-12">
-                                                <label class="modern-label" for="input_filtro_valor">C.I., nombre o apellido</label>
-                                                <div class="input-group input-group-modern">
-                                                    <div class="input-group-prepend">
-                                                        <span class="input-group-text">
-                                                            <i class="flaticon-search"></i>
-                                                        </span>
-                                                    </div>
-                                                    <input type="text" class="form-control form-control-modern" id="input_filtro_valor" name="input_filtro_valor"
-                                                           placeholder="Ej.: 7456178 · Ala Valdivia · Ilsen" autocomplete="off">
+                                    <div class="bn-buscador">
+                                        <label class="bn-etiqueta" for="input_filtro_valor">C.I., nombre o apellido del estudiante</label>
+                                        <div class="d-flex flex-wrap" style="gap:8px;">
+                                            <div class="input-group bn-campo">
+                                                <div class="input-group-prepend">
+                                                    <span class="input-group-text"><i class="fa fa-search"></i></span>
                                                 </div>
-                                                <small class="text-muted d-block mt-1" id="ayuda_busqueda">Escriba al menos 3 caracteres; los resultados aparecen mientras escribe.</small>
+                                                <input type="text" class="form-control" id="input_filtro_valor" name="input_filtro_valor"
+                                                       placeholder="Ej.: 7456178 · Ala Valdivia · Ilsen" autocomplete="off">
                                             </div>
-                                            <div class="col-lg-3 col-md-12 d-flex align-items-end">
-                                                <button type="button" class="btn btn-search-modern" id="btn_buscar_calificaciones">
-                                                    <i class="flaticon-search"></i>
-                                                    <span>Buscar</span>
-                                                </button>
-                                            </div>
+                                            <button type="button" class="btn bn-btn-buscar" id="btn_buscar_calificaciones">
+                                                <i class="fa fa-search"></i> Buscar
+                                            </button>
                                         </div>
+                                        <small class="text-muted d-block mt-1" id="ayuda_busqueda">Escriba al menos 3 caracteres; los resultados aparecen mientras escribe.</small>
                                     </div>
 
-                                </div>
-                            </div>
-
-                            <!-- Card de Resultados Mejorado -->
-                            <div class="kt-portlet kt-portlet--modern kt-portlet--results">
-                                <div class="kt-portlet__head kt-portlet__head--results">
-                                    <div class="kt-portlet__head-label">
-                                        <span class="kt-portlet__head-icon">
-                                            <i class="flaticon2-chart2"></i>
-                                        </span>
-                                        <h3 class="kt-portlet__head-title">
-                                            <span>Resultados de Calificaciones</span>
-                                            <small>Visualización de calificaciones finales</small>
-                                        </h3>
-                                    </div>
-                                    <div class="kt-portlet__head-toolbar">
-                                        <span class="results-counter" id="results_counter">
-                                            <i class="flaticon-list-2"></i> 0 resultados
-                                        </span>
-                                    </div>
-                                </div>
-                                <div class="kt-portlet__body kt-portlet__body--table">
-                                    <div class="table-responsive table-modern">
-                                        <table class="table table-modern table-hover" id="tabla_calificaciones_finales">
-                                            <thead>
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered align-middle mb-0 bn-tabla" id="tabla_calificaciones_finales">
+                                            <thead class="thead-dark">
                                                 <tr>
-                                                    <th>
-                                                        <i class="flaticon-user"></i>
-                                                        <span>Módulo</span>
-                                                    </th>
-                                                    <th>
-                                                        <i class="flaticon-book"></i>
-                                                        <span>Asignatura</span>
-                                                    </th>
-                                                    <th class="text-center">
-                                                        <i class="flaticon2-percentage"></i>
-                                                        <span>Calificación</span>
-                                                    </th>
-                                                    <th class="text-center">
-                                                        <i class="flaticon-medal"></i>
-                                                        <span>Estado</span>
-                                                    </th>
-                                                    <th class="text-center">
-                                                        <i class="flaticon-calendar"></i>
-                                                        <span>Fecha Registro</span>
-                                                    </th>
+                                                    <th style="width:14%;">Código</th>
+                                                    <th>Módulo</th>
+                                                    <th class="text-center" style="width:11%;">Nota</th>
+                                                    <th class="text-center" style="width:13%;">Estado</th>
+                                                    <th class="text-center" style="width:15%;">Fecha de registro</th>
                                                 </tr>
                                             </thead>
                                             <tbody id="contenido_calificaciones">
                                                 <tr class="empty-state">
                                                     <td colspan="5">
                                                         <div class="empty-state__content">
-                                                            <div class="empty-state__icon">
-                                                                <i class="flaticon2-search"></i>
-                                                            </div>
+                                                            <div class="empty-state__icon"><i class="fa fa-search"></i></div>
                                                             <h4>No hay resultados para mostrar</h4>
                                                             <p>Escriba el C.I., nombre o apellido del estudiante para ver sus calificaciones</p>
                                                         </div>
@@ -183,517 +131,67 @@
     <!-- Scripts necesarios -->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <script src="vistas/recursos/assets/js/scripts/buscar-calificaciones.js?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/js/scripts/buscar-calificaciones.js'); ?>"></script>
 
     <style>
-        /* ========================================
-           PORTLET MODERNO
-        ======================================== */
-        .kt-portlet--modern {
-            border-radius: 16px;
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-            border: none;
-            margin-bottom: 30px;
-            overflow: hidden;
-            transition: all 0.3s ease;
-            animation: fadeInUp 0.6s ease;
+        /* Calificaciones finales: formato sobrio del sistema (sin degradados ni animaciones).
+           Azul institucional #1e3c72 para acentos; verde/rojo apagados solo para el estado. */
+        .bn-contador {
+            font-size: 12.5px; font-weight: 600; color: #1e3c72;
+            background: #eef2f9; border-radius: 14px; padding: 5px 12px;
         }
 
-        .kt-portlet--modern:hover {
-            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-            transform: translateY(-2px);
-        }
+        /* Buscador */
+        .bn-buscador { margin-bottom: 18px; }
+        .bn-etiqueta { font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 6px; display: block; }
+        .bn-campo { flex: 1 1 320px; max-width: 640px; }
+        .bn-campo .input-group-text { background: #f8fafc; border-color: #e3e7ef; color: #64748b; }
+        .bn-campo .form-control { border-color: #e3e7ef; height: 40px; }
+        .bn-campo .form-control:focus { border-color: #1e3c72; box-shadow: 0 0 0 3px rgba(30, 60, 114, .12); }
+        .bn-btn-buscar { background: #1e3c72; color: #fff; height: 40px; padding: 0 22px; border-radius: 6px; font-weight: 600; }
+        .bn-btn-buscar:hover, .bn-btn-buscar:focus { background: #0f6674; color: #fff; }
 
-        /* Header con Gradiente */
-        .kt-portlet__head--gradient {
-            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-            color: white;
-            padding: 25px 30px;
-            border: none;
+        /* Cabecera de cada estudiante + programa (la arma buscar-calificaciones.js) */
+        .bn-tabla .fila-grupo-estudiante td {
+            background: #f4f6fa; border-top: 2px solid #1e3c72; padding: 12px 14px;
         }
-
-        .kt-portlet__head--results {
-            background: linear-gradient(135deg, #52616e 0%, #37424a 100%);
-            color: white;
-            padding: 25px 30px;
-            border: none;
+        .bn-tabla .fila-grupo-estudiante:hover td { background: #f4f6fa; }
+        .bn-grupo-nombre { font-size: 14.5px; font-weight: 700; color: #1f2937; }
+        .bn-grupo-ci { color: #64748b; margin-left: 8px; font-size: 13px; }
+        .bn-grupo-programa { display: block; font-size: 12.5px; color: #1e3c72; font-weight: 600; margin-top: 2px; }
+        .bn-grupo-resumen { font-size: 12.5px; color: #475569; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; justify-content: flex-end; }
+        .bn-grupo-resumen strong { color: #1f2937; }
+        .bn-btn-pdf {
+            border: 1px solid #1e3c72; color: #1e3c72; background: #fff; border-radius: 6px;
+            padding: 4px 12px; font-size: 12.5px; font-weight: 600; text-decoration: none;
         }
+        .bn-btn-pdf:hover { background: #0f6674; border-color: #0f6674; color: #fff; text-decoration: none; }
 
-        /* El tema fuerza un color oscuro en .kt-portlet__head-title (mayor
-           especificidad); se reafirma blanco explicitamente para que no se
-           pierda sobre estos encabezados oscuros */
-        .kt-portlet__head--gradient .kt-portlet__head-label .kt-portlet__head-title,
-        .kt-portlet__head--gradient .kt-portlet__head-label .kt-portlet__head-title small,
-        .kt-portlet__head--results .kt-portlet__head-label .kt-portlet__head-title,
-        .kt-portlet__head--results .kt-portlet__head-label .kt-portlet__head-title small {
-            color: #ffffff !important;
-        }
+        /* Filas de módulos */
+        .bn-tabla .bn-codigo { color: #64748b; padding-left: 24px; font-size: 12.5px; }
+        .bn-tabla .bn-nota { font-size: 15px; font-weight: 700; color: #1f2937; }
+        .bn-tabla .bn-nota.is-reprobado { color: #9b1c1c; }
 
-        .kt-portlet__head--gradient .kt-portlet__head-label .kt-portlet__head-icon,
-        .kt-portlet__head--results .kt-portlet__head-label .kt-portlet__head-icon {
-            color: #ffffff !important;
-        }
+        /* Etiquetas de estado: tonos apagados, texto oscuro (formal y legible) */
+        .bn-estado { display: inline-block; border-radius: 4px; padding: 2px 10px; font-size: 11px; font-weight: 700; letter-spacing: .4px; border: 1px solid; }
+        .bn-estado.is-aprobado { background: #ecf6ef; color: #1e5631; border-color: #b9dcc4; }
+        .bn-estado.is-reprobado { background: #fbeeee; color: #8a1c1c; border-color: #ebc0c0; }
+        .bn-estado.is-parcial { background: #fdf6e7; color: #7a4f05; border-color: #ecd9a8; }
+        .bn-estado.is-abandono { background: #fbeeee; color: #8a1c1c; border-color: #ebc0c0; margin-left: 6px; }
 
-        .kt-portlet__head-icon {
-            font-size: 28px;
-            margin-right: 15px;
-            opacity: 0.9;
-        }
-
-        .kt-portlet__head-title {
-            margin: 0;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .kt-portlet__head-title span {
-            font-size: 20px;
-            font-weight: 700;
-            letter-spacing: 0.3px;
-        }
-
-        .kt-portlet__head-title small {
-            font-size: 13px;
-            font-weight: 400;
-            margin-top: 5px;
-            opacity: 0.9;
-        }
-
-        .kt-portlet__body--modern {
-            padding: 35px 30px;
-            background: white;
-        }
-
-        /* ========================================
-           FILTRO CARD
-        ======================================== */
-        .filter-card {
-            display: flex;
-            align-items: center;
-            padding: 25px;
-            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-            border-radius: 12px;
-            margin-bottom: 15px;
-            transition: all 0.3s ease;
-        }
-
-        .filter-card:hover {
-            transform: translateX(5px);
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-        }
-
-        .filter-card__icon {
-            width: 60px;
-            height: 60px;
-            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-right: 20px;
-            flex-shrink: 0;
-        }
-
-        .filter-card__icon i {
-            font-size: 28px;
-            color: white;
-        }
-
-        .filter-card__content {
-            flex: 1;
-        }
-
-        .filter-card__label {
-            font-size: 14px;
-            font-weight: 600;
-            color: #464457;
-            margin-bottom: 8px;
-            display: block;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .filter-card__hint {
-            font-size: 12px;
-            color: #74788d;
-            display: block;
-            margin-top: 8px;
-        }
-
-        /* ========================================
-           SECCIÓN DE BÚSQUEDA
-        ======================================== */
-        .search-section {
-            background: white;
-            border: 2px solid #e8ecef;
-            border-radius: 12px;
-            padding: 25px;
-            transition: all 0.3s ease;
-        }
-
-        .search-section:hover {
-            border-color: #1e3c72;
-            box-shadow: 0 4px 15px rgba(30, 60, 114, 0.1);
-        }
-
-        .search-section__header {
-            display: flex;
-            align-items: center;
-            margin-bottom: 20px;
-            padding-bottom: 15px;
-            border-bottom: 2px solid #f0f3ff;
-        }
-
-        .search-section__header i {
-            font-size: 24px;
-            color: #1e3c72;
-            margin-right: 12px;
-        }
-
-        .search-section__header h5 {
-            margin: 0;
-            font-size: 16px;
-            font-weight: 700;
-            color: #464457;
-        }
-
-        .search-section__body {
-            margin-top: 20px;
-        }
-
-        /* ========================================
-           CONTROLES MODERNOS
-        ======================================== */
-        .modern-label {
-            font-size: 13px;
-            font-weight: 600;
-            color: #464457;
-            margin-bottom: 10px;
-            display: block;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .form-control-modern {
-            border: 2px solid #e8ecef;
-            border-radius: 8px;
-            padding: 12px 16px;
-            font-size: 14px;
-            transition: all 0.3s ease;
-            background: white;
-        }
-
-        .form-control-modern:focus {
-            border-color: #1e3c72;
-            box-shadow: 0 0 0 3px rgba(30, 60, 114, 0.1);
-            background: #f8f9ff;
-        }
-
-        /* Select2 con el mismo alto/borde que los demás campos "modernos" de
-           esta tarjeta de filtros (el override global del sistema usa el alto
-           estándar de Bootstrap, más bajo que estos inputs). display:flex +
-           align-items:center centra el texto sin depender de un line-height
-           calculado a mano (que quedaba mal y corría la etiqueta hacia abajo). */
-        .select2-container--default .select2-selection--single {
-            height: 49px !important;
-            display: flex !important;
-            align-items: center;
-            border: 2px solid #e8ecef !important;
-            border-radius: 8px !important;
-            padding: 0 !important;
-        }
-
-        .select2-container--default .select2-selection--single .select2-selection__rendered {
-            line-height: normal !important;
-            /* El bundle del tema le pone padding vertical propio a este
-               elemento; hay que anular los cuatro lados (no solo left/right)
-               para que no se siga sumando y el texto no se salga de la caja. */
-            padding: 0 20px 0 16px !important;
-        }
-
-        .select2-container--default .select2-selection--single .select2-selection__arrow {
-            /* El bundle del tema posiciona esta flecha con "top: 50%" sin
-               transform, así que queda corrida hacia arriba; top+translateY(-50%)
-               la centra sin importar el alto real de la caja. */
-            top: 50% !important;
-            transform: translateY(-50%) !important;
-            height: auto !important;
-            right: 10px !important;
-        }
-
-        .select2-container--default.select2-container--focus .select2-selection--single {
-            border-color: #1e3c72 !important;
-            box-shadow: 0 0 0 3px rgba(30, 60, 114, 0.1) !important;
-        }
-
-        .input-group-modern .input-group-text {
-            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-            border: none;
-            color: white;
-            border-radius: 8px 0 0 8px;
-            padding: 12px 16px;
-        }
-
-        .input-group-modern .form-control {
-            border-left: none;
-            border-radius: 0 8px 8px 0;
-        }
-
-        /* ========================================
-           BOTÓN DE BÚSQUEDA
-        ======================================== */
-        .btn-search-modern {
-            width: 100%;
-            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-            border: none;
-            color: white;
-            font-weight: 600;
-            padding: 14px 24px;
-            border-radius: 8px;
-            font-size: 15px;
-            letter-spacing: 0.3px;
-            transition: all 0.3s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-        }
-
-        .btn-search-modern:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(30, 60, 114, 0.4);
-            background: linear-gradient(135deg, #2a5298 0%, #1e3c72 100%);
-        }
-
-        .btn-search-modern:active {
-            transform: translateY(0);
-        }
-
-        .btn-search-modern i {
-            font-size: 16px;
-        }
-
-        /* ========================================
-           CONTADOR DE RESULTADOS
-        ======================================== */
-        .results-counter {
-            background: rgba(255, 255, 255, 0.2);
-            padding: 8px 16px;
-            border-radius: 20px;
-            font-size: 13px;
-            font-weight: 600;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .results-counter i {
-            font-size: 16px;
-        }
-
-        /* ========================================
-           TABLA MODERNA
-        ======================================== */
-        .kt-portlet__body--table {
-            padding: 0;
-        }
-
-        .table-modern {
-            border-radius: 0 0 16px 16px;
-            overflow: hidden;
-            margin: 0;
-        }
-
-        .table-modern thead {
-            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-        }
-
-        .table-modern thead th {
-            padding: 20px 20px;
-            font-weight: 700;
-            font-size: 13px;
-            color: #464457;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            border: none;
-            vertical-align: middle;
-        }
-
-        .table-modern thead th i {
-            margin-right: 8px;
-            color: #1e3c72;
-            font-size: 16px;
-        }
-
-        .table-modern tbody tr {
-            transition: all 0.2s ease;
-            border-bottom: 1px solid #f0f3ff;
-        }
-
-        .table-modern tbody tr:hover {
-            background: linear-gradient(90deg, #f8f9ff 0%, #fff 100%);
-            transform: scale(1.01);
-            box-shadow: 0 2px 8px rgba(30, 60, 114, 0.1);
-        }
-
-        .table-modern tbody td {
-            padding: 18px 20px;
-            vertical-align: middle;
-            color: #464457;
-            font-size: 14px;
-        }
-
-        /* ========================================
-           ESTADO VACÍO
-        ======================================== */
-        .empty-state {
-            border: none !important;
-        }
-
-        .empty-state td {
-            padding: 60px 20px !important;
-        }
-
-        .empty-state__content {
-            text-align: center;
-            animation: fadeIn 0.6s ease;
-        }
-
+        /* Estado vacío */
+        .empty-state td { padding: 48px 20px !important; border: 0 !important; }
+        .empty-state:hover td { background: transparent; }
+        .empty-state__content { text-align: center; }
         .empty-state__icon {
-            width: 80px;
-            height: 80px;
-            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 20px;
-            animation: pulse 2s infinite;
+            width: 56px; height: 56px; border-radius: 50%; background: #eef2f9; color: #1e3c72;
+            display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; font-size: 22px;
         }
+        .empty-state__content h4 { font-size: 15px; font-weight: 700; color: #1f2937; margin-bottom: 4px; }
+        .empty-state__content p { font-size: 13px; color: #64748b; margin: 0; }
 
-        .empty-state__icon i {
-            font-size: 36px;
-            color: white;
-        }
-
-        .empty-state__content h4 {
-            font-size: 18px;
-            font-weight: 700;
-            color: #464457;
-            margin-bottom: 8px;
-        }
-
-        .empty-state__content p {
-            font-size: 14px;
-            color: #74788d;
-            margin: 0;
-        }
-
-        /* ========================================
-           BADGES Y UTILIDADES
-        ======================================== */
-        .kt-badge--pill {
-            border-radius: 20px;
-            padding: 6px 14px;
-            font-size: 12px;
-            font-weight: 600;
-            letter-spacing: 0.3px;
-        }
-
-        .kt-user-card-v2 {
-            display: flex;
-            align-items: center;
-        }
-
-        .kt-user-card-v2__details {
-            display: flex;
-            flex-direction: column;
-        }
-
-        .kt-user-card-v2__name {
-            font-weight: 600;
-            color: #464457;
-            font-size: 1rem;
-        }
-
-        .kt-user-card-v2__desc {
-            color: #74788d;
-            font-size: 0.875rem;
-        }
-
-        /* ========================================
-           ANIMACIONES
-        ======================================== */
-        @keyframes fadeInUp {
-            from {
-                opacity: 0;
-                transform: translateY(30px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        @keyframes fadeIn {
-            from {
-                opacity: 0;
-            }
-            to {
-                opacity: 1;
-            }
-        }
-
-        @keyframes pulse {
-            0%, 100% {
-                transform: scale(1);
-            }
-            50% {
-                transform: scale(1.05);
-            }
-        }
-
-        /* ========================================
-           RESPONSIVE
-        ======================================== */
-        @media (max-width: 991px) {
-            .filter-card {
-                flex-direction: column;
-                text-align: center;
-            }
-
-            .filter-card__icon {
-                margin-right: 0;
-                margin-bottom: 15px;
-            }
-
-            .search-section__body .col-md-12 {
-                margin-bottom: 15px;
-            }
-
-            .btn-search-modern {
-                margin-top: 10px;
-            }
-
-            .kt-portlet__body--modern {
-                padding: 20px 15px;
-            }
-
-            .table-modern thead th,
-            .table-modern tbody td {
-                padding: 12px 10px;
-                font-size: 12px;
-            }
-        }
-
-        /* ========================================
-           SEPARADOR MEJORADO
-        ======================================== */
-        .kt-separator--dashed {
-            border-top: 2px dashed #e8ecef;
-            margin: 25px 0;
+        @media (max-width: 767px) {
+            .bn-grupo-resumen { justify-content: flex-start; margin-top: 6px; }
         }
     </style>
 

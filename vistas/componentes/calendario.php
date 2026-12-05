@@ -126,7 +126,7 @@ if ($tipoSesion === 'EST') {
                                     <?php if ($veVencimientosPago): ?>
                                     <span title="Vencimiento de la solicitud de pago de un estudiante en particular"><i class="calendario-punto" style="background:#b45309;"></i> Vence cuota (individual)</span>
                                     <span title="Vencimiento de la solicitud de pago de un estudiante en particular"><i class="calendario-punto" style="background:#b91c1c;"></i> Cuota vencida (individual)</span>
-                                    <span title="Fecha límite general del programa: aplica a todos los estudiantes de Plan Regular con cuota pendiente"><i class="calendario-punto" style="background:#6d28d9;"></i> Plazo de cuota (<?php echo $tipoSesion === 'EST' ? 'general de tu programa' : 'todo el programa'; ?>)</span>
+                                    <span title="Fecha general del programa. Con plan de pagos es una prórroga: nadie queda bloqueado antes de esa fecha. Sin plan de pagos es la fecha límite de la cuota vigente."><i class="calendario-punto" style="background:#6d28d9;"></i> Plazo / prórroga de cuota (<?php echo $tipoSesion === 'EST' ? 'general de tu programa' : 'todo el programa'; ?>)</span>
                                     <span title="Fechas del calendario de pagos (página Plan de pagos)"><i class="calendario-punto" style="background:#0e7490;"></i> <?php echo $tipoSesion === 'EST' ? 'Cuota de tu plan de pagos' : 'Calendario de pagos del programa'; ?></span>
                                     <?php endif; ?>
                                 </div>
@@ -286,12 +286,20 @@ if ($tipoSesion === 'EST') {
                     <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
                 </div>
                 <div class="modal-body">
-                    <p class="text-muted mb-3" style="font-size: 13px;">
-                        <i class="fa fa-info-circle"></i>
-                        Defina la fecha límite de pago de la cuota vigente por programa. Si un estudiante llega a esa
-                        fecha con una orden de pago pendiente, verá un aviso al ingresar al sistema y no podrá consultar
-                        sus calificaciones hasta regularizar su pago.
-                    </p>
+                    <!-- Desde el plan de pagos, las cuotas vencen en las fechas del plan de cada programa.
+                         Este plazo solo cambia de sentido según el programa tenga o no plan. -->
+                    <div class="mb-3" style="font-size: 13px;">
+                        <div class="mb-1">
+                            <span class="badge badge-info">Prórroga (plan de pagos)</span>
+                            Las cuotas vencen según el <a href="planpagos">Plan de pagos</a>. Este plazo da más tiempo a
+                            todo el programa: nadie queda bloqueado antes de esta fecha.
+                        </div>
+                        <div>
+                            <span class="badge badge-warning">Fecha límite (bloquea)</span>
+                            Programa sin plan de pagos: al pasar la fecha, quien tenga una orden de cuota pendiente no
+                            puede ver sus calificaciones.
+                        </div>
+                    </div>
                     <div class="text-right mb-2">
                         <button type="button" class="btn btn-sm btn-danger" id="btnNuevoPlazoCuota">
                             <i class="fa fa-plus"></i> Nuevo Plazo
@@ -302,6 +310,7 @@ if ($tipoSesion === 'EST') {
                             <thead>
                                 <tr>
                                     <th>Programa</th>
+                                    <th>Tipo</th>
                                     <th>Sede</th>
                                     <th>Fecha Plazo</th>
                                     <th>Descripción</th>
@@ -310,7 +319,7 @@ if ($tipoSesion === 'EST') {
                                 </tr>
                             </thead>
                             <tbody id="tablaPlazosCuotaBody">
-                                <tr><td colspan="6" class="text-center text-muted">Cargando...</td></tr>
+                                <tr><td colspan="7" class="text-center text-muted">Cargando...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -338,16 +347,17 @@ if ($tipoSesion === 'EST') {
                             <select class="form-control" id="plazoPrograma" required>
                                 <option value="">Seleccione un programa...</option>
                                 <?php foreach ($programasDisponibles as $p): ?>
-                                    <option value="<?php echo (int)$p['ProgramaID']; ?>">
+                                    <option value="<?php echo (int)$p['ProgramaID']; ?>" data-plan="<?php echo !empty($p['VencimientoCuota']) ? '1' : '0'; ?>">
                                         <?php echo htmlspecialchars(EtiquetaPrograma($p, $programasDisponibles)); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
                         <div class="form-group">
-                            <label class="font-weight-bold">Fecha Plazo <span class="text-danger">*</span></label>
+                            <label class="font-weight-bold" id="plazoFechaEtiqueta">Fecha Plazo <span class="text-danger">*</span></label>
                             <input type="date" class="form-control" id="plazoFecha" required>
-                            <small class="form-text text-muted">Fecha límite para que los estudiantes de este programa cancelen su cuota vigente.</small>
+                            <!-- El texto cambia según el programa tenga o no plan de pagos (calendario.js) -->
+                            <small class="form-text text-muted" id="plazoFechaAyuda">Fecha límite para que los estudiantes de este programa cancelen su cuota vigente.</small>
                         </div>
                         <div class="form-group">
                             <label class="font-weight-bold">Descripción</label>

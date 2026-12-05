@@ -190,22 +190,43 @@ class CalendarioEventoControlador
                 }
             }
             $vencido = $pl['FechaPlazo'] < $hoy;
+            // Programa con calendario de pagos (página Plan de pagos): cada cuota vence en la
+            // fecha del plan y este plazo solo es una prórroga general (nadie se bloquea antes
+            // de esa fecha). No es una fecha de cobro: no se pinta en rojo al pasar.
+            $esProrroga = !empty($pl['ConPlanPagos']);
+            if ($esProrroga) {
+                $titulo = ($vencido ? '⌛ Prórroga terminada: ' : '⏳ Prórroga de cuotas: ') . $pl['NombrePrograma'];
+                $color = $vencido ? '#6b7280' : '#6d28d9';
+                $descripcion = $pl['Descripcion'] ?: 'Prórroga general de las cuotas del programa';
+                $alcance = 'Prórroga general: hasta esta fecha ningún estudiante del programa queda bloqueado por cuotas pendientes. '
+                    . 'Las cuotas vencen según el plan de pagos del programa (página Plan de pagos).';
+                $accion = $vencido
+                    ? 'La prórroga terminó: desde ahora manda la fecha de cada cuota del plan de pagos.'
+                    : 'Después de esta fecha manda la fecha de cada cuota del plan de pagos.';
+            } else {
+                $titulo = ($vencido ? '⛔ Plazo de cuota vencido: ' : '🗓 Plazo de cuota: ') . $pl['NombrePrograma'];
+                $color = $vencido ? '#b91c1c' : '#6d28d9';
+                $descripcion = $pl['Descripcion'] ?: 'Fecha límite de pago de cuota del programa';
+                $alcance = 'Plazo general del programa (sin plan de pagos): aplica a todos los estudiantes en Plan Regular que aún no cancelaron su cuota vigente';
+                $accion = 'Los estudiantes en esta situación deben contactarse con Administración para regularizar su pago.';
+            }
             $resultado[] = [
                 'id' => 'plazo-' . $pl['IdPlazo'],
-                'title' => ($vencido ? '⛔ Plazo de cuota vencido: ' : '🗓 Plazo de cuota: ') . $pl['NombrePrograma'],
+                'title' => $titulo,
                 'start' => $pl['FechaPlazo'],
                 'allDay' => true,
-                'color' => $vencido ? '#b91c1c' : '#6d28d9',
+                'color' => $color,
                 'textColor' => '#ffffff',
                 'editable' => false,
                 'extendedProps' => [
                     'tipoEvento' => 'PLAZOCUOTA',
                     'idPlazo' => $pl['IdPlazo'],
                     'fechaPlazo' => $pl['FechaPlazo'],
-                    'descripcion' => $pl['Descripcion'] ?: 'Fecha límite de pago de cuota del programa',
+                    'descripcion' => $descripcion,
                     'descripcionOriginal' => $pl['Descripcion'],
-                    'alcance' => 'Plazo general del programa: aplica a todos los estudiantes en Plan Regular que aún no cancelaron su cuota vigente',
-                    'accionSugerida' => 'Los estudiantes en esta situación deben contactarse con Administración para regularizar su pago.',
+                    'alcance' => $alcance,
+                    'accionSugerida' => $accion,
+                    'esProrroga' => $esProrroga,
                     'programaID' => $pl['ProgramaID'],
                     'nombrePrograma' => $pl['NombrePrograma'],
                     'codigoPrograma' => $pl['CodigoPrograma'],

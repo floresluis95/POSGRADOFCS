@@ -217,6 +217,12 @@ class ReporteNotasControlador
                 echo json_encode(['status' => 'error', 'message' => 'La fecha de aprobación no puede ser posterior a hoy']);
                 return;
             }
+            // Las notas se aprueban cuando el módulo ya terminó: nunca antes de su fecha final
+            $fechaFinal = ReporteNotasModelo::ObtenerFechaFinalModuloModelo($moduloID, $programaID);
+            if ($fechaFinal && $fecha < $fechaFinal) {
+                echo json_encode(['status' => 'error', 'message' => 'La fecha de aprobación no puede ser anterior a la fecha final del módulo (' . date('d/m/Y', strtotime($fechaFinal)) . ')']);
+                return;
+            }
         }
 
         if (!ReporteNotasModelo::GuardarFechaAprobacionNotasModelo($moduloID, $programaID, $fecha)) {

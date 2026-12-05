@@ -54,7 +54,7 @@
                     $tbody.empty();
 
                     if (!resp.success || !resp.data || !resp.data.length) {
-                        $tbody.html('<tr><td colspan="6" class="text-center text-muted">No hay plazos de cuota registrados</td></tr>');
+                        $tbody.html('<tr><td colspan="7" class="text-center text-muted">No hay plazos de cuota registrados</td></tr>');
                         return;
                     }
 
@@ -62,12 +62,18 @@
 
                     resp.data.forEach(function (p) {
                         var vencido = p.FechaPlazo < hoy;
+                        // Con plan de pagos el plazo es una prórroga general (no bloquea por sí solo)
+                        var esProrroga = parseInt(p.ConPlanPagos, 10) === 1;
                         var estadoBadge = vencido
-                            ? '<span class="badge badge-danger">Vencido</span>'
+                            ? (esProrroga ? '<span class="badge badge-secondary">Terminada</span>' : '<span class="badge badge-danger">Vencido</span>')
                             : '<span class="badge badge-success">Vigente</span>';
+                        var tipoBadge = esProrroga
+                            ? '<span class="badge badge-info" title="El programa tiene plan de pagos: cada cuota vence en su fecha y este plazo solo da más tiempo a todos">Prórroga (plan de pagos)</span>'
+                            : '<span class="badge badge-warning" title="El programa no tiene plan de pagos: al pasar esta fecha se bloquean las calificaciones de quien tenga la cuota pendiente">Fecha límite (bloquea)</span>';
 
                         var fila = $('<tr></tr>')
                             .append($('<td></td>').text(p.NombrePrograma + ' (' + p.CodigoPrograma + ')'))
+                            .append($('<td></td>').html(tipoBadge))
                             .append($('<td></td>').text(p.Sede || '-'))
                             .append($('<td></td>').text(formatoFecha(p.FechaPlazo)))
                             .append($('<td></td>').text(p.Descripcion || '-'))
@@ -85,7 +91,7 @@
                     });
                 },
                 error: function () {
-                    $('#tablaPlazosCuotaBody').html('<tr><td colspan="6" class="text-center text-danger">Error al cargar los plazos</td></tr>');
+                    $('#tablaPlazosCuotaBody').html('<tr><td colspan="7" class="text-center text-danger">Error al cargar los plazos</td></tr>');
                 }
             });
         }
@@ -95,6 +101,7 @@
             $('#plazoIdPlazo').val('');
             $('#modalPlazoCuotaTitulo').html('<i class="fa fa-hourglass-half"></i> Nuevo Plazo de Cuota');
             $('#btnEliminarPlazoCuota').hide();
+            textoSegunPlan();
             $('#modalListaPlazosCuota').modal('hide');
             $('#modalPlazoCuota').modal('show');
         }
@@ -102,14 +109,31 @@
         function abrirModalEdicionPlazo(p) {
             $('#formPlazoCuota')[0].reset();
             $('#plazoIdPlazo').val(p.IdPlazo);
-            $('#plazoPrograma').val(p.ProgramaID);
+            $('#plazoPrograma').val(p.ProgramaID).trigger('change.select2');
             $('#plazoFecha').val(p.FechaPlazo);
             $('#plazoDescripcion').val(p.Descripcion || '');
             $('#modalPlazoCuotaTitulo').html('<i class="fa fa-edit"></i> Editar Plazo de Cuota');
             $('#btnEliminarPlazoCuota').show().data('id', p.IdPlazo);
+            textoSegunPlan();
             $('#modalListaPlazosCuota').modal('hide');
             $('#modalPlazoCuota').modal('show');
         }
+
+        // El significado de la fecha depende del programa: con plan de pagos es una
+        // prórroga general (no bloquea por sí sola); sin plan es la fecha límite que bloquea.
+        function textoSegunPlan() {
+            var $op = $('#plazoPrograma option:selected');
+            var conPlan = $op.val() && String($op.data('plan')) === '1';
+            var sinElegir = !$op.val();
+            $('#plazoFechaEtiqueta').html((conPlan ? 'Prórroga hasta' : 'Fecha Plazo') + ' <span class="text-danger">*</span>');
+            $('#plazoFechaAyuda').html(sinElegir
+                ? 'Elija el programa: si tiene plan de pagos esta fecha es una prórroga; si no, es la fecha límite.'
+                : (conPlan
+                    ? '<i class="fa fa-info-circle text-info"></i> Este programa tiene <b>plan de pagos</b>: cada cuota vence en su fecha del plan. ' +
+                      'Hasta esta fecha nadie del programa queda bloqueado (prórroga general).'
+                    : 'Fecha límite para que los estudiantes de este programa cancelen su cuota vigente. Al pasar, quien tenga la cuota pendiente no ve sus calificaciones.'));
+        }
+        $('#plazoPrograma').on('change', textoSegunPlan);
 
         function eliminarPlazoCuota(idPlazo) {
             Swal.fire({
@@ -460,12 +484,14 @@
             var esPlazoCuota = props.tipoEvento === 'PLAZOCUOTA';
             var esPlanPago = props.tipoEvento === 'PLANPAGO';
 
-            $('#detalleEventoTipoBadge').text(etiquetaTipo(props.tipoEvento)).attr('class', 'badge mb-2 ' + colorTipo(props.tipoEvento));
+            // Programa con plan de pagos: el "Plazo de cuota" es una prórroga general, no una fecha de cobro
+            var esProrroga = esPlazoCuota && props.esProrroga;
+            $('#detalleEventoTipoBadge').text(esProrroga ? 'Prórroga de cuotas (todo el programa)' : etiquetaTipo(props.tipoEvento)).attr('class', 'badge mb-2 ' + colorTipo(props.tipoEvento));
             $('#detalleEventoTitulo').text(evento.title);
             $('#detalleEventoPrograma').text((props.nombrePrograma || '') + ' - ' + (props.gradoAcademico || '') + ' (' + (props.codigoPrograma || '') + ')');
             $('#detalleEventoSede').text(props.sede || '-');
-            $('#detalleEventoDocente').text(esPago ? ('Estudiante: ' + (props.nombreEstudiante || '-')) : (esPlazoCuota ? 'Plazo general del programa' : (esPlanPago ? 'Calendario de pagos del programa' : (props.nombreDocente || 'Sin asignar'))));
-            $('#detalleEventoHorario').text((esPago || esPlazoCuota || esPlanPago) ? ('Fecha límite: ' + formatoFechaHora(evento.startStr)) : (formatoFechaHora(evento.startStr) + '  a  ' + formatoFechaHora(evento.endStr)));
+            $('#detalleEventoDocente').text(esPago ? ('Estudiante: ' + (props.nombreEstudiante || '-')) : (esPlazoCuota ? (esProrroga ? 'Prórroga general del programa' : 'Plazo general del programa') : (esPlanPago ? 'Calendario de pagos del programa' : (props.nombreDocente || 'Sin asignar'))));
+            $('#detalleEventoHorario').text((esPago || esPlazoCuota || esPlanPago) ? ((esProrroga ? 'Prórroga hasta: ' : 'Fecha límite: ') + formatoFechaHora(evento.startStr)) : (formatoFechaHora(evento.startStr) + '  a  ' + formatoFechaHora(evento.endStr)));
 
             if (props.descripcion) {
                 $('#detalleEventoDescripcion').text(props.descripcion);

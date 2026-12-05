@@ -60,6 +60,10 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
 .rd-ir-menu a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 6px; color: var(--rd-texto); font-size: 13px; text-decoration: none; }
 .rd-ir-menu a:hover { background: var(--rd-primario-suave); color: var(--rd-primario); text-decoration: none; }
 .rd-ir-menu a i { color: var(--rd-primario); width: 16px; }
+.rd-ir-separador { border-top: 1px solid #e3e7ef; margin: 6px 4px; }
+.rd-ir-menu a.rd-ir-inactivo { color: #9aa3b2; cursor: not-allowed; }
+.rd-ir-menu a.rd-ir-inactivo i { color: #9aa3b2; }
+.rd-ir-menu a.rd-ir-inactivo:hover { background: transparent; color: #9aa3b2; }
 
 /* ---------- Tarjetas ---------- */
 .rd-card {
@@ -357,6 +361,9 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                      certificado lo busca sola y abre la ventana "Nuevo certificado" -->
                 <a href="<?php echo $paginasCertificado[$claveTipo]; ?>" data-pagina-certificado="<?php echo $paginasCertificado[$claveTipo]; ?>"><i class="fas fa-file-alt"></i> <?php echo htmlspecialchars($nombreTipo); ?></a>
                                         <?php endforeach; ?>
+                                        <!-- Situación académica (PDF con todos los módulos y su nota): solo con un estudiante elegido -->
+                                        <div class="rd-ir-separador"></div>
+                                        <a href="#" id="rd-ir-situacion" class="rd-ir-inactivo" target="_blank" rel="noopener" title="Primero busque y elija un estudiante"><i class="fas fa-file-pdf"></i> Situación académica</a>
                                     </div>
                                 </details>
                             </div>
@@ -782,7 +789,20 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                     ? pagina + '?ci=' + encodeURIComponent(insc.ci) + '&inscripcion=' + insc.estudianteID + '-' + insc.programaID + '&nuevo=1'
                     : pagina);
             });
+            // Situación académica: PDF del estudiante y programa elegidos (sin estudiante, inactiva)
+            $('#rd-ir-situacion')
+                .toggleClass('rd-ir-inactivo', !insc)
+                .attr('href', insc
+                    ? 'vistas/componentes/situacion-academica-pdf.php?estudianteID=' + encodeURIComponent(insc.estudianteID) + '&programaID=' + encodeURIComponent(insc.programaID)
+                    : '#')
+                .attr('title', insc ? 'Todos los módulos del programa con su nota (PDF, hoja carta)' : 'Primero busque y elija un estudiante');
         }
+
+        // Sin estudiante elegido la opción no abre nada: avisa
+        $(document).on('click', '#rd-ir-situacion.rd-ir-inactivo', function(e) {
+            e.preventDefault();
+            Swal.fire({ type: 'info', title: 'Primero busque y elija un estudiante', confirmButtonColor: '#1e3c72' });
+        });
 
         function limpiarEstudiante() {
             enlacesEmitir(null);

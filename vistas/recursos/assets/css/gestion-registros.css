@@ -219,3 +219,7 @@
     border-color: #16305c;
     color: #fff;
 }
+
+/* Estudiantes y Usuarios: el cuadro "Search:" de DataTables se reemplaza por el buscador
+   con lupa de arriba de la tabla (mismo formato que Docentes, ver buscador-tabla.js) */
+#kt_table_1_wrapper .dataTables_filter { display: none; }

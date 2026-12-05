@@ -200,7 +200,14 @@ class PlazoCuotaProgramaControlador
                     break;
                 }
             }
+            // Programa con plan de pagos: el plazo es una prórroga general. Ya terminada no se
+            // avisa (mandan las fechas del plan, que salen en "Tus órdenes de pago").
+            $esProrroga = !empty($elegido['ConPlanPagos']);
+            if ($esProrroga && $elegido['FechaPlazo'] < $hoyTexto) {
+                continue;
+            }
             $avisos[] = [
+                'EsProrroga' => $esProrroga,
                 'Tipo' => 'GENERAL',
                 'ProgramaID' => $programaID,
                 'NombrePrograma' => $elegido['NombrePrograma'],

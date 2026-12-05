@@ -73,6 +73,17 @@
               </div>
               <div class="card-content collapse show">
                 <div class="card-body card-dashboard">
+                  <!-- Mismo buscador que Docentes y Estudiantes (buscador-tabla.js) -->
+                  <div class="row mb-3">
+                    <div class="col-md-4 offset-md-8">
+                      <div class="input-group">
+                        <div class="input-group-prepend">
+                          <span class="input-group-text"><i class="fa fa-search"></i></span>
+                        </div>
+                        <input type="text" class="form-control buscador-tabla-dt" data-tabla="#kt_table_1" id="buscadorTablaUsuarios" placeholder="Buscar por C.I., nombre, usuario, cargo, etc." autocomplete="off">
+                      </div>
+                    </div>
+                  </div>
                   <div class="table-responsive">
                     <table class="table table-hover table-bordered align-middle TablaUsuarios" id="kt_table_1" data-exportar="Usuarios">
                       <thead class="thead-dark">
@@ -529,5 +540,6 @@
   $Footer = new FuncionesControladores();
   $Footer -> FooterResumidoControlador();
 ?>
+<script src="vistas/recursos/assets/js/scripts/buscador-tabla.js?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/js/scripts/buscador-tabla.js'); ?>"></script>
 
 </body>

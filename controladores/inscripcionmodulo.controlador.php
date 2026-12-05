@@ -289,6 +289,78 @@ class InscripcionModuloControladores
     }
 
     /**
+     * Vista rápida de los inscritos de un programa (botón "Estudiantes inscritos" en
+     * Programas). Usa la misma consulta que Matriculados (activos y abandonos) y la misma
+     * regla de pago: cuotas PAGADAS contra el total del plan, no la modalidad pactada.
+     * @return array{success:bool, estudiantes:array, resumen:array}
+     */
+    public static function VistaRapidaProgramaControlador($programaID)
+    {
+        $filas = InscripcionModuloModelos::ListarEstudiantesMatriculadosModelo((int)$programaID, null, 'TODOS');
+        $resumen = ['total' => 0, 'activos' => 0, 'abandonos' => 0, 'pagados' => 0, 'conSaldo' => 0,
+                    'reqIncompletos' => 0, 'cobrado' => 0.0, 'saldo' => 0.0];
+        $estudiantes = [];
+
+        foreach ($filas as $f) {
+            $montoPlan = round((float)($f['MontoPlan'] ?? 0), 2);
+            $cuotas = round((float)($f['CuotasPagadas'] ?? 0), 2);
+            $matricula = (float)($f['montoPagado'] ?? 0);
+            $saldo = max($montoPlan - $cuotas, 0);
+            $abandono = $f['Estado'] === 'ABANDONO';
+
+            if ($montoPlan > 0 && $saldo < 0.01) {
+                $pago = ['clave' => 'pagado', 'etiqueta' => 'Pagado completo'];
+            } elseif ($cuotas > 0) {
+                $pago = ['clave' => 'cuotas', 'etiqueta' => 'En cuotas'];
+            } elseif (($f['nvauchermatricula'] ?? '') === 'CARGA HISTÓRICA' && $matricula <= 0) {
+                $pago = ['clave' => 'subir', 'etiqueta' => 'Pagos por subir'];
+            } else {
+                $pago = ['clave' => 'matricula', 'etiqueta' => 'Solo matrícula'];
+            }
+
+            $reqTotal = (int)($f['RequisitosTotal'] ?? 0);
+            $reqEntregados = (int)($f['RequisitosEntregados'] ?? 0);
+
+            // Resumen: los abandonos cuentan en el cobrado pero no en el saldo (como los reportes)
+            $resumen['total']++;
+            $resumen[$abandono ? 'abandonos' : 'activos']++;
+            $resumen['cobrado'] += $matricula + $cuotas;
+            if (!$abandono) {
+                $resumen['saldo'] += $saldo;
+                if ($pago['clave'] === 'pagado') $resumen['pagados']++; else $resumen['conSaldo']++;
+                if ($reqEntregados < $reqTotal) $resumen['reqIncompletos']++;
+            }
+
+            $estudiantes[] = [
+                'nombre'      => trim(preg_replace('/\s+/', ' ', $f['Apaterno'] . ' ' . $f['Amaterno'] . ' ' . $f['Nombre'])),
+                'ci'          => $f['Ci'] . (!empty($f['Complemento']) ? '-' . $f['Complemento'] : '') . (!empty($f['Exp']) ? ' ' . $f['Exp'] : ''),
+                'celular'     => $f['Celular'] ?? '',
+                'correo'      => $f['Correo'] ?? '',
+                'profesion'   => $f['NombreProfesion'] ?? '',
+                'fecha'       => !empty($f['FechaInscripcion']) ? date('d/m/Y', strtotime($f['FechaInscripcion'])) : '',
+                'estado'      => $f['Estado'],
+                'abandono'    => $abandono ? trim((!empty($f['ModuloAbandono']) ? 'Desde el módulo ' . $f['ModuloAbandono'] : '')
+                                    . (!empty($f['MotivoAbandono']) ? ' · Motivo: ' . $f['MotivoAbandono'] : ''), ' ·') : '',
+                'modalidad'   => !empty($f['CargaMasiva']) ? 'Carga masiva' : ((int)$f['pagoCompleto'] === 1 ? 'Contado' : 'Matrícula + cuotas'),
+                'grupo'       => $f['CodigoGrupo'] ?? '',
+                'pago'        => $pago,
+                'matricula'   => $matricula,
+                'montoPlan'   => $montoPlan,
+                'cuotas'      => $cuotas,
+                'saldo'       => $saldo,
+                'voucher'     => $f['nvauchermatricula'] ?? '',
+                'reqTotal'    => $reqTotal,
+                'reqEntregados' => $reqEntregados,
+                'obsPendientes' => (int)($f['ObservacionesPendientes'] ?? 0),
+            ];
+        }
+        $resumen['cobrado'] = round($resumen['cobrado'], 2);
+        $resumen['saldo'] = round($resumen['saldo'], 2);
+
+        return ['success' => true, 'estudiantes' => $estudiantes, 'resumen' => $resumen];
+    }
+
+    /**
      * Marcar/revertir el abandono de una inscripción (responde JSON).
      * Cambia estudianteprograma.Estado a 'ABANDONO' o de vuelta a 'ACTIVO'; el
      * historial de plan de pago y cuotas (pagoprograma/pagomodulo) no se toca.

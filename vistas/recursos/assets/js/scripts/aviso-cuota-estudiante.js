@@ -41,11 +41,13 @@
     function item(aviso, detalle) {
         var dias = parseInt(aviso.DiasVencido, 10) || 0;
         var claseEstado = dias > 0 ? 'bcp-vencido' : 'bcp-por-vencer';
+        // Prórroga general (programa con plan de pagos): no es un cobro, solo da más tiempo
+        var fecha = aviso.EsProrroga ? ('Prórroga hasta el ' + formatoFecha(aviso.Fecha)) : textoPlazo(aviso.Fecha, dias);
         return '<li class="' + claseEstado + '">' +
             '<span class="bcp-punto"></span>' +
             '<div><strong>' + detalle + '</strong>' +
             '<small>' + escapar(aviso.NombrePrograma) + '</small>' +
-            '<span class="bcp-fecha">' + textoPlazo(aviso.Fecha, dias) + '</span></div>' +
+            '<span class="bcp-fecha">' + fecha + '</span></div>' +
         '</li>';
     }
 
@@ -63,7 +65,7 @@
         if (generales.length) {
             html += '<div class="bcp-grupo">Plazo de cuota de tu programa</div><ul>' +
                 generales.map(function (a) {
-                    return item(a, a.Descripcion ? escapar(a.Descripcion) : 'Pago de la cuota vigente');
+                    return item(a, a.Descripcion ? escapar(a.Descripcion) : (a.EsProrroga ? 'Prórroga de cuotas del programa' : 'Pago de la cuota vigente'));
                 }).join('') +
                 '</ul>';
         }

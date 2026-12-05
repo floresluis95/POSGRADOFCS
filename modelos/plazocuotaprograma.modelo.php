@@ -24,7 +24,8 @@ class PlazoCuotaProgramaModelo
             $stmt = Conexion::Conectar()->prepare(
                 "SELECT
                     pc.IdPlazo, pc.ProgramaID, pc.FechaPlazo, pc.Descripcion, pc.Estado,
-                    p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede
+                    p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede,
+                    " . self::SqlConPlanPagos() . " AS ConPlanPagos
                  FROM plazocuotaprograma pc
                  INNER JOIN programa p ON p.ProgramaID = pc.ProgramaID
                  WHERE pc.Estado = 'ACTIVO'
@@ -152,7 +153,8 @@ class PlazoCuotaProgramaModelo
         try {
             $sql = "SELECT
                         pc.IdPlazo, pc.ProgramaID, pc.FechaPlazo, pc.Descripcion,
-                        p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede
+                        p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede,
+                        " . self::SqlConPlanPagos() . " AS ConPlanPagos
                     FROM plazocuotaprograma pc
                     INNER JOIN programa p ON p.ProgramaID = pc.ProgramaID
                     WHERE pc.Estado = 'ACTIVO'";
@@ -199,6 +201,14 @@ class PlazoCuotaProgramaModelo
 
     // Días de gracia para pagar una orden de cuota antes de bloquear las calificaciones
     const DIAS_GRACIA = 5;
+
+    // 1 si el programa (alias p) tiene calendario de pagos (página Plan de pagos): su
+    // "Plazo de cuota" es entonces una prórroga general y no bloquea por sí solo.
+    // Sin la migración 39 siempre 0 (todo funciona como antes).
+    private static function SqlConPlanPagos()
+    {
+        return self::ConCalendarioPagos() ? "(p.VencimientoCuota IS NOT NULL)" : "0";
+    }
 
     // ¿Existe programa.VencimientoCuota (migración 39, calendario de pagos)?
     private static function ConCalendarioPagos()

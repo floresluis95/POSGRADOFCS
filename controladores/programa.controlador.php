@@ -162,6 +162,13 @@ class ProgramasControladores
                         data-toggle="modal" data-target="#DetallePrograma">
                         <i class="fa fa-eye"></i>
                     </button>
+                    <button type="button" class="pg-accion btnInscritosPrograma" title="Estudiantes inscritos" aria-label="Estudiantes inscritos"
+                        data-idprograma="' . $id . '"
+                        data-nombre="' . $e($programa['NombrePrograma']) . '"
+                        data-codigo="' . $e($programa['Codigo']) . '"
+                        data-sede="' . $e($programa['Sede']) . '">
+                        <i class="fa fa-users"></i>
+                    </button>
                     <button type="button" idcod="' . $id . '"
                         data-idprograma="' . $id . '"
                         data-nombreprograma="' . $e($programa['NombrePrograma']) . '"

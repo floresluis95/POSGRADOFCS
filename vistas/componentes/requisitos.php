@@ -7,6 +7,10 @@
 <body class="kt-page--loading-enabled kt-page--loading kt-quick-panel--right kt-demo-panel--right kt-offcanvas-panel--right kt-header--fixed kt-header--minimize-menu kt-header-mobile--fixed kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left kt-aside--fixed kt-page--loading">
 <!-- Estilos compartidos de las pantallas de gestión (encabezado de tarjeta, tabla y modales). Sin ellos el título blanco queda sobre fondo blanco. -->
 <link rel="stylesheet" href="vistas/recursos/assets/css/gestion-registros.css?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/css/gestion-registros.css'); ?>">
+<style>
+.ayuda-req { opacity: .7; cursor: help; font-size: 12px; }
+.ayuda-req:hover { opacity: 1; }
+</style>
   <div id="kt_header_mobile" class="kt-header-mobile  kt-header-mobile--fixed " >
     <div class="kt-header-mobile__logo">
       <a href="panel">
@@ -70,23 +74,27 @@
             </button>
           </div>
           <div class="card-body">
-            <p class="text-muted mb-3">
-              <strong>Obligatorio:</strong> cuenta para el avance "N/M" de Matriculados.
-              <strong>Automático:</strong> se marca como entregado al validar el voucher de matrícula
-              (documentos que genera el sistema). Un requisito <strong>inactivo</strong> deja de pedirse,
-              pero se conservan las entregas ya registradas.
-              <strong>Se pide en:</strong> los grados académicos a los que aplica (p. ej. requisitos extra de
-              Doctorado); si no se elige ninguno, se pide en todos.
-            </p>
-            <div class="form-inline mb-3">
-              <label for="filtroGradoRequisito" class="mr-2">Ver requisitos de:</label>
-              <select id="filtroGradoRequisito" class="form-control form-control-sm" style="min-width:200px;">
-                <option value="">Todos los grados</option>
-                <option value="DIPLOMADO">Diplomado</option>
-                <option value="ESPECIALIDAD">Especialidad</option>
-                <option value="MAESTRIA">Maestría</option>
-                <option value="DOCTORADO">Doctorado</option>
-              </select>
+            <!-- Una sola fila: filtro de grado (con buscador) a la izquierda y buscador por nombre
+                 a la derecha (mismo formato que Docentes). Las explicaciones van en el ícono ⓘ
+                 de cada columna, en lugar de un párrafo. -->
+            <div class="row mb-3 align-items-center">
+              <div class="col-md-4 mb-2 mb-md-0">
+                <select id="filtroGradoRequisito" class="form-control" aria-label="Grado académico">
+                  <option value="">Todos los grados</option>
+                  <option value="DIPLOMADO">Diplomado</option>
+                  <option value="ESPECIALIDAD">Especialidad</option>
+                  <option value="MAESTRIA">Maestría</option>
+                  <option value="DOCTORADO">Doctorado</option>
+                </select>
+              </div>
+              <div class="col-md-4 offset-md-4">
+                <div class="input-group">
+                  <div class="input-group-prepend">
+                    <span class="input-group-text"><i class="fa fa-search"></i></span>
+                  </div>
+                  <input type="text" class="form-control" id="buscadorRequisitos" placeholder="Buscar requisito..." autocomplete="off">
+                </div>
+              </div>
             </div>
             <div class="table-responsive">
               <table class="table table-hover table-bordered align-middle mb-0">
@@ -94,11 +102,11 @@
                   <tr>
                     <th class="text-center" style="width:8%;">Orden</th>
                     <th>Requisito</th>
-                    <th class="text-center" style="width:16%;">Se pide en</th>
-                    <th class="text-center" style="width:11%;">Obligatorio</th>
-                    <th class="text-center" style="width:11%;">Automático</th>
+                    <th class="text-center" style="width:16%;">Se pide en <i class="fas fa-info-circle ayuda-req" title="Grados a los que aplica. Si no se elige ninguno, se pide en todos."></i></th>
+                    <th class="text-center" style="width:11%;">Obligatorio <i class="fas fa-info-circle ayuda-req" title="Cuenta para el avance N/M de Matriculados."></i></th>
+                    <th class="text-center" style="width:11%;">Automático <i class="fas fa-info-circle ayuda-req" title="Se marca como entregado al validar el voucher de matrícula (documentos que genera el sistema)."></i></th>
                     <th class="text-center" style="width:11%;">Entregados</th>
-                    <th class="text-center" style="width:10%;">Estado</th>
+                    <th class="text-center" style="width:10%;">Estado <i class="fas fa-info-circle ayuda-req" title="Un requisito inactivo deja de pedirse, pero se conservan las entregas ya registradas."></i></th>
                     <th class="text-center" style="width:12%;">Acciones</th>
                   </tr>
                 </thead>
@@ -202,10 +210,12 @@ document.addEventListener('DOMContentLoaded', function () {
     // pide en ese grado (los de "Todos" más los propios del grado).
     function dibujar() {
         var filtro = $('#filtroGradoRequisito').val();
+        var texto = sinTildes($('#buscadorRequisitos').val().trim());
         var html = '';
         catalogo.forEach(function (r, i) {
             var grados = gradosDe(r);
             if (filtro && grados.length && grados.indexOf(filtro) === -1) return;
+            if (texto && sinTildes(r.Nombre).indexOf(texto) === -1) return;
             var activo = parseInt(r.Estado) === 1;
             html += '<tr' + (activo ? '' : ' class="text-muted" style="background:#f8f9fa;"') + '>' +
                 '<td class="text-center">' + parseInt(r.Orden) + '</td>' +
@@ -223,7 +233,13 @@ document.addEventListener('DOMContentLoaded', function () {
                         '<i class="fas ' + (activo ? 'fa-ban' : 'fa-check') + '"></i></button>' +
                 '</td></tr>';
         });
-        $('#tablaCatalogoRequisitos').html(html || '<tr><td colspan="8" class="text-center text-muted">No hay requisitos para este grado</td></tr>');
+        $('#tablaCatalogoRequisitos').html(html || '<tr><td colspan="8" class="text-center text-muted">' +
+            (texto ? 'Ningún requisito coincide con la búsqueda' : 'No hay requisitos para este grado') + '</td></tr>');
+    }
+
+    // Para buscar sin importar mayúsculas ni tildes ("matricula" encuentra "Matrícula")
+    function sinTildes(t) {
+        return String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     }
 
     function cargar() {
@@ -234,7 +250,17 @@ document.addEventListener('DOMContentLoaded', function () {
         }, 'json');
     }
 
+    // Grado con buscador (select2), como los demás filtros del sistema
+    if ($.fn.select2) {
+        $('#filtroGradoRequisito').select2({
+            width: '100%',
+            language: { noResults: function () { return 'Sin resultados'; } }
+        });
+    }
     $('#filtroGradoRequisito').on('change', dibujar);
+    $('#buscadorRequisitos').on('input', dibujar);
+    // Explicación de cada columna al pasar el mouse por el ícono ⓘ
+    if ($.fn.tooltip) $('.ayuda-req').tooltip({ container: 'body' });
 
     function abrirModal(r) {
         $('#tituloModalRequisito').text(r ? 'Editar requisito' : 'Nuevo requisito');

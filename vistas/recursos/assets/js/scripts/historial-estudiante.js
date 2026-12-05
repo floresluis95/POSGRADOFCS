@@ -313,25 +313,5 @@ function mostrarMensajeTabla(texto) {
     $('#contenido_calificaciones').html(`<tr><td colspan="5" class="hn-vacio">${texto}</td></tr>`);
 }
 
-/**
- * Actualizar fecha en tiempo real
- */
-function actualizarFecha() {
-    const opciones = {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-    };
-    const fecha = new Date().toLocaleDateString('es-ES', opciones);
-    $('#lafecha').text(fecha.charAt(0).toUpperCase() + fecha.slice(1));
-}
-
-// Inicializar actualización de fecha
-if ($('#lafecha').length) {
-    actualizarFecha();
-    setInterval(actualizarFecha, 1000);
-}
+// La fecha de arriba (#lafecha) la escribe app.js para todo el sistema. Esta página tenía
+// su propio reloj cada segundo con otro formato: los dos se pisaban y la fecha parpadeaba.

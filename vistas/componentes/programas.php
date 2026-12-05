@@ -686,6 +686,38 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
     background: #eef2f9;
     color: #1e3c72;
   }
+
+  /* Vista rápida de estudiantes inscritos */
+  #modalInscritosPrograma .modal-dialog { max-width: 1100px; }
+  .vr-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .vr-tarjeta { border: 1px solid var(--pgm-borde); border-radius: 10px; padding: 8px 12px; background: #fff; }
+  .vr-tarjeta small { display: block; font-size: 11px; color: var(--pgm-texto-2); text-transform: uppercase; letter-spacing: .03em; }
+  .vr-tarjeta strong { font-size: 18px; color: var(--pgm-texto); }
+  .vr-tarjeta.is-verde strong { color: var(--pgm-verde); }
+  .vr-tarjeta.is-rojo strong { color: var(--pgm-rojo); }
+  .vr-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .vr-barra .input-group { flex: 1 1 260px; max-width: 360px; margin-left: auto; }
+  .vr-filtro { border: 1px solid var(--pgm-borde); background: #fff; border-radius: 16px; padding: 4px 12px; font-size: 12.5px; color: var(--pgm-texto); cursor: pointer; }
+  .vr-filtro.is-activo { background: var(--pgm-primario); border-color: var(--pgm-primario); color: #fff; }
+  .vr-tabla-caja { max-height: 52vh; overflow-y: auto; border: 1px solid var(--pgm-borde); border-radius: 10px; }
+  .vr-tabla { width: 100%; font-size: 13px; margin: 0; }
+  .vr-tabla th { position: sticky; top: 0; z-index: 1; background: #f1f4f9; color: var(--pgm-texto-2); font-size: 11.5px; text-transform: uppercase; padding: 8px 10px; white-space: nowrap; }
+  .vr-tabla td { padding: 7px 10px; border-top: 1px solid var(--pgm-borde); vertical-align: middle; }
+  .vr-fila { cursor: pointer; }
+  .vr-fila:hover td { background: #f7f9fc; }
+  .vr-fila.is-abandono td { color: #9ca3af; }
+  .vr-fila .vr-flecha { transition: transform .2s; color: var(--pgm-texto-2); }
+  .vr-fila.is-abierta .vr-flecha { transform: rotate(90deg); }
+  .vr-detalle td { background: #f9fafb; padding: 10px 16px 12px 36px; }
+  .vr-detalle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 18px; font-size: 12.5px; }
+  .vr-detalle-grid small { display: block; color: var(--pgm-texto-2); font-size: 11px; }
+  .vr-pago { display: inline-block; border-radius: 10px; padding: 2px 8px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .vr-pago.is-pagado { background: #dcfce7; color: #166534; }
+  .vr-pago.is-cuotas { background: #dbeafe; color: #1e40af; }
+  .vr-pago.is-matricula { background: #fef3c7; color: #92400e; }
+  .vr-pago.is-subir { background: #e5e7eb; color: #374151; }
+  .vr-req.is-completo { color: var(--pgm-verde); font-weight: 600; }
+  .vr-req.is-pendiente { color: #b45309; font-weight: 600; }
 </style>
 
   <!-- Header móvil -->
@@ -870,6 +902,7 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
 
                 <div class="pg-leyenda">
                   <span><i class="fa fa-eye"></i> Detalle</span>
+                  <span><i class="fa fa-users"></i> Estudiantes inscritos</span>
                   <span><i class="fa fa-university"></i> Cuentas bancarias</span>
                   <span><i class="fa fa-pen"></i> Editar</span>
                   <span><i class="fa fa-arrow-down"></i> Dar de baja</span>
@@ -881,6 +914,138 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
             <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
             <script src="vistas/recursos/sweetalert.min.js"></script>
           <script>
+          // ============================================================
+          // Vista rápida de estudiantes inscritos (botón 👥 de cada programa)
+          // Datos: ajax/inscripcionmodulo.ajax.php (misma consulta que Matriculados)
+          // ============================================================
+          (function () {
+              var inscritos = [];
+              var filtro = '';
+
+              function esc(t) { return $('<div>').text(t == null ? '' : String(t)).html(); }
+              function bs(n) { return 'Bs. ' + (parseFloat(n) || 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+              function sinTildes(t) { return String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+
+              function tarjeta(titulo, valor, clase) {
+                  return '<div class="vr-tarjeta ' + (clase || '') + '"><small>' + titulo + '</small><strong>' + valor + '</strong></div>';
+              }
+
+              function dibujarResumen(r) {
+                  $('#vrResumen').html(
+                      tarjeta('Inscritos', r.total) +
+                      tarjeta('Activos', r.activos, 'is-verde') +
+                      tarjeta('Abandonos', r.abandonos, r.abandonos ? 'is-rojo' : '') +
+                      tarjeta('Pagaron todo', r.pagados, 'is-verde') +
+                      tarjeta('Faltan requisitos', r.reqIncompletos, r.reqIncompletos ? 'is-rojo' : '') +
+                      tarjeta('Cobrado', bs(r.cobrado)) +
+                      tarjeta('Saldo (activos)', bs(r.saldo), r.saldo > 0 ? 'is-rojo' : 'is-verde')
+                  );
+              }
+
+              function pasaFiltro(e) {
+                  var abandono = e.estado === 'ABANDONO';
+                  if (filtro === 'activos') return !abandono;
+                  if (filtro === 'abandonos') return abandono;
+                  if (filtro === 'saldo') return !abandono && e.saldo > 0.009;
+                  if (filtro === 'requisitos') return !abandono && e.reqEntregados < e.reqTotal;
+                  return true;
+              }
+
+              function dibujarTabla() {
+                  var texto = sinTildes($('#vrBuscar').val().trim());
+                  var html = '', n = 0;
+                  inscritos.forEach(function (e, i) {
+                      if (!pasaFiltro(e)) return;
+                      if (texto && sinTildes(e.nombre + ' ' + e.ci).indexOf(texto) === -1) return;
+                      n++;
+                      var abandono = e.estado === 'ABANDONO';
+                      var reqOk = e.reqEntregados >= e.reqTotal;
+                      html += '<tr class="vr-fila' + (abandono ? ' is-abandono' : '') + '" data-i="' + i + '">' +
+                          '<td><i class="fa fa-chevron-right vr-flecha"></i></td>' +
+                          '<td>' + n + '</td>' +
+                          '<td><strong>' + esc(e.nombre) + '</strong>' +
+                              (abandono ? ' <span class="badge badge-danger" style="font-size:10px;">ABANDONO</span>' : '') +
+                              (e.obsPendientes ? ' <span class="badge badge-warning" style="font-size:10px;" title="Observaciones pendientes">💬 ' + e.obsPendientes + '</span>' : '') +
+                          '</td>' +
+                          '<td>' + esc(e.ci) + '</td>' +
+                          '<td>' + esc(e.celular || '—') + '</td>' +
+                          '<td><span class="vr-pago is-' + e.pago.clave + '">' + esc(e.pago.etiqueta) + '</span></td>' +
+                          '<td class="text-right">' + (e.saldo > 0.009 ? bs(e.saldo) : '<span class="text-success">—</span>') + '</td>' +
+                          '<td class="text-center"><span class="vr-req ' + (reqOk ? 'is-completo' : 'is-pendiente') + '">' +
+                              '<i class="fa ' + (reqOk ? 'fa-check-circle' : 'fa-clipboard-list') + '"></i> ' + e.reqEntregados + '/' + e.reqTotal + '</span></td>' +
+                      '</tr>';
+                  });
+                  $('#vrCuerpo').html(html || '<tr><td colspan="8" class="text-center text-muted py-3">' +
+                      (inscritos.length ? 'Ningún estudiante coincide' : 'Este programa aún no tiene estudiantes inscritos') + '</td></tr>');
+              }
+
+              function dato(titulo, valor) {
+                  return '<div><small>' + titulo + '</small>' + (valor || '—') + '</div>';
+              }
+
+              function detalle(e) {
+                  var cel = String(e.celular || '').replace(/\D/g, '');
+                  return '<tr class="vr-detalle"><td colspan="8"><div class="vr-detalle-grid">' +
+                      dato('Correo', esc(e.correo)) +
+                      dato('Celular', cel ? esc(e.celular) + ' <a href="https://wa.me/591' + cel + '" target="_blank" rel="noopener" title="Escribir por WhatsApp"><i class="fab fa-whatsapp text-success"></i></a>' : '') +
+                      dato('Profesión', esc(e.profesion)) +
+                      dato('Fecha de inscripción', esc(e.fecha)) +
+                      dato('Modalidad', esc(e.modalidad) + (e.grupo ? ' · Grupo ' + esc(e.grupo) : '')) +
+                      dato('Voucher de matrícula', esc(e.voucher)) +
+                      dato('Matrícula pagada', bs(e.matricula)) +
+                      dato('Cuotas pagadas', bs(e.cuotas) + ' de ' + bs(e.montoPlan)) +
+                      dato('Saldo', e.saldo > 0.009 ? '<strong class="text-danger">' + bs(e.saldo) + '</strong>' : '<span class="text-success">Sin saldo</span>') +
+                      dato('Requisitos', e.reqEntregados + ' de ' + e.reqTotal + ' entregados') +
+                      (e.abandono ? dato('Abandono', '<span class="text-danger">' + esc(e.abandono) + '</span>') : '') +
+                  '</div></td></tr>';
+              }
+
+              $(document).on('click', '.btnInscritosPrograma', function () {
+                  var $b = $(this);
+                  inscritos = [];
+                  filtro = '';
+                  $('.vr-filtro').removeClass('is-activo').filter('[data-filtro=""]').addClass('is-activo');
+                  $('#vrBuscar').val('');
+                  $('#tituloInscritosPrograma').text($b.data('nombre'));
+                  $('#vrCodigo').text($b.data('codigo') || '').toggle(!!$b.data('codigo'));
+                  $('#vrSede').text($b.data('sede') || '').toggle(!!$b.data('sede'));
+                  $('#vrResumen').empty();
+                  $('#vrCuerpo').html('<tr><td colspan="8" class="text-center text-muted py-3"><i class="fa fa-spinner fa-spin"></i> Cargando estudiantes...</td></tr>');
+                  $('#modalInscritosPrograma').modal('show');
+
+                  $.post('ajax/inscripcionmodulo.ajax.php', { accion: 'vistaRapidaPrograma', programaID: $b.data('idprograma') }, function (resp) {
+                      if (!resp || !resp.success) {
+                          $('#vrCuerpo').html('<tr><td colspan="8" class="text-center text-danger py-3">' + esc((resp && resp.mensaje) || 'No se pudo cargar') + '</td></tr>');
+                          return;
+                      }
+                      inscritos = resp.estudiantes;
+                      dibujarResumen(resp.resumen);
+                      dibujarTabla();
+                  }, 'json').fail(function () {
+                      $('#vrCuerpo').html('<tr><td colspan="8" class="text-center text-danger py-3">No se pudo conectar con el servidor</td></tr>');
+                  });
+              });
+
+              $(document).on('click', '.vr-filtro', function () {
+                  $('.vr-filtro').removeClass('is-activo');
+                  $(this).addClass('is-activo');
+                  filtro = $(this).data('filtro');
+                  dibujarTabla();
+              });
+              $(document).on('input', '#vrBuscar', dibujarTabla);
+
+              // Clic en la fila: abre o cierra su detalle debajo
+              $(document).on('click', '.vr-fila', function (ev) {
+                  if ($(ev.target).closest('a').length) return;
+                  var $f = $(this);
+                  if ($f.hasClass('is-abierta')) {
+                      $f.removeClass('is-abierta').next('.vr-detalle').remove();
+                  } else {
+                      $f.addClass('is-abierta').after(detalle(inscritos[$f.data('i')]));
+                  }
+              });
+          })();
+
           $(document).on('click', '#btnDetallePrograma', function() {
               var idprograma = $(this).attr("idcod");
 
@@ -1136,6 +1301,60 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
         <p class="pgm-texto" id="detalleDetalle"></p>
       </div>
 
+      <div class="modal-footer pgm-footer">
+        <button type="button" class="pgm-btn pgm-btn-claro" data-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Vista rápida: estudiantes inscritos en el programa (activos y abandonos) -->
+<div class="modal fade pgm" id="modalInscritosPrograma" tabindex="-1" aria-labelledby="tituloInscritosPrograma" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" role="document">
+    <div class="modal-content">
+      <div class="modal-header pgm-header">
+        <div>
+          <span class="pgm-eyebrow">Estudiantes inscritos</span>
+          <h5 class="modal-title" id="tituloInscritosPrograma"></h5>
+          <div class="pgm-chips">
+            <span class="pgm-chip is-claro" id="vrCodigo"></span>
+            <span class="pgm-chip is-claro" id="vrSede"></span>
+          </div>
+        </div>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body pgm-body">
+        <div class="vr-resumen" id="vrResumen"></div>
+        <div class="vr-barra">
+          <button type="button" class="vr-filtro is-activo" data-filtro="">Todos</button>
+          <button type="button" class="vr-filtro" data-filtro="activos">Activos</button>
+          <button type="button" class="vr-filtro" data-filtro="saldo">Con saldo</button>
+          <button type="button" class="vr-filtro" data-filtro="requisitos">Faltan requisitos</button>
+          <button type="button" class="vr-filtro" data-filtro="abandonos">Abandonos</button>
+          <div class="input-group">
+            <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-search"></i></span></div>
+            <input type="text" class="form-control" id="vrBuscar" placeholder="Buscar por nombre o C.I..." autocomplete="off">
+          </div>
+        </div>
+        <div class="vr-tabla-caja">
+          <table class="vr-tabla">
+            <thead>
+              <tr>
+                <th style="width:28px;"></th>
+                <th>N°</th>
+                <th>Estudiante</th>
+                <th>C.I.</th>
+                <th>Celular</th>
+                <th>Pago</th>
+                <th class="text-right">Saldo</th>
+                <th class="text-center">Requisitos</th>
+              </tr>
+            </thead>
+            <tbody id="vrCuerpo"></tbody>
+          </table>
+        </div>
+        <small class="text-muted d-block mt-2"><i class="fa fa-info-circle"></i> Clic en un estudiante para ver su detalle.</small>
+      </div>
       <div class="modal-footer pgm-footer">
         <button type="button" class="pgm-btn pgm-btn-claro" data-dismiss="modal">Cerrar</button>
       </div>

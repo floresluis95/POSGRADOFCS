@@ -48,12 +48,12 @@ function escaparHtml(texto) {
 }
 
 function limpiarResultados() {
-    $('#results_counter').html('<i class="flaticon-list-2"></i> 0 resultados');
+    $('#results_counter').html('0 resultados');
     $('#contenido_calificaciones').html(`
         <tr class="empty-state">
             <td colspan="5">
                 <div class="empty-state__content">
-                    <div class="empty-state__icon"><i class="flaticon2-search"></i></div>
+                    <div class="empty-state__icon"><i class="fa fa-search"></i></div>
                     <h4>No hay resultados para mostrar</h4>
                     <p>Escriba el C.I., nombre o apellido del estudiante para ver sus calificaciones</p>
                 </div>
@@ -75,7 +75,7 @@ function buscarCalificaciones(avisar) {
                 type: 'warning',
                 title: 'Escriba un poco más',
                 text: 'Ingrese al menos ' + MIN_CARACTERES + ' caracteres del C.I., nombre o apellido',
-                confirmButtonColor: '#5867dd'
+                confirmButtonColor: '#1e3c72'
             });
             $('#input_filtro_valor').focus();
         }
@@ -113,7 +113,7 @@ function buscarCalificaciones(avisar) {
             } else {
                 $('#contenido_calificaciones').html(`
                     <tr><td colspan="5" class="text-center text-danger">
-                        <i class="flaticon-warning"></i> ${escaparHtml(response.message || 'Error al buscar calificaciones')}
+                        <i class="fa fa-exclamation-triangle"></i> ${escaparHtml(response.message || 'Error al buscar calificaciones')}
                     </td></tr>
                 `);
             }
@@ -122,7 +122,7 @@ function buscarCalificaciones(avisar) {
             if (status === 'abort') return;
             $('#contenido_calificaciones').html(`
                 <tr><td colspan="5" class="text-center text-danger">
-                    <i class="flaticon-warning"></i> Error al realizar la búsqueda
+                    <i class="fa fa-exclamation-triangle"></i> Error al realizar la búsqueda
                 </td></tr>
             `);
         }
@@ -138,11 +138,11 @@ function mostrarResultados(data) {
     $tbody.empty();
 
     if (data.length === 0) {
-        $('#results_counter').html('<i class="flaticon-list-2"></i> 0 resultados');
+        $('#results_counter').html('0 resultados');
         $tbody.html(`
             <tr>
                 <td colspan="5" class="text-center text-muted">
-                    <i class="flaticon-file-2"></i> No se encontraron estudiantes con calificaciones para esa búsqueda
+                    <i class="fa fa-info-circle"></i> No se encontraron estudiantes con calificaciones para esa búsqueda
                 </td>
             </tr>
         `);
@@ -163,7 +163,7 @@ function mostrarResultados(data) {
 
     const estudiantes = new Set(data.map(function(c) { return c.EstudianteID; })).size;
     $('#results_counter').html(
-        '<i class="flaticon-list-2"></i> ' + estudiantes + (estudiantes === 1 ? ' estudiante' : ' estudiantes') +
+        estudiantes + (estudiantes === 1 ? ' estudiante' : ' estudiantes') +
         ' · ' + data.length + (data.length === 1 ? ' calificación' : ' calificaciones')
     );
 
@@ -176,26 +176,26 @@ function mostrarResultados(data) {
         const aprobados = notas.filter(function(n) { return n >= NOTA_APROBACION; }).length;
         const promedio = notas.length ? (notas.reduce(function(a, b) { return a + b; }, 0) / notas.length) : 0;
 
-        // Cabecera del grupo
+        // Cabecera del grupo (estilos en bnotaestudiante.php: .bn-*)
         $tbody.append(`
-            <tr class="fila-grupo-estudiante" style="background:#f3f6fb;">
-                <td colspan="5" style="border-top:2px solid #c9d6ee;">
+            <tr class="fila-grupo-estudiante">
+                <td colspan="5">
                     <div class="d-flex flex-wrap justify-content-between align-items-center" style="gap:8px;">
                         <div>
-                            <strong style="font-size:1.05rem;">${escaparHtml(nombre)}</strong>
-                            <span class="text-muted ml-2">C.I. ${escaparHtml(ci)}</span><br>
-                            <span class="kt-badge kt-badge--primary kt-badge--inline kt-badge--pill mt-1">
+                            <span class="bn-grupo-nombre">${escaparHtml(nombre)}</span>
+                            <span class="bn-grupo-ci">C.I. ${escaparHtml(ci)}</span>
+                            ${e.EstadoInscripcion === 'ABANDONO' ? '<span class="bn-estado is-abandono">ABANDONO</span>' : ''}
+                            <span class="bn-grupo-programa">
                                 ${escaparHtml(e.NombrePrograma)}${e.GradoAcademico ? ' · ' + escaparHtml(e.GradoAcademico) : ''}
                             </span>
-                            ${e.EstadoInscripcion === 'ABANDONO' ? '<span class="kt-badge kt-badge--danger kt-badge--inline kt-badge--pill mt-1 ml-1">Abandono</span>' : ''}
                         </div>
-                        <div class="text-right" style="font-size:.9rem;">
-                            <span class="mr-3"><strong>${notas.length}</strong> módulos</span>
-                            <span class="mr-3">Promedio <strong>${promedio.toFixed(1)}</strong></span>
-                            <span class="kt-badge ${aprobados === notas.length ? 'kt-badge--success' : 'kt-badge--warning'} kt-badge--inline">
-                                ${aprobados} de ${notas.length} aprobados
+                        <div class="bn-grupo-resumen">
+                            <span><strong>${notas.length}</strong> módulos</span>
+                            <span>Promedio <strong>${promedio.toFixed(1)}</strong></span>
+                            <span class="bn-estado ${aprobados === notas.length ? 'is-aprobado' : 'is-parcial'}">
+                                ${aprobados} DE ${notas.length} APROBADOS
                             </span>
-                            <a class="btn btn-sm btn-outline-primary ml-2 btn-situacion-academica" target="_blank" rel="noopener"
+                            <a class="bn-btn-pdf btn-situacion-academica" target="_blank" rel="noopener"
                                href="vistas/componentes/situacion-academica-pdf.php?estudianteID=${encodeURIComponent(e.EstudianteID)}&programaID=${encodeURIComponent(e.ProgramaID)}"
                                title="Todos los módulos del programa con su puntuación (hoja carta)">
                                 <i class="fa fa-file-pdf"></i> Situación académica
@@ -212,13 +212,13 @@ function mostrarResultados(data) {
             const aprobado = nota >= NOTA_APROBACION;
             $tbody.append(`
                 <tr>
-                    <td class="text-muted" style="padding-left:24px;">${escaparHtml(c.CodigoModulo)}</td>
-                    <td><strong>${escaparHtml(c.NombreModulo)}</strong></td>
-                    <td class="text-center ${aprobado ? 'text-success' : 'text-danger'} font-weight-bold" style="font-size:1.2rem;">
+                    <td class="bn-codigo">${escaparHtml(c.CodigoModulo)}</td>
+                    <td>${escaparHtml(c.NombreModulo)}</td>
+                    <td class="text-center bn-nota ${aprobado ? '' : 'is-reprobado'}">
                         ${isNaN(nota) ? '-' : nota}
                     </td>
                     <td class="text-center">
-                        <span class="kt-badge ${aprobado ? 'kt-badge--success' : 'kt-badge--danger'} kt-badge--inline">
+                        <span class="bn-estado ${aprobado ? 'is-aprobado' : 'is-reprobado'}">
                             ${aprobado ? 'APROBADO' : 'REPROBADO'}
                         </span>
                     </td>
@@ -239,25 +239,5 @@ function formatearFecha(fecha) {
     return partes[2] + '/' + partes[1] + '/' + partes[0];
 }
 
-/**
- * Actualizar fecha en tiempo real
- */
-function actualizarFecha() {
-    const opciones = {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-    };
-    const fecha = new Date().toLocaleDateString('es-ES', opciones);
-    $('#lafecha').text(fecha.charAt(0).toUpperCase() + fecha.slice(1));
-}
-
-// Inicializar actualización de fecha si existe el elemento
-if ($('#lafecha').length) {
-    actualizarFecha();
-    setInterval(actualizarFecha, 1000);
-}
+// La fecha de arriba (#lafecha) la escribe app.js para todo el sistema. Esta página tenía
+// su propio reloj cada segundo con otro formato: los dos se pisaban y la fecha parpadeaba.
