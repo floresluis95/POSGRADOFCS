@@ -213,7 +213,7 @@ $pdf->Cell($anchoCentro, 7, InstitucionModelo::Universidad(), 0, 2, 'C');
 $pdf->SetFont('times', 'B', 12);
 $pdf->Cell($anchoCentro, 5.5, InstitucionModelo::Facultad(), 0, 2, 'C');
 $pdf->Cell($anchoCentro, 5.5, InstitucionModelo::Unidad(), 0, 2, 'C');
-$pdf->SetFont('helvetica', '', 7);
+$pdf->SetFont('times', '', 8);
 $pdf->SetTextColorArray(PL_GRIS);
 $pdf->Cell($anchoCentro, 3.5, InstitucionModelo::DireccionCompleta(' - ', false), 0, 2, 'C', false, '', 1);
 $pdf->Cell($anchoCentro, 3.5, InstitucionModelo::Ciudad(), 0, 2, 'C');
@@ -234,12 +234,12 @@ $wEtiqueta = round($anchoUtil * 0.35, 1);
 $wValor = $anchoUtil - $wEtiqueta;
 
 $filaDato = function ($etiqueta, $valor) use ($pdf, $wEtiqueta, $wValor) {
-    $pdf->SetFont('helvetica', '', 9);
+    $pdf->SetFont('times', '', 10);
     $alto = max(6, $pdf->getNumLines($valor, $wValor) * 4.2 + 1.5);
     $pdf->SetFillColorArray(PL_ETIQUETA);
-    $pdf->SetFont('helvetica', 'B', 9);
+    $pdf->SetFont('times', 'B', 10);
     $pdf->MultiCell($wEtiqueta, $alto, $etiqueta, 1, 'C', true, 0, '', '', true, 0, false, true, $alto, 'M');
-    $pdf->SetFont('helvetica', '', 9);
+    $pdf->SetFont('times', '', 10);
     $pdf->MultiCell($wValor, $alto, $valor, 1, 'C', false, 1, '', '', true, 0, false, true, $alto, 'M');
 };
 
@@ -250,15 +250,15 @@ $filaDato('DOCENTE:', $docenteNombre !== '' ? $docenteNombre : '—');
 
 // FECHA: inicio y finalización en dos mitades, como en el formato
 $pdf->SetFillColorArray(PL_ETIQUETA);
-$pdf->SetFont('helvetica', 'B', 9);
+$pdf->SetFont('times', 'B', 10);
 $pdf->Cell($wEtiqueta, 6, 'FECHA:', 1, 0, 'C', true);
-$pdf->SetFont('helvetica', '', 9);
+$pdf->SetFont('times', '', 10);
 $pdf->Cell($wValor / 2, 6, $fechaInicio ? fechaLarga($fechaInicio) : '__________', 1, 0, 'C');
 $pdf->Cell($wValor / 2, 6, $fechaFin ? fechaLarga($fechaFin) : '__________', 1, 1, 'C');
 
 // ---------- Título ----------
 $pdf->Ln(2);
-$pdf->SetFont('helvetica', 'B', 10);
+$pdf->SetFont('times', 'B', 11);
 $pdf->Cell($anchoUtil, 6, 'PLANILLA DE CALIFICACIONES', 'B', 1, 'C');
 $pdf->Ln(5);
 
@@ -273,7 +273,7 @@ $cabeceraTabla = function () use ($pdf, $w) {
     $pdf->SetDrawColor(0, 0, 0);
     $pdf->SetTextColor(0, 0, 0);
     $pdf->SetFillColorArray(PL_ETIQUETA);
-    $pdf->SetFont('helvetica', 'B', 8.5);
+    $pdf->SetFont('times', 'B', 9.5);
     $pdf->Cell($w[0] + $w[1] + $w[2] + $w[3], 5.5, 'POSGRADUANTES', 1, 0, 'C', true);
     $pdf->Cell($w[4] + $w[5], 5.5, 'CALIFICACIÓN', 1, 1, 'C', true);
     foreach (['N°', 'NOMBRE COMPLETO', 'SIGLA', 'MÓDULO', 'NUM.', 'LITERAL'] as $i => $titulo) {
@@ -289,7 +289,7 @@ $limiteHoja = $pdf->getPageHeight() - 12;
 $cabeceraTabla();
 
 if (empty($estudiantes)) {
-    $pdf->SetFont('helvetica', 'I', 9);
+    $pdf->SetFont('times', 'I', 10);
     $pdf->Cell(array_sum($w), 10, 'No hay estudiantes inscritos en este módulo', 1, 1, 'C');
 } else {
     foreach (array_values($estudiantes) as $index => $estudiante) {
@@ -307,15 +307,15 @@ if (empty($estudiantes)) {
             $notaLiteral = numeroALetras(intval($nota));
         }
 
-        $pdf->SetFont('helvetica', '', 8.5);
+        $pdf->SetFont('times', '', 9.5);
         $pdf->Cell($w[0], $altoFila, $index + 1, 1, 0, 'C');
         // stretch=1: si un texto es más largo que la celda se comprime en vez de salirse
         $pdf->Cell($w[1], $altoFila, $nombreCompleto, 1, 0, 'L', false, '', 1);
         $pdf->Cell($w[2], $altoFila, $sigla, 1, 0, 'C', false, '', 1);
         $pdf->Cell($w[3], $altoFila, $moduloNumero, 1, 0, 'C', false, '', 1);
-        $pdf->SetFont('helvetica', 'B', 8.5);
+        $pdf->SetFont('times', 'B', 9.5);
         $pdf->Cell($w[4], $altoFila, $notaMostrar, 1, 0, 'C');
-        $pdf->SetFont('helvetica', '', 8.5);
+        $pdf->SetFont('times', '', 9.5);
         $pdf->Cell($w[5], $altoFila, $notaLiteral, 1, 1, 'L', false, '', 1);
     }
 }
@@ -330,12 +330,12 @@ $yPie = $pdf->getPageHeight() - 12 - $alturaPie + 4;
 
 // Escala en recuadro, con la nota mínima de Configuración (nunca 75/76 a mano)
 $pdf->SetXY($margen, $yPie);
-$pdf->SetFont('helvetica', '', 7.5);
+$pdf->SetFont('times', '', 8.5);
 $pdf->Cell(36, 11, 'ESCALA DE CALIFICACIÓN', 0, 0, 'L');
 $xCaja = $pdf->GetX();
 $pdf->SetDrawColor(0, 0, 0);
 $pdf->Rect($xCaja, $yPie, 46, 11);
-$pdf->SetFont('helvetica', '', 9);
+$pdf->SetFont('times', '', 10);
 $pdf->SetXY($xCaja + 3, $yPie + 0.8);
 $pdf->Cell(17, 4.7, '0  –  ' . ($notaMinima - 1), 0, 0, 'L');
 $pdf->Cell(24, 4.7, 'REPROBADO', 0, 1, 'L');
@@ -345,7 +345,7 @@ $pdf->Cell(24, 4.7, 'APROBADO', 0, 1, 'L');
 
 // Lugar y fecha de firma (editable, independiente de inicio/fin del módulo)
 $pdf->SetXY($margen, $yPie + 15);
-$pdf->SetFont('helvetica', '', 9);
+$pdf->SetFont('times', '', 10);
 $pdf->Cell($anchoUtil, 5, 'Oruro, ' . fechaLarga($fechaGeneracion), 0, 1, 'R');
 
 // Firmas: línea punteada, nombre y cargo debajo
@@ -357,9 +357,9 @@ $pdf->Line($xDer - $anchoFirma, $yFirma, $xDer, $yFirma);
 $pdf->SetLineStyle(['width' => 0.2, 'dash' => 0, 'color' => [0, 0, 0]]);
 foreach ([[$margen, $docenteNombre, 'DOCENTE'], [$xDer - $anchoFirma, $coordinadorNombre, InstitucionModelo::CargoFirma()]] as $firma) {
     $pdf->SetXY($firma[0], $yFirma + 1.5);
-    $pdf->SetFont('helvetica', 'B', 8.5);
+    $pdf->SetFont('times', 'B', 9.5);
     $pdf->Cell($anchoFirma, 4.5, $firma[1], 0, 2, 'C', false, '', 1);
-    $pdf->SetFont('helvetica', '', 8);
+    $pdf->SetFont('times', '', 9);
     $pdf->Cell($anchoFirma, 4, $firma[2], 0, 0, 'C', false, '', 1);
 }
 
