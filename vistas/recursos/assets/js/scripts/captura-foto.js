@@ -25,6 +25,10 @@
     let nombreOriginal = 'voucher';
     let streamCamara = null;
     let animacionVista = null;
+    // Cada apertura de cámara tiene su número: así una revisión de imagen verde que
+    // llega tarde (de una cámara ya cerrada) no hace nada.
+    let intentoCamara = 0;
+    let revisionVerde = null;
     // Giro de la vista de la cámara (0, 90, 180 o 270); se recuerda en este navegador
     let giroVista = (function () {
         try { return (parseInt(localStorage.getItem('capturaFotoGiro'), 10) || 0) % 360; } catch (e) { return 0; }
@@ -60,6 +64,7 @@
                     // El video queda oculto: se muestra en el lienzo, ya girado y con la
                     // forma de la cámara (horizontal o vertical)
                     '<div class="captura-foto-video"><video id="capturaCamaraVideo" autoplay playsinline muted></video><canvas id="capturaCamaraVista"></canvas></div>' +
+                    '<div class="alert alert-warning small mt-2 mb-0" id="capturaCamaraAviso" style="display:none;"></div>' +
                     '<div class="captura-foto-barra">' +
                       '<button type="button" class="btn btn-outline-secondary" id="capturaCamaraGirar" title="Girar la vista 90° (si la cámara está de costado o el voucher está vertical)">' +
                         '<i class="fa fa-redo"></i> Girar vista</button>' +
@@ -197,17 +202,40 @@
         try { localStorage.setItem('capturaFotoCamara', idDispositivo); } catch (e) { /* sin almacenamiento */ }
     }
 
-    function iniciarCamara(idDispositivo, esReintento) {
+    // Cámaras que solo dan imagen en 640x480 (p. ej. DroidCam gratis): se recuerdan en
+    // este navegador para abrirlas directo en esa resolución la próxima vez.
+    function esCamaraBasica(idDispositivo) {
+        try { return !!idDispositivo && localStorage.getItem('capturaFotoBasica_' + idDispositivo) === '1'; } catch (e) { return false; }
+    }
+    function marcarCamaraBasica(idDispositivo) {
+        try { if (idDispositivo) localStorage.setItem('capturaFotoBasica_' + idDispositivo, '1'); } catch (e) { /* sin almacenamiento */ }
+    }
+
+    function avisoCamara(html) {
+        const $aviso = $('#capturaCamaraAviso');
+        if (html) $aviso.html(html).show(); else $aviso.hide().empty();
+    }
+
+    function iniciarCamara(idDispositivo, esReintento, basica) {
         detenerCamara();
+        if (!basica) avisoCamara('');
+        basica = !!basica || esCamaraBasica(idDispositivo);
+        // Alta resolución para leer bien el voucher; algunas cámaras virtuales (DroidCam)
+        // con 1920x1080 mandan solo imagen verde, por eso existe el modo 640x480.
+        const tamano = basica
+            ? { width: { ideal: 640 }, height: { ideal: 480 } }
+            : { width: { ideal: 1920 }, height: { ideal: 1080 } };
         const video = idDispositivo
-            ? { deviceId: { exact: idDispositivo }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-            : { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } };
+            ? $.extend({ deviceId: { exact: idDispositivo } }, tamano)
+            : $.extend({ facingMode: 'environment' }, tamano);
+        const intento = ++intentoCamara;
 
         navigator.mediaDevices.getUserMedia({ video: video, audio: false })
             .then(function (stream) {
                 streamCamara = stream;
                 document.getElementById('capturaCamaraVideo').srcObject = stream;
                 dibujarVista();
+                revisarImagenVerde(intento, idDispositivo, basica);
                 return listarCamaras();
             })
             .catch(function (error) {
@@ -271,7 +299,59 @@
         })();
     }
 
+    // ¿El cuadro es casi todo verde liso? Es lo que manda DroidCam cuando no está
+    // conectado al celular o no acepta la resolución pedida.
+    function cuadroVerde(video) {
+        if (!video.videoWidth) return false;
+        const muestra = document.createElement('canvas');
+        muestra.width = 32;
+        muestra.height = 24;
+        const ctx = muestra.getContext('2d');
+        ctx.drawImage(video, 0, 0, 32, 24);
+        const px = ctx.getImageData(0, 0, 32, 24).data;
+        let verdes = 0;
+        for (let i = 0; i < px.length; i += 4) {
+            const r = px[i], g = px[i + 1], b = px[i + 2];
+            if (g > 60 && g > r * 2 && g > b * 2) verdes++;
+        }
+        return verdes / (px.length / 4) >= 0.9;
+    }
+
+    // Revisa la imagen a los 1,5 y 3 segundos (la cámara tarda en dar su primer cuadro).
+    // Si sale verde: primero se reintenta en 640x480; si sigue verde, se avisa qué revisar.
+    function revisarImagenVerde(intento, idDispositivo, basica) {
+        clearTimeout(revisionVerde);
+        let revisiones = 0;
+        (function revisar() {
+            revisionVerde = setTimeout(function () {
+                if (intento !== intentoCamara || !streamCamara) return;
+                const video = document.getElementById('capturaCamaraVideo');
+                revisiones++;
+                if (!cuadroVerde(video)) {
+                    if (revisiones < 2) revisar();
+                    else if (basica) {
+                        // En 640x480 sí da imagen: se recuerda para esta cámara
+                        marcarCamaraBasica((streamCamara.getVideoTracks()[0].getSettings() || {}).deviceId || idDispositivo);
+                        avisoCamara('');
+                    }
+                    return;
+                }
+                const idReal = (streamCamara.getVideoTracks()[0].getSettings() || {}).deviceId || idDispositivo;
+                if (!basica) {
+                    avisoCamara('<i class="fa fa-sync-alt fa-spin"></i> La cámara da imagen verde: probando en resolución 640×480...');
+                    iniciarCamara(idReal || null, true, true);
+                    return;
+                }
+                avisoCamara('<strong>La cámara está enviando solo imagen verde.</strong> Si es DroidCam: abra el programa ' +
+                    '<strong>DroidCam Client</strong> en esta PC, conéctelo al celular (<em>Start</em>) hasta que vea la imagen ahí, ' +
+                    'y deje la misma resolución (640×480) en el celular y en la PC. Luego pulse <strong>Buscar</strong>. ' +
+                    'También puede elegir otra cámara en la lista o cerrar y usar <em>Elegir archivo</em>.');
+            }, 1500);
+        })();
+    }
+
     function detenerCamara() {
+        clearTimeout(revisionVerde);
         cancelAnimationFrame(animacionVista);
         if (streamCamara) {
             streamCamara.getTracks().forEach(function (t) { t.stop(); });
