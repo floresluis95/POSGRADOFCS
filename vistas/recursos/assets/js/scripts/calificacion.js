@@ -13,7 +13,7 @@ let modulosCerrados = [];
 // Módulo elegido en el filtro "Módulo" del paso 1: se resalta en el paso 2
 let moduloFiltroID = '';
 let moduloObjetivo = ''; // módulo a dejar elegido cuando terminen de cargar los del programa
-let abrirModuloAlCargar = false; // camino A: abrir la carga de notas una sola vez (no al recargar tras guardar)
+let abrirModuloAlCargar = false; // camino A: avisar si el módulo elegido está cerrado una sola vez (no al recargar tras guardar)
 
 // Formatear una fecha "YYYY-MM-DD" (tal como viene de la BD) a "DD/MM/AAAA"
 function formatearFechaDDMMAAAA(fecha) {
@@ -70,23 +70,11 @@ $(document).ready(function() {
     // Usar delegación de eventos para el botón de lista de asistencia
     $(document).on('click', '#btn-generar-lista-asistencia', generarListaAsistencia);
 
-    // Imprimir calificaciones del módulo actualmente seleccionado (Paso 3),
-    // sin tener que esperar a que el módulo se cierre.
+    // Planilla del módulo actualmente seleccionado (Paso 3): la misma ventana que el
+    // botón "Planilla" de la tabla (generadas + imprimir con otra fecha)
     $(document).on('click', '#btn-imprimir-calificaciones', function() {
         if (!asignacionSeleccionada) return;
-
-        imprimirReporteCalificaciones(
-            asignacionSeleccionada.moduloID,
-            asignacionSeleccionada.programaID,
-            asignacionSeleccionada.moduloNombre,
-            asignacionSeleccionada.moduloCodigo,
-            asignacionSeleccionada.programaNombre,
-            asignacionSeleccionada.grado,
-            nombreDocenteParaImprimir(),
-            asignacionSeleccionada.fechaInicio,
-            asignacionSeleccionada.fechaFinal,
-            asignacionSeleccionada.sigla
-        );
+        abrirPlanillas(asignacionSeleccionada);
     });
 
     console.log('Event listeners registrados correctamente');
@@ -294,8 +282,8 @@ function cargarDocentesFiltrados(sede, programaID, codigoPrograma, moduloID) {
 }
 
 /**
- * Camino A del paso 1: con el módulo elegido se busca su docente y se abre directamente
- * la carga de notas (mostrarAsignaciones pulsa "Evaluar" en el módulo de moduloFiltroID).
+ * Camino A del paso 1: con el módulo elegido se busca su docente y se muestra su tabla
+ * de módulos con la fila de moduloFiltroID resaltada (las notas, con su botón Evaluar).
  */
 function irAModulo(moduloID, programaID) {
     moduloFiltroID = String(moduloID || '');
@@ -457,20 +445,13 @@ function mostrarAsignaciones(asignaciones) {
                 confirmButtonText: 'Entendido'
             });
         } else {
-            // Directo a la carga de notas del módulo elegido ("Volver a módulos" lleva a la lista)
-            // (solo la primera vez: al recargar después de guardar se queda en la lista)
-            const $evaluar = !abrirModuloAlCargar ? $() : $('#asignaciones-container .btn-evaluar').filter(function() {
-                return String($(this).data('modulo-id')) === String(moduloFiltroID);
-            }).first();
+            // Se muestra primero la tabla con la fila del módulo elegido resaltada; las
+            // notas se cargan con su botón "Evaluar"/"Editar" (pedido 2026-12-09)
             abrirModuloAlCargar = false;
-            if ($evaluar.length) {
-                $evaluar.trigger('click');
-            } else {
-                setTimeout(function() {
-                    const fila = document.querySelector('#asignaciones-container tr.rn-fila-elegida');
-                    if (fila) fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }, 450);
-            }
+            setTimeout(function() {
+                const fila = document.querySelector('#asignaciones-container tr.rn-fila-elegida');
+                if (fila) fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 450);
         }
     }
 }
@@ -579,14 +560,15 @@ function renderTablaAsignacionesAbiertas(modulosAbiertos) {
         html += 'data-grado="' + asig.GradoAcademico + '" ';
         html += 'data-fecha-inicio="' + (asig.FechaInicio || '') + '" ';
         html += 'data-fecha-final="' + (asig.FechaFinal || '') + '" ';
+        html += 'data-fecha-aprobacion="' + (asig.FechaAprobacion || '') + '" ';
         html += 'data-sigla="' + (asig.Sigla || '') + '" ';
         html += 'title="' + (totalCalificados > 0 ? 'Editar calificaciones' : 'Evaluar estudiantes') + '">';
         html += '<i class="la la-edit"></i> ' + (totalCalificados > 0 ? 'Editar' : 'Evaluar');
         html += '</button>';
 
-        // Botón de imprimir calificaciones (mismos datos que arriba, no hace
-        // falta entrar al módulo para imprimir).
-        html += '<button class="btn btn-sm btn-success btn-imprimir-asignacion" ';
+        // Planilla de calificaciones: abre las ya generadas (para reimprimir tal cual)
+        // y desde ahí se genera una nueva o se imprime con otra fecha
+        html += '<button class="btn btn-sm btn-success btn-planilla-asignacion" ';
         html += 'data-modulo-id="' + asig.Idmodulo + '" ';
         html += 'data-programa-id="' + asig.ProgramaID + '" ';
         html += 'data-modulo-nombre="' + escaparHtml(asig.nombremodulo) + '" ';
@@ -595,9 +577,10 @@ function renderTablaAsignacionesAbiertas(modulosAbiertos) {
         html += 'data-grado="' + asig.GradoAcademico + '" ';
         html += 'data-fecha-inicio="' + (asig.FechaInicio || '') + '" ';
         html += 'data-fecha-final="' + (asig.FechaFinal || '') + '" ';
+        html += 'data-fecha-aprobacion="' + (asig.FechaAprobacion || '') + '" ';
         html += 'data-sigla="' + (asig.Sigla || '') + '" ';
-        html += 'title="Imprimir calificaciones">';
-        html += '<i class="fa fa-print"></i>';
+        html += 'title="Planilla de calificaciones (generadas e imprimir)">';
+        html += '<i class="fa fa-print"></i> Planilla';
         html += '</button>';
 
         // Botón de lista de asistencia
@@ -655,30 +638,70 @@ $(document).on('click', '.btn-evaluar', function() {
         grado: $(this).data('grado'),
         fechaInicio: $(this).data('fecha-inicio'),
         fechaFinal: $(this).data('fecha-final'),
+        fechaAprobacion: $(this).data('fecha-aprobacion') || '',
         sigla: $(this).data('sigla')
     };
 
     cargarEstudiantes(moduloID, programaID);
 });
 
+/**
+ * Datos de un módulo para su planilla, desde los data-* de un botón.
+ */
+function datosPlanillaDeBoton($btn) {
+    return {
+        moduloID: $btn.data('modulo-id'),
+        programaID: $btn.data('programa-id'),
+        moduloNombre: $btn.data('modulo-nombre'),
+        moduloCodigo: $btn.data('modulo-codigo'),
+        programaNombre: $btn.data('programa-nombre'),
+        grado: $btn.data('grado'),
+        fechaInicio: $btn.data('fecha-inicio') || '',
+        fechaFinal: $btn.data('fecha-final') || '',
+        fechaAprobacion: $btn.data('fecha-aprobacion') || '',
+        sigla: $btn.data('sigla') || ''
+    };
+}
+
+/**
+ * Ventana "Planilla de calificaciones" de un módulo:
+ *  - lista de planillas ya generadas: "Abrir" la reimprime tal como salió;
+ *  - botón "Generar planilla" (si no hay ninguna) o "Imprimir con otra fecha", que
+ *    abre el cuadro de fechas con la fecha de aprobación precargada.
+ */
+function abrirPlanillas(d) {
+    const aprobacion = String(d.fechaAprobacion || '').substring(0, 10);
+    return mostrarPlanillasGeneradas({
+        url: 'ajax/calificacion.ajax.php',
+        datos: {
+            accion: 'listarPlanillasGuardadas',
+            moduloID: d.moduloID,
+            programaID: d.programaID,
+            moduloCodigo: d.moduloCodigo
+        },
+        moduloNombre: d.moduloNombre,
+        titulo: 'Planilla de calificaciones',
+        subtitulo: aprobacion
+            ? 'Fecha de aprobación de las notas: <strong>' + formatearFechaDDMMAAAA(aprobacion) + '</strong>'
+            : 'El módulo todavía no tiene notas registradas.',
+        accion: function(hayGeneradas) {
+            return {
+                texto: hayGeneradas ? '<i class="fa fa-print"></i> Imprimir con otra fecha' : '<i class="fa fa-print"></i> Generar planilla',
+                alElegir: function() {
+                    imprimirReporteCalificaciones(d.moduloID, d.programaID, d.moduloNombre, d.moduloCodigo,
+                        d.programaNombre, d.grado, nombreDocenteParaImprimir(), d.fechaInicio, d.fechaFinal,
+                        d.sigla, '', aprobacion);
+                }
+            };
+        }
+    });
+}
+
 $(document).on('click', '#btn-ver-modulos-cerrados', mostrarModalModulosCerrados);
 
-// Imprimir calificaciones directamente desde la tabla de asignaciones, sin
-// tener que entrar primero al módulo (Paso 3).
-$(document).on('click', '.btn-imprimir-asignacion', function() {
-    const $btn = $(this);
-    imprimirReporteCalificaciones(
-        $btn.data('modulo-id'),
-        $btn.data('programa-id'),
-        $btn.data('modulo-nombre'),
-        $btn.data('modulo-codigo'),
-        $btn.data('programa-nombre'),
-        $btn.data('grado'),
-        nombreDocenteParaImprimir(),
-        $btn.data('fecha-inicio'),
-        $btn.data('fecha-final'),
-        $btn.data('sigla')
-    );
+// Planilla del módulo directamente desde la tabla, sin entrar al módulo (Paso 3)
+$(document).on('click', '.btn-planilla-asignacion', function() {
+    abrirPlanillas(datosPlanillaDeBoton($(this)));
 });
 
 // Lista de asistencia directamente desde la tabla de asignaciones.
@@ -961,24 +984,103 @@ function guardarCalificaciones() {
         return;
     }
 
-    // Confirmar guardado
+    const fechaFinal = String(asignacionSeleccionada.fechaFinal || '').substring(0, 10);
+    const hoyISO = fechaISOLocal(new Date());
+    const minimo = fechaFinal ? sumarDiasISO(fechaFinal, 1) : '';
+
+    // El módulo todavía no terminó: no hay fecha posible
+    if (minimo && minimo > hoyISO) {
+        Swal.fire({
+            type: 'warning',
+            title: 'El módulo aún no termina',
+            html: 'El módulo termina el <strong>' + formatearFechaDDMMAAAA(fechaFinal) + '</strong>.<br>' +
+                  'Las calificaciones se registran con una fecha posterior a la fecha final del módulo.'
+        });
+        return;
+    }
+
+    // Fecha sugerida: la que ya tienen las notas del módulo (al editar) o hoy, si sirven
+    const registradas = (estudiantesActuales || [])
+        .map(function(e) { return String(e.FechaRegistro || '').substring(0, 10); })
+        .filter(Boolean).sort();
+    let sugerida = registradas.length ? registradas[registradas.length - 1] : hoyISO;
+    if (problemaFechaRegistro(sugerida, fechaFinal, hoyISO)) sugerida = '';
+
+    // Formulario de fecha de registro (mismo formato que "Fecha de aprobación")
     Swal.fire({
-        title: '¿Guardar calificaciones?',
-        html: 'Se guardarán <strong>' + calificaciones.length + '</strong> calificaciones para el módulo:<br><strong>' + escaparHtml(asignacionSeleccionada.moduloNombre) + '</strong>',
-        type: 'question',
+        title: '<i class="fas fa-calendar-alt"></i> Guardar calificaciones',
+        html:
+            '<div style="text-align:left">' +
+            '<p style="margin-bottom:12px">Se guardarán <strong>' + calificaciones.length + '</strong> calificaciones del módulo:<br>' +
+            '<strong>' + escaparHtml(asignacionSeleccionada.moduloNombre) + '</strong></p>' +
+            '<label for="fechaRegistroNotas" style="font-weight:600;display:block;margin-bottom:5px">Fecha de registro:</label>' +
+            '<input type="date" id="fechaRegistroNotas" class="swal2-input" style="width:100%;margin:0" ' +
+            (minimo ? 'min="' + minimo + '" ' : '') + 'max="' + hoyISO + '" value="' + sugerida + '">' +
+            '<small id="avisoFechaRegistroNotas" class="text-danger" style="display:block;margin-top:6px;font-weight:600"></small>' +
+            '<small class="text-muted" style="display:block;margin-top:6px">' +
+            (fechaFinal ? 'El módulo termina el <strong>' + formatearFechaDDMMAAAA(fechaFinal) + '</strong>: la fecha debe ser posterior. ' : '') +
+            'No puede ser domingo, feriado ni posterior a hoy.' +
+            (registradas.length === 0
+                ? ' Por ser el primer registro, también queda como <strong>fecha de aprobación</strong> del Historial Académico (se puede cambiar en Reporte de Notas).'
+                : '') +
+            '</small>' +
+            '</div>',
         showCancelButton: true,
         confirmButtonColor: '#1dc9b7',
         cancelButtonColor: '#fd397a',
-        confirmButtonText: 'Sí, guardar',
-        cancelButtonText: 'Cancelar'
+        confirmButtonText: '<i class="fas fa-save"></i> Guardar',
+        cancelButtonText: 'Cancelar',
+        focusConfirm: false,
+        onOpen: function() {
+            // Avisar apenas se elige un domingo o feriado, sin esperar a Guardar
+            $('#fechaRegistroNotas').on('change input', function() {
+                const f = $(this).val();
+                $('#avisoFechaRegistroNotas').text(f ? (problemaFechaRegistro(f, fechaFinal, hoyISO) || '') : '');
+            });
+        },
+        preConfirm: function() {
+            const fecha = $('#fechaRegistroNotas').val();
+            const problema = fecha ? problemaFechaRegistro(fecha, fechaFinal, hoyISO) : 'Elija la fecha de registro';
+            if (problema) {
+                Swal.showValidationMessage(problema);
+                return false;
+            }
+            return fecha;
+        }
     }).then(function(result) {
         if (result.value) {
-            enviarCalificaciones(calificaciones);
+            enviarCalificaciones(calificaciones, result.value, registradas.length === 0);
         }
     });
 }
 
-function enviarCalificaciones(calificaciones) {
+/**
+ * Fecha de registro de notas: devuelve el motivo por el que no sirve, o null.
+ * Misma regla que CalificacionControlador::ValidarFechaRegistro (feriados en window.FERIADOS).
+ */
+function problemaFechaRegistro(fecha, fechaFinal, hoyISO) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return 'Elija la fecha de registro';
+    if (fecha > hoyISO) return 'La fecha no puede ser posterior a hoy';
+    if (fechaFinal && fecha <= fechaFinal) {
+        return 'La fecha debe ser posterior a la fecha final del módulo (' + formatearFechaDDMMAAAA(fechaFinal) + ')';
+    }
+    if (new Date(fecha + 'T00:00:00').getDay() === 0) return 'La fecha no puede ser domingo';
+    const feriados = window.FERIADOS || {};
+    if (feriados[fecha]) return 'La fecha no puede ser feriado (' + feriados[fecha] + ')';
+    return null;
+}
+
+function fechaISOLocal(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function sumarDiasISO(fecha, dias) {
+    const d = new Date(fecha + 'T00:00:00');
+    d.setDate(d.getDate() + dias);
+    return fechaISOLocal(d);
+}
+
+function enviarCalificaciones(calificaciones, fechaRegistro, primerRegistro) {
     $.ajax({
         url: 'ajax/calificacion.ajax.php',
         method: 'POST',
@@ -986,7 +1088,8 @@ function enviarCalificaciones(calificaciones) {
             accion: 'guardarCalificaciones',
             programaID: asignacionSeleccionada.programaID,
             moduloID: asignacionSeleccionada.moduloID,
-            calificaciones: JSON.stringify(calificaciones)
+            calificaciones: JSON.stringify(calificaciones),
+            fechaRegistro: fechaRegistro
         },
         dataType: 'json',
         beforeSend: function() {
@@ -1001,13 +1104,39 @@ function enviarCalificaciones(calificaciones) {
         },
         success: function(response) {
             if (response.status === 'success') {
-                Swal.fire({
-                    type: 'success',
-                    title: 'Éxito',
-                    text: 'Calificaciones guardadas correctamente',
-                    timer: 1500,
-                    showConfirmButton: false
-                }).then(function() {
+                // Primer registro del módulo: la fecha elegida quedó como fecha de aprobación;
+                // se ofrece generar la planilla con esa fecha de firma ("Oruro, ..."). Queda en
+                // "Planilla" > generadas para reimprimirla; con otra fecha, desde ahí.
+                const asig = asignacionSeleccionada;
+                const aviso = primerRegistro
+                    ? Swal.fire({
+                        type: 'success',
+                        title: 'Calificaciones guardadas',
+                        html: 'Es el primer registro de notas de este módulo: la fecha <strong>' + formatearFechaDDMMAAAA(fechaRegistro) +
+                              '</strong> quedó como fecha de aprobación.<br>¿Desea generar la <strong>planilla de calificaciones</strong> con esa fecha?',
+                        showCancelButton: true,
+                        confirmButtonColor: '#1dc9b7',
+                        confirmButtonText: '<i class="fa fa-print"></i> Generar planilla',
+                        cancelButtonText: 'Ahora no'
+                    }).then(function(r) {
+                        if (!r.value) return;
+                        if (asig.fechaInicio && asig.fechaFinal) {
+                            abrirPDFPlanilla(asig, asig.fechaInicio, asig.fechaFinal, fechaRegistro);
+                        } else {
+                            // Sin fechas del módulo: se piden en el cuadro (se espera a que se cierre)
+                            return imprimirReporteCalificaciones(asig.moduloID, asig.programaID, asig.moduloNombre, asig.moduloCodigo,
+                                asig.programaNombre, asig.grado, nombreDocenteParaImprimir(), asig.fechaInicio, asig.fechaFinal,
+                                asig.sigla, fechaRegistro, fechaRegistro);
+                        }
+                    })
+                    : Swal.fire({
+                        type: 'success',
+                        title: 'Éxito',
+                        text: 'Calificaciones guardadas correctamente',
+                        timer: 1500,
+                        showConfirmButton: false
+                    });
+                aviso.then(function() {
                     // Cerrar el panel de registro de notas (paso 3)
                     $('#paso3-container').slideUp(300, function() {
                         // Después de cerrar, volver al paso 2
@@ -1070,29 +1199,60 @@ function volverPaso2() {
  * ================================================================
  */
 
-function imprimirReporteCalificaciones(moduloID, programaID, moduloNombre, moduloCodigo, programaNombre, gradoAcademico, docenteNombre, fechaInicioDB, fechaFinDB, sigla) {
-    console.log('=== IMPRIMIR REPORTE ===');
-    console.log('moduloID:', moduloID);
-    console.log('programaID:', programaID);
-    console.log('moduloNombre:', moduloNombre);
-    console.log('moduloCodigo:', moduloCodigo);
-    console.log('programaNombre:', programaNombre);
-    console.log('gradoAcademico:', gradoAcademico);
-    console.log('docenteNombre:', docenteNombre);
+/**
+ * Abre el PDF de la planilla en otra pestaña (el generador guarda una copia que luego
+ * aparece en "Planilla" > generadas). d = datos del módulo (ver datosPlanillaDeBoton).
+ */
+function abrirPDFPlanilla(d, fechaInicio, fechaFin, fechaGeneracion) {
+    const url = 'vistas/componentes/generar-pdf-calificaciones-tcpdf.php?' +
+        'moduloID=' + d.moduloID +
+        '&programaID=' + d.programaID +
+        '&moduloNombre=' + encodeURIComponent(d.moduloNombre) +
+        '&moduloCodigo=' + encodeURIComponent(d.moduloCodigo) +
+        '&programaNombre=' + encodeURIComponent(d.programaNombre) +
+        '&gradoAcademico=' + encodeURIComponent(d.grado) +
+        '&docenteNombre=' + encodeURIComponent(nombreDocenteParaImprimir()) +
+        '&fechaInicio=' + encodeURIComponent(fechaInicio) +
+        '&fechaFin=' + encodeURIComponent(fechaFin) +
+        '&fechaGeneracion=' + encodeURIComponent(fechaGeneracion) +
+        '&sigla=' + encodeURIComponent(d.sigla || '');
 
-    // Solicitar fechas del módulo antes de generar el PDF
-    console.log('Mostrando formulario de fechas...');
+    if (!window.open(url, '_blank')) {
+        Swal.fire({
+            type: 'error',
+            title: 'Ventana bloqueada',
+            html: 'El navegador bloqueó la ventana emergente.<br>Por favor, permita ventanas emergentes para este sitio.',
+            confirmButtonText: 'Entendido'
+        });
+    }
+}
 
-    Swal.fire({
-        title: '<i class="la la-calendar"></i> Fechas del Módulo',
+/**
+ * Cuadro de fechas para generar la planilla (nueva o con otra fecha de firma).
+ * fechaFirmaSugerida (opcional, 'AAAA-MM-DD'): fecha de impresión precargada.
+ * fechaAprobacion (opcional): fecha de aprobación de las notas del módulo; si no se
+ * sugiere otra, es la precargada. La fecha de impresión no puede ser anterior a ella ni a
+ * la fecha fin del módulo. Solo sale en el PDF: no cambia la fecha de aprobación guardada.
+ * Devuelve la promesa del cuadro de fechas (se resuelve al cerrarlo).
+ */
+function imprimirReporteCalificaciones(moduloID, programaID, moduloNombre, moduloCodigo, programaNombre, gradoAcademico, docenteNombre, fechaInicioDB, fechaFinDB, sigla, fechaFirmaSugerida, fechaAprobacion) {
+    fechaAprobacion = String(fechaAprobacion || '').substring(0, 10);
+    const fechaFinModulo = String(fechaFinDB || '').substring(0, 10);
+    // Precargada: la sugerida o la de aprobación (en módulos antiguos con notas registradas
+    // antes del fin del módulo, se corre a la fecha fin); si no hay, hoy
+    let fechaFirmaInicial = fechaFirmaSugerida || fechaAprobacion || new Date().toLocaleDateString('sv-SE');
+    if ((fechaFirmaSugerida || fechaAprobacion) && fechaFinModulo && fechaFirmaInicial < fechaFinModulo) fechaFirmaInicial = fechaFinModulo;
+
+    return Swal.fire({
+        title: '<i class="la la-calendar"></i> Fechas de la planilla',
         html: `
             <div style="text-align: left; padding: 20px;">
                 <h5 style="color: #5867dd; margin-bottom: 15px;">
                     <i class="la la-book"></i> ${escaparHtml(moduloNombre)}
                 </h5>
                 <p style="margin-bottom: 20px; color: #666;">
-                    <strong>Código:</strong> ${moduloCodigo}<br>
-                    <strong>Programa:</strong> ${programaNombre}
+                    <strong>Código:</strong> ${escaparHtml(moduloCodigo)}<br>
+                    <strong>Programa:</strong> ${escaparHtml(programaNombre)}
                 </p>
 
                 <div class="form-group" style="margin-bottom: 15px;">
@@ -1113,14 +1273,11 @@ function imprimirReporteCalificaciones(moduloID, programaID, moduloNombre, modul
                     <label for="fechaGeneracion" style="font-weight: bold; color: #333; display: block; margin-bottom: 5px;">
                         <i class="la la-print"></i> Fecha de impresión del documento (para la firma "Oruro, ..."):
                     </label>
-                    <input type="date" id="fechaGeneracion" class="swal2-input" style="width: 100%; padding: 10px; margin: 0;" value="${new Date().toLocaleDateString('sv-SE')}">
+                    <input type="date" id="fechaGeneracion" class="swal2-input" style="width: 100%; padding: 10px; margin: 0;" value="${fechaFirmaInicial}">
+                    <small style="display:block;margin-top:5px;color:#666;">${fechaAprobacion
+                        ? 'Viene con la fecha de aprobación de las notas (' + formatearFechaDDMMAAAA(fechaAprobacion) + '). Puede cambiarla para esta impresión: no puede ser anterior a esa fecha ni a la fecha fin del módulo. La fecha de aprobación no cambia.'
+                        : 'No puede ser anterior a la fecha fin del módulo.'}</small>
                 </div>
-
-                <p style="margin-top: 15px; padding: 10px; background: #f8f9fa; border-left: 3px solid #5867dd; font-size: 13px; color: #555;">
-                    <i class="la la-info-circle"></i> ${(fechaInicioDB && fechaFinDB)
-                        ? 'Se completaron con las fechas ya registradas para este módulo; puede ajustarlas si hace falta.'
-                        : 'Estas fechas se mostrarán en el reporte PDF de calificaciones.'}
-                </p>
             </div>
         `,
         showCancelButton: true,
@@ -1130,76 +1287,38 @@ function imprimirReporteCalificaciones(moduloID, programaID, moduloNombre, modul
         cancelButtonText: 'Cancelar',
         focusConfirm: false,
         preConfirm: () => {
-            console.log('preConfirm ejecutado');
             const fechaInicio = document.getElementById('fechaInicio').value;
             const fechaFin = document.getElementById('fechaFin').value;
             const fechaGeneracion = document.getElementById('fechaGeneracion').value;
 
-            console.log('Fecha Inicio capturada:', fechaInicio);
-            console.log('Fecha Fin capturada:', fechaFin);
-            console.log('Fecha Generación capturada:', fechaGeneracion);
-
-            // Validar que las tres fechas estén llenas
             if (!fechaInicio || !fechaFin || !fechaGeneracion) {
-                console.log('Validación fallida: fechas vacías');
                 Swal.showValidationMessage('Por favor, complete las tres fechas');
                 return false;
             }
-
-            // Validar que fecha inicio sea menor o igual a fecha fin
             if (fechaInicio > fechaFin) {
-                console.log('Validación fallida: fecha inicio > fecha fin');
                 Swal.showValidationMessage('La fecha de inicio debe ser anterior o igual a la fecha de finalización');
                 return false;
             }
-
-            console.log('Validación exitosa, retornando fechas');
+            // La fecha de impresión no puede ser antes del fin del módulo (el registrado y el
+            // del cuadro) ni antes de la fecha de aprobación de las notas
+            const fines = [fechaFin, fechaFinModulo].filter(Boolean).sort();
+            const finMayor = fines.length ? fines[fines.length - 1] : '';
+            if (finMayor && fechaGeneracion < finMayor) {
+                Swal.showValidationMessage('La fecha de impresión no puede ser anterior a la fecha fin del módulo (' + formatearFechaDDMMAAAA(finMayor) + ')');
+                return false;
+            }
+            if (fechaAprobacion && fechaGeneracion < fechaAprobacion) {
+                Swal.showValidationMessage('La fecha de impresión no puede ser anterior a la fecha de aprobación de las notas (' + formatearFechaDDMMAAAA(fechaAprobacion) + ')');
+                return false;
+            }
             return { fechaInicio: fechaInicio, fechaFin: fechaFin, fechaGeneracion: fechaGeneracion };
         }
     }).then((result) => {
-        console.log('Then ejecutado, result completo:', result);
-        console.log('result.isConfirmed:', result.isConfirmed);
-        console.log('result.value:', result.value);
-        console.log('result.isDismissed:', result.isDismissed);
-        console.log('result.dismiss:', result.dismiss);
-
-        // Verificar si hay datos válidos (compatibilidad con diferentes versiones de SweetAlert2)
         if (result.value && !result.dismiss) {
-            console.log('Formulario confirmado, generando PDF...');
-            console.log('Fechas:', result.value);
-
-            // Generar URL con las fechas (usando TCPDF)
-            const url = 'vistas/componentes/generar-pdf-calificaciones-tcpdf.php?' +
-                'moduloID=' + moduloID +
-                '&programaID=' + programaID +
-                '&moduloNombre=' + encodeURIComponent(moduloNombre) +
-                '&moduloCodigo=' + encodeURIComponent(moduloCodigo) +
-                '&programaNombre=' + encodeURIComponent(programaNombre) +
-                '&gradoAcademico=' + encodeURIComponent(gradoAcademico) +
-                '&docenteNombre=' + encodeURIComponent(docenteNombre) +
-                '&fechaInicio=' + encodeURIComponent(result.value.fechaInicio) +
-                '&fechaFin=' + encodeURIComponent(result.value.fechaFin) +
-                '&fechaGeneracion=' + encodeURIComponent(result.value.fechaGeneracion) +
-                '&sigla=' + encodeURIComponent(sigla || '');
-
-            console.log('URL generada:', url);
-
-            // Abrir PDF en nueva ventana
-            const ventana = window.open(url, '_blank');
-
-            if (!ventana) {
-                console.error('El navegador bloqueó la ventana emergente');
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Ventana bloqueada',
-                    html: 'El navegador bloqueó la ventana emergente.<br>Por favor, permita ventanas emergentes para este sitio.',
-                    confirmButtonText: 'Entendido'
-                });
-            } else {
-                console.log('PDF abierto en nueva ventana');
-            }
-        } else {
-            console.log('Formulario cancelado o sin datos');
+            abrirPDFPlanilla({
+                moduloID: moduloID, programaID: programaID, moduloNombre: moduloNombre, moduloCodigo: moduloCodigo,
+                programaNombre: programaNombre, grado: gradoAcademico, sigla: sigla
+            }, result.value.fechaInicio, result.value.fechaFin, result.value.fechaGeneracion);
         }
     });
 }
@@ -1277,9 +1396,10 @@ function mostrarModalModulosCerrados() {
         html += `data-docente-nombre="${nombreDocenteParaImprimir()}" `;
         html += `data-fecha-inicio="${asig.FechaInicio || ''}" `;
         html += `data-fecha-final="${asig.FechaFinal || ''}" `;
+        html += `data-fecha-aprobacion="${asig.FechaAprobacion || ''}" `;
         html += `data-sigla="${asig.Sigla || ''}" `;
-        html += `title="Imprimir calificaciones">`;
-        html += `<i class="la la-print"></i> Imprimir`;
+        html += `title="Planilla de calificaciones (generadas e imprimir)">`;
+        html += `<i class="la la-print"></i> Planilla`;
         html += `</button>`;
 
         // Botón de reabrir (solo para administradores)
@@ -1316,19 +1436,9 @@ function mostrarModalModulosCerrados() {
         },
         onOpen: function() {
             // Agregar evento a los botones de imprimir
+            // Planilla del módulo cerrado: la misma ventana que en la tabla de abiertos
             $('.btn-imprimir-cerrado').on('click', function() {
-                const moduloID = $(this).data('modulo-id');
-                const programaID = $(this).data('programa-id');
-                const moduloNombre = $(this).data('modulo-nombre');
-                const moduloCodigo = $(this).data('modulo-codigo');
-                const programaNombre = $(this).data('programa-nombre');
-                const gradoAcademico = $(this).data('grado');
-                const docenteNombre = $(this).data('docente-nombre');
-                const fechaInicioDB = $(this).data('fecha-inicio');
-                const fechaFinDB = $(this).data('fecha-final');
-                const sigla = $(this).data('sigla');
-
-                imprimirReporteCalificaciones(moduloID, programaID, moduloNombre, moduloCodigo, programaNombre, gradoAcademico, docenteNombre, fechaInicioDB, fechaFinDB, sigla);
+                abrirPlanillas(datosPlanillaDeBoton($(this)));
             });
 
             // Agregar evento a los botones de reabrir (solo para administradores)

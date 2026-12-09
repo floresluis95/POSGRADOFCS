@@ -166,7 +166,12 @@ class CalificacionModelo
             $programaID = $datos['programaID'];
             $moduloID = $datos['moduloID'];
             $calificaciones = $datos['calificaciones'];
-            $fechaRegistro = date('Y-m-d');
+            // Fecha elegida en Registrar Notas (ya validada en el controlador); si no
+            // llegó (página del docente), la de hoy como siempre. Al volver a guardar
+            // con fecha elegida, también se corrige la de las notas ya registradas.
+            $fechaElegida = !empty($datos['fechaRegistro']);
+            $fechaRegistro = $fechaElegida ? $datos['fechaRegistro'] : date('Y-m-d');
+            $actualizarFecha = $fechaElegida ? 'FechaRegistro = VALUES(FechaRegistro),' : '';
 
             // Obtener el ID del usuario actual de la sesión
             $usuarioRegistroID = null;
@@ -185,6 +190,11 @@ class CalificacionModelo
                     $usuarioRegistroID = $userRow['ID'];
                 }
             }
+
+            // ¿Primer registro del módulo? (todavía no tiene ninguna nota)
+            $stmtPrevias = $pdo->prepare("SELECT COUNT(*) FROM calificacion WHERE Idmodulo = :moduloID AND ProgramaId = :programaID");
+            $stmtPrevias->execute([':moduloID' => $moduloID, ':programaID' => $programaID]);
+            $primerRegistro = ((int) $stmtPrevias->fetchColumn()) === 0;
 
             $guardados = 0;
             $estado = 'REGISTRADO'; // Estado por defecto para las calificaciones
@@ -223,6 +233,7 @@ class CalificacionModelo
                     ON DUPLICATE KEY UPDATE
                     Nota = VALUES(Nota),
                     estado = VALUES(estado),
+                    $actualizarFecha
                     UsuarioModificacionID = :usuarioModificacionID,
                     FechaModificacion = NOW()"
                 );
@@ -261,6 +272,16 @@ class CalificacionModelo
             }
 
             if ($guardados > 0) {
+                // Primer registro con fecha elegida: esa fecha queda como fecha de aprobación
+                // del módulo (Historial Académico). Después el ADM la puede cambiar en Reporte
+                // de Notas > Editar; volver a guardar notas ya no la toca.
+                if ($primerRegistro && $fechaElegida) {
+                    require_once __DIR__ . '/reportenotas.modelo.php';
+                    if (ReporteNotasModelo::HayFechaAprobacionNotas()) {
+                        $stmtAprob = $pdo->prepare("UPDATE modulos SET FechaAprobacionNotas = :fecha WHERE Idmodulo = :moduloID AND ProgramaId = :programaID");
+                        $stmtAprob->execute([':fecha' => $fechaRegistro, ':moduloID' => $moduloID, ':programaID' => $programaID]);
+                    }
+                }
                 $pdo->commit();
                 return "exitoso";
             } else {
@@ -274,6 +295,41 @@ class CalificacionModelo
             }
             error_log("Error en GuardarCalificacionesModelo: " . $e->getMessage());
             return "error";
+        }
+    }
+
+    /**
+     * SQL de la fecha de aprobación vigente de las notas de un módulo: la que quedó al
+     * guardar las notas por primera vez o la que el ADM cambió en Reporte de Notas
+     * (modulos.FechaAprobacionNotas, migración 45); en módulos de antes, la fecha de
+     * registro de las notas (la última, como la muestra Reporte de Notas).
+     * @param string $alias alias de la tabla modulos
+     * @param string $programa expresión SQL del ProgramaID
+     */
+    public static function SqlFechaAprobacionModulo($alias, $programa)
+    {
+        require_once __DIR__ . '/reportenotas.modelo.php';
+        $registro = "(SELECT DATE(MAX(cfa.FechaRegistro)) FROM calificacion cfa
+                      WHERE cfa.Idmodulo = $alias.Idmodulo AND cfa.ProgramaId = $programa)";
+        return ReporteNotasModelo::HayFechaAprobacionNotas()
+            ? "COALESCE($alias.FechaAprobacionNotas, $registro)"
+            : $registro;
+    }
+
+    /**
+     * Fecha final de un módulo ('AAAA-MM-DD') o null si no tiene.
+     */
+    public static function ObtenerFechaFinalModuloModelo($moduloID)
+    {
+        try {
+            $stmt = Conexion::Conectar()->prepare("SELECT FechaFinal FROM modulos WHERE Idmodulo = :id LIMIT 1");
+            $stmt->bindValue(':id', (int) $moduloID, PDO::PARAM_INT);
+            $stmt->execute();
+            $fecha = $stmt->fetchColumn();
+            return $fecha ? substr($fecha, 0, 10) : null;
+        } catch (PDOException $e) {
+            error_log("Error en ObtenerFechaFinalModuloModelo: " . $e->getMessage());
+            return null;
         }
     }
 
@@ -459,6 +515,7 @@ class CalificacionModelo
             // Consulta para tabla modulos (con 's') usando ProgramaId directamente
             $stmt = Conexion::Conectar()->prepare(
                 "SELECT
+                    " . self::SqlFechaAprobacionModulo('m', 'p.ProgramaID') . " AS FechaAprobacion,
                     m.Idmodulo,
                     m.nombremodulo,
                     m.codigomodulo,
@@ -668,6 +725,13 @@ class CalificacionModelo
     public static function BuscarCalificacionesEstudianteModelo($tipoBusqueda, $valor, $programaID = null)
     {
         try {
+            // Fecha que se muestra: la de aprobación del módulo que el ADM fija en Reporte de
+            // Notas (migración 45); si no tiene, la fecha en que se registró la nota.
+            require_once __DIR__ . '/reportenotas.modelo.php';
+            $fechaAprobacion = ReporteNotasModelo::HayFechaAprobacionNotas()
+                ? 'COALESCE(m.FechaAprobacionNotas, c.FechaRegistro)'
+                : 'c.FechaRegistro';
+
             $sql = "SELECT
                         e.EstudianteID,
                         e.Ci,
@@ -680,7 +744,7 @@ class CalificacionModelo
                         m.codigomodulo as CodigoModulo,
                         c.Nota,
                         c.estado as Estado,
-                        c.FechaRegistro,
+                        $fechaAprobacion AS FechaRegistro,
                         p.ProgramaID,
                         p.NombrePrograma,
                         p.GradoAcademico,

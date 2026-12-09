@@ -103,22 +103,23 @@ $(document).ready(function() {
         return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '';
     }
 
-    // Celda "Fecha de aprobación": la que sale en el Historial Académico. Si el ADM
-    // no la cambió, es la fecha en que se registraron las notas (la última).
+    // Celda "Fecha de aprobación": la que sale en el Historial Académico. Queda al
+    // guardar las notas por primera vez (o la cambia el ADM con Editar); en módulos de
+    // antes, es la fecha en que se registraron las notas (la última).
     function celdaFechaAprobacion(modulo, programaID, calificados) {
         if (calificados === 0) {
             return '<span class="text-muted">—</span>';
         }
         const editada = modulo.FechaAprobacionNotas || '';
         let html = editada
-            ? '<strong>' + fechaCorta(editada) + '</strong><br><small class="text-muted">cambiada</small>'
+            ? '<strong>' + fechaCorta(editada) + '</strong>'
             : fechaCorta(modulo.FechaUltimaNota) + '<br><small class="text-muted">registro de notas</small>';
         // La aprobación no puede ser antes de que termine el módulo: se marca para corregirla
         const fechaFinal = String(modulo.FechaFinal || '').substring(0, 10);
         const vigente = String(editada || modulo.FechaUltimaNota || '').substring(0, 10);
-        if (fechaFinal && vigente && vigente < fechaFinal) {
+        if (fechaFinal && vigente && vigente <= fechaFinal) {
             html += '<br><small class="text-danger" title="El módulo termina el ' + fechaCorta(fechaFinal) + '">' +
-                    '<i class="fas fa-exclamation-triangle"></i> antes del fin del módulo (' + fechaCorta(fechaFinal) + ')</small>';
+                    '<i class="fas fa-exclamation-triangle"></i> no es posterior al fin del módulo (' + fechaCorta(fechaFinal) + ')</small>';
         }
         if (window.esAdminReporteNotas) {
             html += '<br><button type="button" class="btn btn-outline-primary btn-sm mt-1 btnEditarFechaAprobacion" ' +
@@ -441,9 +442,16 @@ $(document).ready(function() {
         const fechaEditada = String($btn.data('fecha-editada') || '');
         const fechaRegistro = String($btn.data('fecha-registro') || '');
         const fechaFinal = String($btn.data('fecha-final') || '');
-        // Valor sugerido: el actual, pero nunca antes del fin del módulo
+        // Valor sugerido: el actual (si no es posterior al fin del módulo, vacío para elegir)
         let fechaSugerida = fechaEditada || fechaRegistro;
-        if (fechaFinal && fechaSugerida && fechaSugerida < fechaFinal) fechaSugerida = fechaFinal;
+        if (fechaFinal && fechaSugerida && fechaSugerida <= fechaFinal) fechaSugerida = '';
+        // Primer día permitido: el siguiente al fin del módulo
+        let minimo = '';
+        if (fechaFinal) {
+            const d = new Date(fechaFinal + 'T00:00:00');
+            d.setDate(d.getDate() + 1);
+            minimo = d.toLocaleDateString('sv-SE');
+        }
         const hoyISO = new Date().toLocaleDateString('sv-SE');
         const $modalModulos = $('#ModalModulosPrograma');
 
@@ -456,11 +464,12 @@ $(document).ready(function() {
                     '<label for="fechaAprobacionNotas" style="font-weight:600;display:block;margin-bottom:5px">' +
                     'Fecha en que se aprobaron las calificaciones:</label>' +
                     '<input type="date" id="fechaAprobacionNotas" class="swal2-input" style="width:100%;margin:0" ' +
-                    (fechaFinal ? 'min="' + escAttr(fechaFinal) + '" ' : '') +
+                    (minimo ? 'min="' + escAttr(minimo) + '" ' : '') +
                     'max="' + hoyISO + '" value="' + escAttr(fechaSugerida) + '">' +
                     '<small class="text-muted" style="display:block;margin-top:8px">Sale en <strong>Fecha de Aprob.</strong> del ' +
                     'Historial Académico de todos los estudiantes del módulo.' +
-                    (fechaFinal ? ' El módulo termina el <strong>' + fechaCorta(fechaFinal) + '</strong>: la aprobación no puede ser antes.' : '') +
+                    (fechaFinal ? ' El módulo termina el <strong>' + fechaCorta(fechaFinal) + '</strong>: la aprobación debe ser posterior.' : '') +
+                    ' No puede ser domingo, feriado ni posterior a hoy.' +
                     (fechaRegistro ? ' Las notas se registraron el ' + fechaCorta(fechaRegistro) + '.' : '') + '</small>' +
                     (fechaEditada
                         ? '<label style="display:flex;align-items:center;gap:6px;margin-top:12px;font-weight:normal">' +
@@ -483,8 +492,8 @@ $(document).ready(function() {
                         Swal.showValidationMessage('La fecha no puede ser posterior a hoy');
                         return false;
                     }
-                    if (fecha && fechaFinal && fecha < fechaFinal) {
-                        Swal.showValidationMessage('La fecha no puede ser anterior a la fecha final del módulo (' + fechaCorta(fechaFinal) + ')');
+                    if (fecha && fechaFinal && fecha <= fechaFinal) {
+                        Swal.showValidationMessage('La fecha debe ser posterior a la fecha final del módulo (' + fechaCorta(fechaFinal) + ')');
                         return false;
                     }
                     return $.ajax({

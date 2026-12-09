@@ -212,19 +212,13 @@ class ReporteNotasControlador
         if ($fecha === '') {
             $fecha = null;
         } else {
-            $valida = DateTime::createFromFormat('Y-m-d', $fecha);
-            if (!$valida || $valida->format('Y-m-d') !== $fecha) {
-                echo json_encode(['status' => 'error', 'message' => 'La fecha no es válida']);
-                return;
-            }
-            if ($fecha > date('Y-m-d')) {
-                echo json_encode(['status' => 'error', 'message' => 'La fecha de aprobación no puede ser posterior a hoy']);
-                return;
-            }
-            // Las notas se aprueban cuando el módulo ya terminó: nunca antes de su fecha final
+            // Misma regla que la fecha de registro de Registrar Notas: después de la fecha
+            // final del módulo, no posterior a hoy, ni domingo ni feriado
+            require_once __DIR__ . '/../modelos/feriados.modelo.php';
             $fechaFinal = ReporteNotasModelo::ObtenerFechaFinalModuloModelo($moduloID, $programaID);
-            if ($fechaFinal && $fecha < $fechaFinal) {
-                echo json_encode(['status' => 'error', 'message' => 'La fecha de aprobación no puede ser anterior a la fecha final del módulo (' . date('d/m/Y', strtotime($fechaFinal)) . ')']);
+            $problema = Feriados::ProblemaFechaNotas($fecha, $fechaFinal, 'La fecha de aprobación');
+            if ($problema !== null) {
+                echo json_encode(['status' => 'error', 'message' => $problema]);
                 return;
             }
         }

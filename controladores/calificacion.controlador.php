@@ -123,6 +123,18 @@ class CalificacionControlador
                 $datos['calificaciones'][$i]['nota'] = (int)$nota;
             }
 
+            // Fecha de registro elegida en el formulario de Registrar Notas (rnotasestudiante):
+            // después de la fecha final del módulo, no posterior a hoy, ni domingo ni feriado.
+            // La página del docente (reportecalificaciones) no la manda: ahí queda la de hoy.
+            if (isset($_POST['fechaRegistro'])) {
+                $errorFecha = self::ValidarFechaRegistro($_POST['fechaRegistro'], $datos['moduloID']);
+                if ($errorFecha !== null) {
+                    echo json_encode(['status' => 'error', 'message' => $errorFecha]);
+                    return;
+                }
+                $datos['fechaRegistro'] = $_POST['fechaRegistro'];
+            }
+
             $resultado = CalificacionModelo::GuardarCalificacionesModelo($datos);
 
             if ($resultado === 'exitoso') {
@@ -142,6 +154,20 @@ class CalificacionControlador
                 'message' => 'Datos incompletos'
             ]);
         }
+    }
+
+    /**
+     * Revisa la fecha de registro de las calificaciones de un módulo.
+     * @return string|null mensaje de error, o null si la fecha sirve
+     */
+    public static function ValidarFechaRegistro($fecha, $moduloID)
+    {
+        if (trim((string) $fecha) === '') {
+            return 'Elija la fecha de registro de las calificaciones';
+        }
+        // Misma regla que la fecha de aprobación de Reporte de Notas
+        require_once __DIR__ . '/../modelos/feriados.modelo.php';
+        return Feriados::ProblemaFechaNotas($fecha, CalificacionModelo::ObtenerFechaFinalModuloModelo($moduloID), 'La fecha de registro');
     }
 
     /**

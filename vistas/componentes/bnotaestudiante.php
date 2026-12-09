@@ -98,7 +98,7 @@
                                                     <th>Módulo</th>
                                                     <th class="text-center" style="width:11%;">Nota</th>
                                                     <th class="text-center" style="width:13%;">Estado</th>
-                                                    <th class="text-center" style="width:15%;">Fecha de registro</th>
+                                                    <th class="text-center" style="width:15%;">Fecha de aprobación</th>
                                                 </tr>
                                             </thead>
                                             <tbody id="contenido_calificaciones">

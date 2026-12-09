@@ -494,7 +494,7 @@ $esAdministrador = ($tipoUsuario === 'ADM');
                                     </div>
                                     <div class="rn-acciones">
                                         <button type="button" class="btn btn-abrir-panel" id="btn-imprimir-calificaciones">
-                                            <i class="fa fa-print"></i> Imprimir calificaciones
+                                            <i class="fa fa-print"></i> Planilla de calificaciones
                                         </button>
                                         <button type="button" class="btn btn-abrir-panel" id="btn-volver-asignaciones">
                                             <i class="fa fa-arrow-left"></i> Volver a módulos
@@ -566,6 +566,14 @@ $esAdministrador = ($tipoUsuario === 'ADM');
     const tipoUsuario = '<?php echo $tipoUsuario; ?>';
 </script>
 
+<?php
+// Feriados (Bolivia + Oruro) para el formulario de fecha de registro al guardar notas;
+// el controlador vuelve a revisar con la misma lista (modelos/feriados.modelo.php).
+require_once __DIR__ . '/../../modelos/feriados.modelo.php';
+$anioActual = (int) date('Y');
+?>
+<script>window.FERIADOS = <?php echo json_encode(Feriados::Rango($anioActual - 5, $anioActual), JSON_UNESCAPED_UNICODE); ?>;</script>
+<script src="vistas/recursos/assets/js/scripts/planillas-generadas.js?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/js/scripts/planillas-generadas.js'); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/calificacion.js?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/js/scripts/calificacion.js'); ?>"></script>
 <?php if (($_SESSION['Tipo'] ?? '') === 'ADM'): ?>
 <script src="vistas/recursos/assets/js/scripts/calificacion-pendientes.js?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/js/scripts/calificacion-pendientes.js'); ?>"></script>

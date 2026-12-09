@@ -1,6 +1,8 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, unico, ingresar, IMAGEN_VOUCHER, PROGRAMA_ID } from './ayudantes-proceso.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { sql, valor, unico, ingresar, IMAGEN_VOUCHER, PROGRAMA_ID } from './ayudantes-proceso.js';
 
 // Recorrido completo por la PANTALLA, como lo haría la secretaría, de punta a punta:
 // pre-registro de un estudiante nuevo → validación del voucher de matrícula (inscripción) →
@@ -19,6 +21,9 @@ const MONTO_CUOTA = 3000;
 /** Datos que se van llenando a medida que avanza el proceso */
 const datos = { estudianteID: '', idInscripcion: '', matricula: '' };
 
+/** Limpieza de planillas generadas por la prueba (se llena en el paso 5) */
+let limpiarPlanillas = () => {};
+
 /** Cierra el aviso de SweetAlert (v1 o v2) que haya en pantalla */
 async function aceptarAviso(page, texto) {
   const aviso = page.locator('.swal-modal, .swal2-popup').filter({ hasText: texto });
@@ -28,6 +33,8 @@ async function aceptarAviso(page, texto) {
 }
 
 test.describe('Proceso completo: del registro a los informes', () => {
+  test.afterEach(() => limpiarPlanillas()); // también si la prueba falla
+
   test.beforeEach(async ({ page }) => {
     await ingresar(page, 'adm');
   });
@@ -223,6 +230,10 @@ test.describe('Proceso completo: del registro a los informes', () => {
     const [idModulo, docenteID] = (valor(`SELECT CONCAT(Idmodulo, ',', DocenteID) FROM modulos WHERE ProgramaId = ${PROGRAMA_ID} AND estadomodulo = 'ACTIVO' AND DocenteID IS NOT NULL ORDER BY Idmodulo LIMIT 1`) ?? ',').split(',');
     test.skip(!idModulo, 'El programa de prueba no tiene módulos activos con docente');
 
+    // Siempre primer registro del módulo (solo en la copia proyecto_pruebas): así se
+    // prueba que la fecha queda como aprobación y que se ofrece imprimir la planilla
+    sql(`DELETE FROM calificacion WHERE Idmodulo = ${idModulo}`);
+
     await page.goto('rnotasestudiante');
     await expect(page.locator(`#select-docente option[value="${docenteID}"]`)).toHaveCount(1, { timeout: 15_000 });
     await page.locator('#select-docente').selectOption(docenteID);
@@ -236,12 +247,114 @@ test.describe('Proceso completo: del registro a los informes', () => {
       if (!(await otra.inputValue())) await otra.fill('80');
     }
     await nota.fill('85');
+    const inicio = Date.now() - 1000;
     await page.locator('#btn-guardar-notas').click();
-    const confirmar = page.locator('.swal2-confirm');
-    if (await confirmar.isVisible({ timeout: 3000 }).catch(() => false)) await confirmar.click();
+
+    // Antes de guardar se pide la fecha de registro: posterior al fin del módulo,
+    // no posterior a hoy, ni domingo ni feriado. Un domingo se rechaza en el mismo cuadro.
+    const fechaInput = page.locator('#fechaRegistroNotas');
+    await expect(fechaInput).toBeVisible({ timeout: 5000 });
+    const domingo = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - d.getDay()); return fechaISOLocal(d); });
+    await fechaInput.fill(domingo);
+    await expect(page.locator('#avisoFechaRegistroNotas')).toContainText(/domingo|posterior a la fecha final/);
+    // Última fecha válida (hacia atrás desde hoy), con la misma regla de la pantalla
+    const fechaValida = await page.evaluate(() => {
+      const fin = String(asignacionSeleccionada.fechaFinal || '').substring(0, 10);
+      const hoy = fechaISOLocal(new Date());
+      const d = new Date();
+      for (let i = 0; i < 30; i++, d.setDate(d.getDate() - 1)) {
+        if (!problemaFechaRegistro(fechaISOLocal(d), fin, hoy)) return fechaISOLocal(d);
+      }
+      return null;
+    });
+    expect(fechaValida).toBeTruthy();
+    await fechaInput.fill(fechaValida);
+    await page.locator('.swal2-confirm').click();
+
+    // La ventana del PDF no se deja cargar (el visor de PDF la pediría dos veces y
+    // dejaría copias): se revisa su URL y se genera una sola vez con una petición directa.
+    // Las planillas quedan en pdfs_generados/ (carpeta real): se borran al terminar.
+    const carpeta = path.resolve('pdfs_generados');
+    const borrarPlanillasDePrueba = () => {
+      for (const f of fs.readdirSync(carpeta)) {
+        if (f.startsWith(`calificaciones_P${PROGRAMA_ID}_M${idModulo}_`) && fs.statSync(path.join(carpeta, f)).mtimeMs >= inicio) {
+          fs.unlinkSync(path.join(carpeta, f));
+        }
+      }
+    };
+    const generarPlanilla = async (clic) => {
+      await page.context().route('**/generar-pdf-calificaciones-tcpdf.php**', (ruta) => ruta.fulfill({ status: 200, body: 'ok' }));
+      const [ventana] = await Promise.all([page.waitForEvent('popup'), clic()]);
+      const url = ventana.url();
+      await ventana.close();
+      await page.context().unroute('**/generar-pdf-calificaciones-tcpdf.php**');
+      expect((await page.request.get(url)).status()).toBe(200);
+      return new URL(url).searchParams;
+    };
+    limpiarPlanillas = borrarPlanillasDePrueba;
+    const ddmmaaaa = (f) => `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}`;
+
+    // Primer registro: la fecha queda como aprobación y se ofrece generar la planilla con
+    // esa fecha de firma, directo (sin volver a pedir fechas)
+    const ofrecer = page.locator('.swal2-popup').filter({ hasText: 'primer registro' });
+    await expect(ofrecer).toBeVisible({ timeout: 15_000 });
+    const primera = await generarPlanilla(() => ofrecer.locator('.swal2-confirm').click());
+    expect(primera.get('fechaGeneracion')).toBe(fechaValida);
 
     await expect.poll(() => Number(valor(`SELECT Nota FROM calificacion WHERE EstudianteID = ${datos.estudianteID} AND Idmodulo = ${idModulo}`)), { timeout: 15_000 })
       .toBe(85);
+
+    // Botón "Planilla" de la fila: lista de generadas (Abrir = reimprimir tal cual) y
+    // "Imprimir con otra fecha"
+    const botonPlanilla = page.locator(`.btn-planilla-asignacion[data-modulo-id="${idModulo}"]`).first();
+    await expect(botonPlanilla).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.swal2-popup')).toHaveCount(0, { timeout: 15_000 });
+    await botonPlanilla.click();
+    let ventana = page.locator('.swal2-popup').filter({ hasText: 'Planilla de calificaciones' });
+    await expect(ventana).toContainText(`Fecha de aprobación de las notas: ${ddmmaaaa(fechaValida)}`, { timeout: 15_000 });
+    // (el módulo puede tener planillas de antes en la carpeta: se cuenta lo que hay)
+    await expect(ventana.locator('tbody tr').first()).toContainText('Última');
+    await expect(ventana.locator('tbody tr').first()).toContainText(`Firma: ${ddmmaaaa(fechaValida)}`);
+    const filasAntes = await ventana.locator('tbody tr').count();
+    await expect(ventana.locator('tbody tr a', { hasText: 'Abrir' })).toHaveCount(filasAntes);
+    await expect(ventana.locator('.swal2-confirm')).toContainText('Imprimir con otra fecha');
+    await ventana.locator('.swal2-confirm').click();
+
+    // Cuadro de fechas: viene con la fecha de aprobación; no acepta una anterior
+    await expect(page.locator('#fechaGeneracion')).toHaveValue(fechaValida);
+    const diaAntes = await page.evaluate((f) => sumarDiasISO(f, -1), fechaValida);
+    await page.locator('#fechaGeneracion').fill(diaAntes);
+    await page.locator('.swal2-confirm').click();
+    await expect(page.locator('.swal2-validation-message')).toContainText('no puede ser anterior');
+    const hoyLocal = await page.evaluate(() => fechaISOLocal(new Date()));
+    await page.locator('#fechaGeneracion').fill(hoyLocal);
+    const segunda = await generarPlanilla(() => page.locator('.swal2-confirm').click());
+    expect(segunda.get('fechaGeneracion')).toBe(hoyLocal);
+    // Imprimir con otra fecha no cambia la fecha de aprobación
+    expect(valor(`SELECT FechaAprobacionNotas FROM modulos WHERE Idmodulo = ${idModulo}`)).toBe(fechaValida);
+
+    // La nueva queda en la lista, primero
+    await botonPlanilla.click();
+    ventana = page.locator('.swal2-popup').filter({ hasText: 'Planilla de calificaciones' });
+    await expect(ventana.locator('tbody tr')).toHaveCount(filasAntes + 1, { timeout: 15_000 });
+    await expect(ventana.locator('tbody tr').first()).toContainText(`Firma: ${ddmmaaaa(hoyLocal)}`);
+    await ventana.locator('.swal2-cancel').click();
+    borrarPlanillasDePrueba();
+
+    // Elegir el módulo en el filtro muestra primero la tabla con su fila resaltada,
+    // no la carga de notas
+    await page.goto('rnotasestudiante');
+    await expect(page.locator(`#filtro-programa-docente option[value="${PROGRAMA_ID}"]`)).toHaveCount(1, { timeout: 15_000 });
+    await page.locator('#filtro-programa-docente').selectOption(String(PROGRAMA_ID));
+    await expect(page.locator(`#filtro-modulo-docente option[value="${idModulo}"]`)).toHaveCount(1, { timeout: 15_000 });
+    await page.locator('#filtro-modulo-docente').selectOption(String(idModulo));
+    await expect(page.locator('#paso2-container tr.rn-fila-elegida')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('#paso3-container')).toBeHidden();
+    borrarPlanillasDePrueba(); // por si el visor de PDF volvió a pedirla después
+
+    expect(valor(`SELECT DATE(FechaRegistro) FROM calificacion WHERE EstudianteID = ${datos.estudianteID} AND Idmodulo = ${idModulo}`)).toBe(fechaValida);
+    // Primer registro del módulo: la fecha también queda como fecha de aprobación (Historial Académico)
+    expect(valor(`SELECT FechaAprobacionNotas FROM modulos WHERE Idmodulo = ${idModulo}`)).toBe(fechaValida);
   });
 
   test('6. Informes: recibo, ficha, compromiso y reportes PDF', async ({ page }) => {
