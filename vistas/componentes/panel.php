@@ -113,7 +113,8 @@
                     <div class="pn-kpi-sub"><?php echo (int)$r['solicitudesPendientes']; ?> solicitud(es) de inscripción</div>
                   </div>
                 </a>
-                <a href="matriculados" class="pn-kpi">
+                <!-- Abre la lista de órdenes por cobrar (antes llevaba a Matriculados) -->
+                <a href="#" class="pn-kpi" id="pnAbrirOrdenesCobrar" title="Ver la lista de órdenes por cobrar">
                   <span class="pn-kpi-icono <?php echo (int)$r['ordenesVencidas'] > 0 ? 'is-rojo' : 'is-azul'; ?>"><i class="fas fa-file-invoice-dollar"></i></span>
                   <div>
                     <div class="pn-kpi-valor"><?php echo (int)$r['ordenesPendientes']; ?></div>
@@ -472,6 +473,41 @@
   </div>
 
   <?php if ($esAdminOSecPanel): ?>
+  <!-- Modal: Órdenes por cobrar (tarjeta del Panel) -->
+  <div class="modal fade" id="modalOrdenesCobrar" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+      <div class="modal-content">
+        <div class="modal-header" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: #fff;">
+          <h5 class="modal-title text-white"><i class="fas fa-file-invoice-dollar"></i> Órdenes por cobrar</h5>
+          <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+        </div>
+        <div class="modal-body">
+          <div class="d-flex flex-wrap align-items-center mb-3" style="gap:10px;">
+            <input type="search" class="form-control form-control-sm" id="ocBuscar" placeholder="Buscar por estudiante, C.I., programa u orden" style="max-width:360px;">
+            <div class="btn-group btn-group-sm" role="group" id="ocFiltro">
+              <button type="button" class="btn btn-outline-secondary active" data-oc-filtro="todas">Todas</button>
+              <button type="button" class="btn btn-outline-secondary" data-oc-filtro="vencidas">Vencidas</button>
+              <button type="button" class="btn btn-outline-secondary" data-oc-filtro="porvencer">Por vencer</button>
+            </div>
+            <small class="text-muted ml-auto" id="ocResumen"></small>
+          </div>
+          <div class="table-responsive" style="max-height:60vh;">
+            <table class="table table-sm table-hover mb-0" style="font-size:13px;">
+              <thead style="position:sticky;top:0;background:#f8fafc;">
+                <tr><th>N°</th><th>Estudiante</th><th>Programa</th><th>Concepto</th><th class="text-right">Monto (Bs.)</th><th>Vence</th><th>Estado</th><th></th></tr>
+              </thead>
+              <tbody id="ocCuerpo"><tr><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin"></i> Cargando...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <small class="text-muted mr-auto">El nombre del estudiante abre su ficha en Matriculados.</small>
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Nueva / Editar Noticia -->
   <div class="modal fade" id="modalNoticia" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog" role="document">
@@ -843,6 +879,95 @@ window.addEventListener('load', function() {
         error: function() {
             $contenedor.html('<div class="pn-vacio">No se pudieron cargar las cuotas vencidas.</div>');
         }
+    });
+});
+</script>
+<?php endif; ?>
+
+<?php if ($esAdminOSecPanel): ?>
+<script>
+// ========================================
+// ÓRDENES POR COBRAR: la tarjeta del tablero abre la lista (matrícula y cuotas
+// pendientes de inscritos; vencidas primero), con buscador y WhatsApp.
+// ========================================
+window.addEventListener('load', function() {
+    var ordenes = null;
+    var filtro = 'todas';
+    var escapar = function (t) { return $('<div>').text(t == null ? '' : String(t)).html(); };
+    var fecha = function (f) { if (!f) return ''; var p = String(f).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; };
+    var bs = function (n) { return Number(n || 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var sinTildes = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+
+    function estado(o) {
+        if (o.diasVencido === null) return '<span class="badge badge-light">Sin fecha</span>';
+        if (o.diasVencido > 0) return '<span class="badge badge-danger">Vencida hace ' + o.diasVencido + ' día(s)</span>';
+        if (o.diasVencido === 0) return '<span class="badge badge-warning">Vence hoy</span>';
+        return '<span class="badge badge-info">Faltan ' + (-o.diasVencido) + ' día(s)</span>';
+    }
+
+    function pintar() {
+        var texto = sinTildes($('#ocBuscar').val().trim());
+        var filas = ordenes.filter(function (o) {
+            if (filtro === 'vencidas' && !(o.diasVencido > 0)) return false;
+            if (filtro === 'porvencer' && o.diasVencido !== null && o.diasVencido > 0) return false;
+            if (!texto) return true;
+            return sinTildes([o.nombreEstudiante, o.ci, o.nombrePrograma, o.sede, o.numeroOrden, o.concepto].join(' ')).indexOf(texto) !== -1;
+        });
+        var total = filas.reduce(function (s, o) { return s + o.monto; }, 0);
+        $('#ocResumen').text(filas.length + ' de ' + ordenes.length + ' orden(es) · Bs. ' + bs(total));
+        if (!filas.length) {
+            $('#ocCuerpo').html('<tr><td colspan="8" class="text-center text-muted py-4">' +
+                (ordenes.length ? 'Ninguna orden coincide con la búsqueda.' : '<i class="far fa-check-circle" style="color:#15803d"></i> No hay órdenes por cobrar.') + '</td></tr>');
+            return;
+        }
+        $('#ocCuerpo').html(filas.map(function (o, i) {
+            var contacto = o.whatsapp
+                ? '<a href="' + escapar(o.whatsapp) + '" target="_blank" rel="noopener" class="btn btn-sm text-white" style="background:#25D366;" title="Recordar el pago por WhatsApp"><i class="fab fa-whatsapp"></i></a>'
+                : '<small class="text-muted">Sin celular</small>';
+            return '<tr>' +
+                '<td>' + (i + 1) + '</td>' +
+                '<td><a href="matriculados?buscar=' + encodeURIComponent(o.ci || '') + '" title="Ver en Matriculados"><strong>' + escapar(o.nombreEstudiante) + '</strong></a>' +
+                    '<br><small class="text-muted">C.I. ' + escapar(o.ci) + '</small></td>' +
+                '<td>' + escapar(o.nombrePrograma) + (o.sede ? '<br><small class="text-muted">' + escapar(o.sede) + '</small>' : '') + '</td>' +
+                '<td>' + escapar(o.concepto) + '<br><small class="text-muted">' + escapar(o.numeroOrden || '') + '</small></td>' +
+                '<td class="text-right" style="white-space:nowrap;"><strong>' + bs(o.monto) + '</strong></td>' +
+                '<td style="white-space:nowrap;">' + (fecha(o.fechaVencimiento) || '—') + '</td>' +
+                '<td>' + estado(o) + '</td>' +
+                '<td class="text-right">' + contacto + '</td>' +
+            '</tr>';
+        }).join(''));
+    }
+
+    function cargar() {
+        $('#ocCuerpo').html('<tr><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin"></i> Cargando...</td></tr>');
+        $.ajax({
+            url: 'ajax/ordenpago.ajax.php',
+            method: 'POST',
+            data: { accion: 'obtenerOrdenesPorCobrar' },
+            dataType: 'json'
+        }).done(function (resp) {
+            if (!resp || !resp.success) {
+                $('#ocCuerpo').html('<tr><td colspan="8" class="text-center text-danger py-4">' + escapar((resp && resp.mensaje) || 'No se pudo cargar la lista.') + '</td></tr>');
+                return;
+            }
+            ordenes = resp.ordenes || [];
+            pintar();
+        }).fail(function () {
+            $('#ocCuerpo').html('<tr><td colspan="8" class="text-center text-danger py-4">No se pudo cargar la lista. Revise la conexión e intente de nuevo.</td></tr>');
+        });
+    }
+
+    $('#pnAbrirOrdenesCobrar').on('click', function (e) {
+        e.preventDefault();
+        $('#modalOrdenesCobrar').modal('show');
+        cargar(); // siempre al día al abrir
+    });
+    $('#ocBuscar').on('input', function () { if (ordenes) pintar(); });
+    $('#ocFiltro').on('click', '[data-oc-filtro]', function () {
+        filtro = $(this).data('oc-filtro');
+        $('#ocFiltro [data-oc-filtro]').removeClass('active');
+        $(this).addClass('active');
+        if (ordenes) pintar();
     });
 });
 </script>

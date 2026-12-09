@@ -105,6 +105,10 @@ switch ($accion) {
         obtenerOrdenesVencidas();
         break;
 
+    case 'obtenerOrdenesPorCobrar':
+        obtenerOrdenesPorCobrar();
+        break;
+
     case 'registrarOrdenPagoModulosPendientes':
         registrarOrdenPagoModulosPendientes();
         break;
@@ -760,6 +764,65 @@ function obtenerOrdenesVencidas()
     } catch (Exception $e) {
         error_log("Error en obtenerOrdenesVencidas: " . $e->getMessage());
         echo json_encode(['success' => false, 'mensaje' => 'No se pudo obtener el listado de mora']);
+    }
+}
+
+/**
+ * Lista de la tarjeta "Órdenes por cobrar" del Panel: matrícula y cuotas pendientes de
+ * estudiantes inscritos, vencidas primero, con enlace de WhatsApp para recordar el pago.
+ */
+function obtenerOrdenesPorCobrar()
+{
+    if (!in_array($_SESSION['Tipo'] ?? '', ['ADM', 'SEC', 'AUX'], true)) {
+        echo json_encode(['success' => false, 'mensaje' => 'No tiene permiso para ver esta información']);
+        return;
+    }
+
+    try {
+        if (!class_exists('InstitucionModelo')) {
+            require_once __DIR__ . '/../modelos/institucion.modelo.php';
+        }
+        $remitente = InstitucionModelo::NombreSistema();
+        $hoy = strtotime('today');
+
+        $resultado = array_map(function ($o) use ($remitente, $hoy) {
+            $vence = $o['FechaVencimiento'] ? strtotime($o['FechaVencimiento']) : null;
+            $dias = $vence !== null ? (int)floor(($hoy - $vence) / 86400) : null; // > 0 = días de atraso
+            $esCuota = ($o['Observaciones'] ?? '') === 'CUOTA PROGRAMA';
+
+            $celular = preg_replace('/\D/', '', $o['Celular'] ?? '');
+            $whatsapp = null;
+            if ($celular !== '') {
+                $cuando = $vence === null ? ''
+                    : ($dias > 0 ? ' venció el ' : ' vence el ') . date('d/m/Y', $vence);
+                $mensaje = "Hola {$o['Nombre']}, le escribimos de {$remitente}. " .
+                    'Tiene pendiente su ' . ($esCuota ? 'cuota' : 'matrícula') . " del programa \"{$o['NombrePrograma']}\" " .
+                    "(orden {$o['NumeroOrden']}, Bs. " . number_format((float)$o['MontoTotal'], 2) . ')' . $cuando .
+                    '. Le agradecemos regularizar su pago.';
+                $whatsapp = 'https://wa.me/591' . $celular . '?text=' . rawurlencode($mensaje);
+            }
+
+            return [
+                'idOrdenPago' => $o['IdOrdenPago'],
+                'numeroOrden' => $o['NumeroOrden'],
+                // Apellidos primero, como en todas las listas de estudiantes
+                'nombreEstudiante' => trim($o['Apaterno'] . ' ' . ($o['Amaterno'] ?? '') . ' ' . $o['Nombre']),
+                'ci' => $o['Ci'],
+                'nombrePrograma' => $o['NombrePrograma'],
+                'sede' => $o['Sede'],
+                'concepto' => $esCuota ? 'Cuota' : 'Matrícula',
+                'monto' => (float)$o['MontoTotal'],
+                'fechaGeneracion' => $o['FechaGeneracion'] ? substr($o['FechaGeneracion'], 0, 10) : null,
+                'fechaVencimiento' => $o['FechaVencimiento'],
+                'diasVencido' => $dias,
+                'whatsapp' => $whatsapp
+            ];
+        }, OrdenPagoModelos::ObtenerOrdenesPorCobrarModelo());
+
+        echo json_encode(['success' => true, 'ordenes' => $resultado]);
+    } catch (Exception $e) {
+        error_log("Error en obtenerOrdenesPorCobrar: " . $e->getMessage());
+        echo json_encode(['success' => false, 'mensaje' => 'No se pudo obtener la lista de órdenes por cobrar']);
     }
 }
 

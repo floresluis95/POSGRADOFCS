@@ -51,3 +51,26 @@ test('ADM: el grupo Certificados lleva a Certificados y a la Carga masiva', asyn
   const certificados = page.locator('.pn-accesos.is-certificados a.pn-acceso');
   await expect(certificados.locator('strong')).toHaveText(['Certificados', 'Carga masiva']);
 });
+
+// Tarjeta "Órdenes por cobrar": abre la lista en una ventana (antes llevaba a Matriculados)
+test('ADM: la tarjeta Órdenes por cobrar abre la lista con la misma cantidad', async ({ page }) => {
+  test.setTimeout(120_000);
+  await ingresar(page, 'adm');
+  const tarjeta = page.locator('#pnAbrirOrdenesCobrar');
+  await tarjeta.waitFor();
+  const cantidad = parseInt((await tarjeta.locator('.pn-kpi-valor').innerText()).trim(), 10);
+
+  await tarjeta.click();
+  const ventana = page.locator('#modalOrdenesCobrar');
+  await expect(ventana).toBeVisible();
+  await expect(page).not.toHaveURL(/matriculados/);
+  await expect(ventana.locator('#ocResumen')).toContainText(`${cantidad} de ${cantidad} orden(es)`);
+  if (cantidad > 0) {
+    await expect(ventana.locator('#ocCuerpo tr')).toHaveCount(cantidad);
+    // El nombre lleva a Matriculados con el C.I.
+    await expect(ventana.locator('#ocCuerpo tr a[href^="matriculados?buscar="]').first()).toBeVisible();
+    // Buscador sin coincidencias
+    await ventana.locator('#ocBuscar').fill('zzzz-no-existe');
+    await expect(ventana.locator('#ocCuerpo')).toContainText('Ninguna orden coincide');
+  }
+});

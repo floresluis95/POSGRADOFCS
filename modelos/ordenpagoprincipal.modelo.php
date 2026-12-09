@@ -1237,6 +1237,37 @@ class OrdenPagoModelos
     }
 
     /**
+     * Órdenes por cobrar del Panel: matrícula y cuotas pendientes de estudiantes inscritos
+     * (mismo criterio que la tarjeta "Órdenes por cobrar" de TableroModelo::Resumen).
+     * Primero las vencidas y las que vencen antes; las que no tienen fecha, al final.
+     * @return array
+     */
+    public static function ObtenerOrdenesPorCobrarModelo()
+    {
+        try {
+            $stmt = Conexion::Conectar()->prepare(
+                "SELECT
+                    op.IdOrdenPago, op.NumeroOrden, op.MontoTotal, op.FechaVencimiento, op.FechaGeneracion,
+                    op.ProgramaID, op.Observaciones,
+                    e.EstudianteID, e.Ci, e.Nombre, e.Apaterno, e.Amaterno, e.Celular,
+                    p.NombrePrograma, p.Sede
+                 FROM ordenpago op
+                 INNER JOIN estudiante e ON e.EstudianteID = op.EstudianteID
+                 INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
+                 WHERE op.Estado = 'PENDIENTE'
+                 AND op.idinscripcion IS NOT NULL
+                 AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+                 ORDER BY op.FechaVencimiento IS NULL, op.FechaVencimiento ASC, e.Apaterno, e.Amaterno, e.Nombre"
+            );
+            $stmt->execute();
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log("Error en ObtenerOrdenesPorCobrarModelo: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Ordenes de pago de cuota con fecha límite definida, dentro de un rango
      * de fechas (para mostrarlas como marcadores en el Calendario Académico,
      * ya sea vencidas o próximas a vencer).
