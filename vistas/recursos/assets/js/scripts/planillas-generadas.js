@@ -40,7 +40,7 @@
     function armarTabla(lista) {
         let html = '<div style="max-height:360px; overflow:auto; text-align:left;">' +
                    '<table class="table table-sm table-bordered mb-0" style="font-size:13px;">' +
-                   '<thead class="thead-light"><tr><th>Generada</th><th>Detalle</th><th class="text-center">PDF</th></tr></thead><tbody>';
+                   '<thead class="thead-light"><tr><th>Fecha de firma</th><th>Detalle</th><th class="text-center">PDF</th></tr></thead><tbody>';
         lista.forEach(function (p, i) {
             let detalle;
             if (p.anterior) {
@@ -50,12 +50,17 @@
                 detalle = (p.usuario ? 'Por <strong>' + esc(p.usuario) + '</strong><br>' : '') +
                           '<small class="text-muted">' +
                           (p.fechaInicio || p.fechaFin ? 'Módulo: ' + fecha(p.fechaInicio) + ' al ' + fecha(p.fechaFin) : '') +
-                          (p.fechaFirma ? ' · Firma: ' + fecha(p.fechaFirma) : '') +
                           (p.estudiantes !== null && p.estudiantes !== undefined ? ' · ' + esc(p.estudiantes) + ' estudiante(s)' : '') +
                           '</small>';
             }
-            html += '<tr><td style="white-space:nowrap;">' + fechaHora(p.generado) +
-                    (i === 0 ? '<br><span class="badge badge-info">Última</span>' : '') + '</td><td>' + detalle + '</td>' +
+            // Fecha de firma ("Oruro, ..." de la planilla) resaltada; debajo, cuándo se generó
+            const firma = p.fechaFirma
+                ? '<span style="display:inline-block;padding:2px 8px;border:1px solid #0f6674;border-radius:4px;background:#e8f3f5;color:#0f6674;">' +
+                  'Firma: <strong style="font-size:14px;">' + fecha(p.fechaFirma) + '</strong></span>'
+                : '<span class="text-muted">Firma: sin dato</span>';
+            html += '<tr><td style="white-space:nowrap;">' + firma +
+                    '<br><small class="text-muted">Generada el ' + fechaHora(p.generado) + '</small>' +
+                    (i === 0 ? ' <span class="badge badge-info">Última</span>' : '') + '</td><td>' + detalle + '</td>' +
                     '<td class="text-center"><a class="btn btn-sm btn-danger" target="_blank" rel="noopener" ' +
                     'href="' + urlAbrir(p) + '">' +
                     '<i class="fas fa-file-pdf"></i> Abrir</a></td></tr>';
