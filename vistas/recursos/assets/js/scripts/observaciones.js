@@ -111,6 +111,9 @@ $(function () {
         var id = $(this).attr('data-id');
         var resolver = function (solucion) { enviar({ accion: 'resolver', idObservacion: id, solucion: solucion || '' }); };
         if (!window.Swal) { resolver(prompt('¿Qué se hizo? (opcional)') || ''); return; }
+        // La ventana de Bootstrap retiene el foco (focusin.bs.modal) y el cuadro de SweetAlert,
+        // que queda fuera de ella, no deja escribir. Se suelta; Bootstrap lo vuelve a poner al abrirse otra vez.
+        $(document).off('focusin.bs.modal');
         Swal.fire({
             title: 'Marcar como resuelta', input: 'textarea', inputPlaceholder: '¿Qué se hizo? (opcional)',
             inputAttributes: { maxlength: 500 }, showCancelButton: true, confirmButtonText: 'Resuelta', cancelButtonText: 'Cancelar'
