@@ -13,8 +13,8 @@ ExigirSesionAjax(['ADM', 'SEC']); // Plan de pagos: Administración y Secretarí
  *   buscar               → inscripciones vigentes por C.I. o nombre
  *   detalle              → condiciones del pre-registro y cronograma (vista previa con fechas en pantalla)
  *   guardarFechas        → fechas propias de sus cuotas
- *   simularCuotas        → qué pasaría al cambiar el N° de cuotas
- *   cambiarCuotas        → cambia el N° de cuotas (con motivo)
+ *   simularCuotas        → qué pasaría al cambiar el N° de cuotas (o el monto de cada cuota: montoCuota)
+ *   cambiarCuotas        → cambia el N° de cuotas o el monto de cada cuota (con motivo)
  * El documento para el estudiante: vistas/componentes/plan-pagos-estudiante.php.
  */
 require_once __DIR__ . '/../modelos/planpagos.modelo.php';
@@ -26,6 +26,9 @@ $venceElegido = in_array($_POST['vence'] ?? '', ['inicio', 'final', 'periodico']
 
 // Pago periódico elegido en pantalla (cada N meses, día, desde el mes AAAA-MM)
 $periodoElegido = isset($_POST['pagoCada']) ? PlanPagosModelo::PeriodoValido($_POST['pagoCada'], $_POST['pagoDia'] ?? 0, $_POST['pagoDesde'] ?? '') : null;
+
+// Cambio del plan por monto de cuota (en vez de N° de cuotas): todas de ese monto y el resto, en la última
+$montoFijo = isset($_POST['montoCuota']) && is_numeric(str_replace(',', '.', $_POST['montoCuota'])) ? (float)str_replace(',', '.', $_POST['montoCuota']) : null;
 
 // Fechas editadas en pantalla: fechas[clave] = AAAA-MM-DD (clave: N° de cuota o Idmodulo).
 // null = usar las guardadas.
@@ -213,7 +216,7 @@ try {
                 echo json_encode(['success' => false, 'mensaje' => 'La inscripción no existe o ya no está vigente']);
                 break;
             }
-            $sim = PlanPagosModelo::SimularCambioCuotas($detalle, (int)($_POST['numeroCuotas'] ?? 0));
+            $sim = PlanPagosModelo::SimularCambioCuotas($detalle, (int)($_POST['numeroCuotas'] ?? 0), $montoFijo);
             echo json_encode(['success' => true, 'simulacion' => $sim]);
             break;
 
@@ -223,7 +226,7 @@ try {
                 echo json_encode(['success' => false, 'mensaje' => 'Escriba el motivo del cambio (al menos 5 letras).']);
                 break;
             }
-            $r = PlanPagosModelo::CambiarNumeroCuotas($idInscripcion, (int)($_POST['numeroCuotas'] ?? 0), $motivo);
+            $r = PlanPagosModelo::CambiarNumeroCuotas($idInscripcion, (int)($_POST['numeroCuotas'] ?? 0), $motivo, $montoFijo);
             echo json_encode(['success' => $r['ok'], 'mensaje' => $r['mensaje']] + $r);
             break;
 

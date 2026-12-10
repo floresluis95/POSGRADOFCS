@@ -398,7 +398,7 @@ $ppInscripcionInicial = (int)($_GET['inscripcion'] ?? 0);
                     <ul class="pp-historial" id="ppHistorial"></ul>
 
                     <div class="pp-acciones">
-                      <button type="button" class="btn btn-outline-primary pp-izq" id="ppCambiarCuotas"><i class="fas fa-random"></i> Cambiar N° de cuotas</button>
+                      <button type="button" class="btn btn-outline-primary pp-izq" id="ppCambiarCuotas"><i class="fas fa-random"></i> Cambiar N° o monto de cuotas</button>
                       <button type="button" class="btn btn-outline-secondary" id="ppRestablecer" style="display:none;"><i class="fas fa-undo"></i> Quitar plazos ampliados</button>
                       <button type="button" class="btn btn-primary" id="ppGuardar"><i class="fas fa-print"></i> Imprimir plan</button>
                     </div>
@@ -421,14 +421,25 @@ $ppInscripcionInicial = (int)($_GET['inscripcion'] ?? 0);
   <div class="modal-dialog" role="document">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="ppModalCuotasTitulo">Cambiar N° de cuotas</h5>
+        <h5 class="modal-title" id="ppModalCuotasTitulo">Cambiar N° o monto de cuotas</h5>
         <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
       </div>
       <div class="modal-body">
         <p class="mb-2" id="ppCuotasActual"></p>
-        <div class="form-group mb-2">
+        <!-- Dos formas: elegir cuántas cuotas (el monto sale solo) o el monto de cada cuota
+             (el N° sale solo y lo que sobra se suma a la última) -->
+        <div class="pp-modo-cuotas mb-2" role="radiogroup" aria-label="Cómo cambiar el plan">
+          <label class="mr-3"><input type="radio" name="ppModoCuotas" value="numero" checked> Por N° de cuotas</label>
+          <label><input type="radio" name="ppModoCuotas" value="monto"> Por monto de cada cuota</label>
+        </div>
+        <div class="form-group mb-2" id="ppGrupoN">
           <label for="ppNuevoN">Nuevo N° de cuotas (en total)</label>
           <input type="number" class="form-control" id="ppNuevoN" min="1" max="60" step="1">
+        </div>
+        <div class="form-group mb-2" id="ppGrupoMonto" style="display:none;">
+          <label for="ppNuevoMonto">Monto de cada cuota desde ahora (Bs.)</label>
+          <input type="number" class="form-control" id="ppNuevoMonto" min="1" step="0.01" placeholder="Ej.: 2700">
+          <small class="form-text text-muted">Se calcula cuántas cuotas faltan con lo que ya pagó; si no sale exacto, lo que sobra se suma a la última cuota.</small>
         </div>
         <div id="ppSimulacion"></div>
         <div class="form-group mt-3 mb-0">
@@ -1035,16 +1046,35 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!actual || !actual.condiciones) return;
         $('#ppCuotasActual').html('Ahora: <strong>' + actual.condiciones.numeroCuotas + ' cuota(s)</strong> · pagado ' + bs(actual.plan.pagado) + ' · saldo ' + bs(actual.plan.saldo));
         $('#ppNuevoN').val('').attr('max', actual.condiciones.tipoPlan === 'DESCUENTO' ? 3 : 60);
+        $('#ppNuevoMonto').val('');
+        $('input[name="ppModoCuotas"][value="numero"]').prop('checked', true).trigger('change');
         $('#ppMotivo').val('');
         $('#ppSimulacion').html('');
         $('#ppConfirmarCuotas').prop('disabled', true);
         $('#ppModalCuotas').modal('show');
     });
-    $('#ppModalCuotas').on('shown.bs.modal', function () { $('#ppNuevoN').trigger('focus'); });
-    function simular() {
+    $('#ppModalCuotas').on('shown.bs.modal', function () { (porMonto() ? $('#ppNuevoMonto') : $('#ppNuevoN')).trigger('focus'); });
+    function porMonto() { return $('input[name="ppModoCuotas"]:checked').val() === 'monto'; }
+    // Lo que se envía según la forma elegida (null = falta el dato)
+    function datosCambio() {
+        if (porMonto()) {
+            var m = parseFloat($('#ppNuevoMonto').val());
+            return m > 0 ? { montoCuota: m.toFixed(2) } : null;
+        }
         var n = parseInt($('#ppNuevoN').val(), 10);
-        if (!n) { $('#ppSimulacion').html(''); $('#ppConfirmarCuotas').prop('disabled', true); return; }
-        $.post(URL_AJAX, { accion: 'simularCuotas', idInscripcion: actual.inscripcion.idInscripcion, numeroCuotas: n }, null, 'json').done(function (r) {
+        return n ? { numeroCuotas: n } : null;
+    }
+    $('input[name="ppModoCuotas"]').on('change', function () {
+        $('#ppGrupoN').toggle(!porMonto());
+        $('#ppGrupoMonto').toggle(porMonto());
+        $('#ppConfirmarCuotas').html('<i class="fas fa-check"></i> ' + (porMonto() ? 'Cambiar monto' : 'Cambiar cuotas'));
+        (porMonto() ? $('#ppNuevoMonto') : $('#ppNuevoN')).trigger('focus');
+        simular();
+    });
+    function simular() {
+        var datos = datosCambio();
+        if (!datos) { $('#ppSimulacion').html(''); $('#ppConfirmarCuotas').prop('disabled', true); return; }
+        $.post(URL_AJAX, $.extend({ accion: 'simularCuotas', idInscripcion: actual.inscripcion.idInscripcion }, datos), null, 'json').done(function (r) {
             var s = r.simulacion || {};
             if (!r.success || !s.ok) {
                 $('#ppSimulacion').html('<div class="pp-sim error">' + esc(s.mensaje || r.mensaje || 'No se puede') + '</div>');
@@ -1053,17 +1083,20 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             $('#ppSimulacion').html('<div class="pp-sim">' + (s.generadas ? s.generadas + ' cuota(s) ya pagada(s) quedan como están. ' : '')
                 + 'El saldo de <strong>' + bs(s.saldo) + '</strong> se reparte en <strong>' + s.nuevas + ' cuota(s) de ' + bs(s.montoCuota) + '</strong>'
-                + (s.nuevas > 1 && Math.abs(s.ultima - s.montoCuota) >= 0.005 ? ' (la última, ' + bs(s.ultima) + ')' : '') + '.</div>');
+                + (s.nuevas > 1 && Math.abs(s.ultima - s.montoCuota) >= 0.005 ? ' (la última, ' + bs(s.ultima) + ')' : '')
+                + '. En total, <strong>' + s.numeroCuotas + ' cuota(s)</strong>.</div>');
             $('#ppConfirmarCuotas').prop('disabled', $.trim($('#ppMotivo').val()).length < 5);
         });
     }
-    $('#ppNuevoN').on('input', function () { clearTimeout(esperaSim); esperaSim = setTimeout(simular, 300); });
+    $('#ppNuevoN, #ppNuevoMonto').on('input', function () { clearTimeout(esperaSim); esperaSim = setTimeout(simular, 300); });
     $('#ppMotivo').on('input', function () {
         $('#ppConfirmarCuotas').prop('disabled', $.trim($(this).val()).length < 5 || !$('#ppSimulacion .pp-sim').length || $('#ppSimulacion .pp-sim.error').length > 0);
     });
     $('#ppConfirmarCuotas').on('click', function () {
         var $btn = $(this).prop('disabled', true);
-        $.post(URL_AJAX, { accion: 'cambiarCuotas', idInscripcion: actual.inscripcion.idInscripcion, numeroCuotas: $('#ppNuevoN').val(), motivo: $.trim($('#ppMotivo').val()) }, null, 'json').done(function (r) {
+        var datos = datosCambio();
+        if (!datos) { $btn.prop('disabled', false); return; }
+        $.post(URL_AJAX, $.extend({ accion: 'cambiarCuotas', idInscripcion: actual.inscripcion.idInscripcion, motivo: $.trim($('#ppMotivo').val()) }, datos), null, 'json').done(function (r) {
             if (!r.success) { alerta('No se cambió', r.mensaje); $btn.prop('disabled', false); return; }
             $('#ppModalCuotas').modal('hide');
             Swal.fire({ title: 'Cuotas cambiadas', text: 'Las próximas órdenes de cuota salen con el monto nuevo.', type: 'success', timer: 2200, showConfirmButton: false });

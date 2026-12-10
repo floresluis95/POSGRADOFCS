@@ -646,11 +646,12 @@ class PlanPagosModelo
      * Al Contado, hasta 3 cuotas.
      * @return array ['ok' => bool, 'mensaje' => string, 'generadas', 'saldo', 'montoCuota', 'ultima', 'nuevas']
      */
-    public static function SimularCambioCuotas(array $detalle, $nuevoN)
+    public static function SimularCambioCuotas(array $detalle, $nuevoN, $montoFijo = null)
     {
         $plan = $detalle['plan'];
         $r = $detalle['resumen'];
         $nuevoN = (int)$nuevoN;
+        $montoFijo = $montoFijo !== null ? round((float)$montoFijo, 2) : null;
         $no = function ($m) { return ['ok' => false, 'mensaje' => $m]; };
         if (!$plan) return $no('El estudiante no tiene plan de pago registrado.');
 
@@ -673,6 +674,30 @@ class PlanPagosModelo
         $saldo = round((float)$r['saldoPendiente'], 2);
         if ($saldo <= 0) return $no('El programa ya está pagado en su totalidad: no hay cuotas que repartir.');
         $maximo = $plan['TipoPlan'] === 'DESCUENTO' ? 3 : 60;
+
+        // Por monto de cuota: todas de ese monto y lo que sobra se suma a la última
+        // (saldo 17 000 con cuotas de 2700 → 6 cuotas: 5 de 2700 y la última de 3500)
+        if ($montoFijo !== null) {
+            if ($montoFijo <= 0) return $no('Escriba el monto de cada cuota.');
+            $nuevas = max(1, (int)floor(round($saldo / $montoFijo, 6)));
+            $nuevoN = $generadas + $nuevas;
+            if ($nuevoN > $maximo) return $no($maximo === 3 ? 'Al Contado se paga en hasta 3 cuotas: el monto es muy bajo.' : 'Saldrían más de 60 cuotas: el monto es muy bajo.');
+            $monto = $nuevas === 1 ? $saldo : $montoFijo;
+            if ($nuevoN === (int)$plan['NumeroCuotas'] && abs($monto - (float)$plan['MontoCuota']) < 0.005) {
+                return $no('Ya tiene ese plan: ' . $nuevoN . ' cuotas de ' . number_format($monto, 2, '.', '') . '.');
+            }
+            return [
+                'ok' => true,
+                'mensaje' => '',
+                'generadas' => $generadas,
+                'saldo' => $saldo,
+                'nuevas' => $nuevas,
+                'numeroCuotas' => $nuevoN,
+                'montoCuota' => $monto,
+                'ultima' => round($saldo - $monto * ($nuevas - 1), 2),
+            ];
+        }
+
         if ($nuevoN <= $generadas) return $no('Ya tiene ' . $generadas . ' cuota(s) pagada(s): el nuevo N° de cuotas debe ser mayor.');
         if ($nuevoN > $maximo) return $no($maximo === 3 ? 'Al Contado se paga en hasta 3 cuotas.' : 'Máximo 60 cuotas.');
         if ($nuevoN === (int)$plan['NumeroCuotas']) return $no('Es el mismo N° de cuotas que ya tiene.');
@@ -685,19 +710,21 @@ class PlanPagosModelo
             'generadas' => $generadas,
             'saldo' => $saldo,
             'nuevas' => $nuevas,
+            'numeroCuotas' => $nuevoN,
             'montoCuota' => $monto,
             'ultima' => round($saldo - $monto * ($nuevas - 1), 2),
         ];
     }
 
-    // Cambia el N° de cuotas de un estudiante (con motivo): ver SimularCambioCuotas
-    public static function CambiarNumeroCuotas($idInscripcion, $nuevoN, $motivo)
+    // Cambia el N° de cuotas (o el monto de cada cuota, con $montoFijo) de un estudiante, con motivo: ver SimularCambioCuotas
+    public static function CambiarNumeroCuotas($idInscripcion, $nuevoN, $motivo, $montoFijo = null)
     {
         if (!self::TieneMigracion()) return ['ok' => false, 'mensaje' => 'Falta ejecutar la migración 39 (mantenimiento/programa_calendario_pagos.sql).'];
         $detalle = self::DetalleInscripcion($idInscripcion);
         if (!$detalle) return ['ok' => false, 'mensaje' => 'La inscripción no existe o ya no está vigente.'];
-        $sim = self::SimularCambioCuotas($detalle, $nuevoN);
+        $sim = self::SimularCambioCuotas($detalle, $nuevoN, $montoFijo);
         if (!$sim['ok']) return $sim;
+        $nuevoN = $sim['numeroCuotas'];
         $plan = $detalle['plan'];
         $quien = OrdenPagoModelos::ResponsableSesion();
         $db = Conexion::Conectar();
