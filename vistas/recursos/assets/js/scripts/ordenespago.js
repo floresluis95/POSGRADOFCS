@@ -105,6 +105,12 @@
                 '<i class="fa fa-check-circle"></i> Registrar voucher</button>';
         }
 
+        // Cuota pagada sin orden (Carga rápida de pagos): no hay orden que imprimir ni validar
+        if (o.sinOrden) {
+            validar = '';
+            accion = '<span class="op-sub" title="Pago registrado en Carga rápida de pagos, sin orden">Sin orden</span>';
+        }
+
         // Ir a Matriculados filtrado por el C.I. del estudiante (matriculados?buscar=CI)
         accion = '<div class="op-acciones">' + validar + accion +
             '<a href="matriculados?buscar=' + encodeURIComponent(o.ci || '') + '" class="op-ir-matriculado" title="Ver en Matriculados">' +
@@ -112,13 +118,16 @@
 
         return '<tr' + (estado === 'ANULADO' ? ' class="op-anulada"' : '') + '>' +
             '<td data-label="N°" class="op-correlativo">' + numero + '</td>' +
-            '<td data-label="N° Orden"><span class="op-numero">' + esc(o.numeroOrden || '-') + '</span></td>' +
+            '<td data-label="N° Orden">' + (o.sinOrden
+                ? '<span><span class="op-sub">Sin N° de orden</span>' + (o.voucher ? '<span class="op-sub">Voucher ' + esc(o.voucher) + '</span>' : '') + '</span>'
+                : '<span class="op-numero">' + esc(o.numeroOrden || '-') + '</span>') + '</td>' +
             '<td data-label="Estudiante"><span>' + esc(o.estudiante) + '<span class="op-sub">C.I. ' + esc(o.ci) + '</span></span></td>' +
             '<td data-label="Programa"><span>' + esc(o.nombrePrograma) + '<span class="op-sub">' + esc(o.gradoAcademico) + ' · ' + esc(o.sede) + '</span></span></td>' +
             '<td data-label="Tipo"><span>' + tipo + '</span></td>' +
             '<td data-label="Monto" class="text-right"><span class="op-monto">' + formatoMoneda(o.monto) + '</span></td>' +
             '<td data-label="Generada"><span><span class="op-fecha">' + formatoFecha(o.fechaGeneracion) + '</span>' +
-                (o.responsable ? '<span class="op-sub">por ' + esc(o.responsable) + '</span>' : '') + '</span></td>' +
+                (o.responsable ? '<span class="op-sub">por ' + esc(o.responsable) + '</span>' : '') +
+                (o.sinOrden ? '<span class="op-sub">Pagada (Carga rápida)</span>' : '') + '</span></td>' +
             '<td data-label="Estado" class="text-center">' + INSIGNIAS[estado] +
                 (estado === 'EXTRAVIADO' && o.motivoExtraviado
                     ? '<span class="op-sub op-motivo" title="' + esc(o.motivoExtraviado) + '">' + esc(o.motivoExtraviado) + '</span>'
@@ -168,7 +177,7 @@
         var filas = lista.map(function (o, i) {
             if (estadoDe(o) !== 'ANULADO') total += parseFloat(o.monto) || 0;
             return [
-                i + 1, o.numeroOrden || '', formatoFecha(o.fechaGeneracion), o.estudiante || '', o.ci || '',
+                i + 1, o.numeroOrden || (o.sinOrden ? 'Sin N° de orden (Carga rápida)' : ''), formatoFecha(o.fechaGeneracion), o.estudiante || '', o.ci || '',
                 o.nombrePrograma || '', o.sede || '', textoTipo(o), parseFloat(o.monto) || 0,
                 ETIQUETAS_ESTADO[estadoDe(o)] || estadoDe(o), o.fechaVencimiento ? formatoFecha(o.fechaVencimiento) : '',
                 o.responsable || ''
@@ -215,7 +224,7 @@
             if (!cumpleFiltros(o)) return false;
             if (!buscar) return true;
             if (ciExacto) return o.ciBase === ciExacto;
-            var texto = normalizar(o.estudiante + ' ' + o.ci + ' ' + o.numeroOrden);
+            var texto = normalizar(o.estudiante + ' ' + o.ci + ' ' + (o.numeroOrden || '') + ' ' + (o.voucher || ''));
             return texto.indexOf(buscar) !== -1;
         });
 

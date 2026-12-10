@@ -1364,6 +1364,9 @@ class OrdenPagoModelos
                             (SELECT COUNT(*) FROM ordenpago o2
                              WHERE o2.idinscripcion = op.idinscripcion AND o2.Observaciones = 'CUOTA PROGRAMA'
                              AND o2.Estado <> 'ANULADO' AND o2.IdOrdenPago <= op.IdOrdenPago)
+                            -- más las cuotas pagadas sin orden (Carga rápida de pagos), que van antes
+                            + (SELECT COUNT(*) FROM pagomodulo pso WHERE pso.idinscripcion = op.idinscripcion
+                               AND pso.IdOrdenPago IS NULL AND pso.Estado = 'PAGADO')
                         END AS NumeroCuota,
                         (SELECT pp.NumeroCuotas FROM pagoprograma pp
                          WHERE pp.idInscripcion = op.idinscripcion AND pp.Estado <> 'ANULADO'
@@ -1387,7 +1390,51 @@ class OrdenPagoModelos
 
             $stmt = Conexion::Conectar()->prepare($sql);
             $stmt->execute($params);
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $ordenes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            // Cuotas pagadas SIN orden (Carga rápida de pagos, carga masiva): salen
+            // como cuota pagada, sin N° de orden y con la fecha del pago
+            $sql = "SELECT
+                        NULL AS IdOrdenPago, NULL AS NumeroOrden, ep.ProgramaID, NULL AS ListaModulos, pm.montocuota AS MontoTotal,
+                        0 AS MontoFinal, 0 AS PagoCompleto, 0 AS CostoMatricula,
+                        DATE_FORMAT(COALESCE(pm.fechapago, DATE(pm.FechaRegistro)), '%Y-%m-%d') AS FechaGeneracion, NULL AS FechaVencimiento,
+                        pm.fechapago AS FechaConfirmacion, 'CONFIRMADO' AS Estado, 'CUOTA PROGRAMA' AS Observaciones,
+                        NULL AS ResponsableGeneracion,
+                        NULL AS MotivoExtraviado, NULL AS FechaExtraviado, NULL AS ResponsableExtraviado,
+                        NULL AS MotivoAnulacion, NULL AS FechaAnulacion, NULL AS ResponsableAnulacion,
+                        pm.NumeroCuota,
+                        (SELECT pp.NumeroCuotas FROM pagoprograma pp
+                         WHERE pp.idInscripcion = pm.idinscripcion AND pp.Estado <> 'ANULADO'
+                         ORDER BY pp.IdPagoPrograma DESC LIMIT 1) AS CuotasPlan,
+                        pm.idinscripcion, e.EstudianteID, e.Nombre, e.Apaterno, e.Amaterno, e.Ci, e.Complemento, e.Exp,
+                        p.NombrePrograma, p.Codigo AS CodigoPrograma, p.GradoAcademico, p.Sede, p.Version AS VersionPrograma, p.Estado AS EstadoPrograma,
+                        pm.Idpagomodulo, pm.nvaucher AS VoucherSinOrden, 1 AS SinOrden
+                    FROM pagomodulo pm
+                    INNER JOIN estudianteprograma ep ON ep.idInscripcion = pm.idinscripcion
+                    INNER JOIN estudiante e ON e.EstudianteID = ep.EstudianteID
+                    INNER JOIN programa p ON p.ProgramaID = ep.ProgramaID
+                    WHERE pm.IdOrdenPago IS NULL AND pm.Estado = 'PAGADO'";
+            $params = [];
+            if (!empty($desde)) {
+                $sql .= " AND COALESCE(pm.fechapago, DATE(pm.FechaRegistro)) >= :desde";
+                $params[':desde'] = substr($desde, 0, 10);
+            }
+            if (!empty($hasta)) {
+                $sql .= " AND COALESCE(pm.fechapago, DATE(pm.FechaRegistro)) <= :hasta";
+                $params[':hasta'] = substr($hasta, 0, 10);
+            }
+            $stmt = Conexion::Conectar()->prepare($sql);
+            $stmt->execute($params);
+            $sinOrden = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            if ($sinOrden) {
+                $ordenes = array_merge($ordenes, $sinOrden);
+                // Juntas, de la más reciente a la más antigua
+                usort($ordenes, function ($a, $b) {
+                    return strcmp((string)$b['FechaGeneracion'], (string)$a['FechaGeneracion'])
+                        ?: ((int)($b['IdOrdenPago'] ?? 0) <=> (int)($a['IdOrdenPago'] ?? 0));
+                });
+            }
+            return $ordenes;
         } catch (PDOException $e) {
             error_log("Error en ListarOrdenesGeneradasModelo: " . $e->getMessage());
             return [];

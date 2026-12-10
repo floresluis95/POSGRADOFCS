@@ -1038,9 +1038,8 @@ function modulosParaCuota()
         // (el formulario los propone; el personal los puede cambiar)
         $numeroCuota = (int)($_POST['numeroCuota'] ?? 0);
         if ($numeroCuota <= 0) {
-            $stmtN = Conexion::Conectar()->prepare("SELECT COUNT(*) FROM ordenpago WHERE idinscripcion = :id AND Observaciones = 'CUOTA PROGRAMA' AND Estado <> 'ANULADO'");
-            $stmtN->execute([':id' => $idinscripcion]);
-            $numeroCuota = (int)$stmtN->fetchColumn() + 1;
+            // Órdenes de cuota + cuotas pagadas sin orden (Carga rápida de pagos)
+            $numeroCuota = PagoModuloModelo::CuotasNumeradasModelo(Conexion::Conectar(), $idinscripcion) + 1;
         }
         echo json_encode([
             'success' => true,
@@ -1837,9 +1836,8 @@ function miCuota($generar)
 
         // Cuotas que puede adelantar: las que faltan según su plan (sin plan de N° de
         // cuotas, una). Una orden por cuota, con N° correlativo.
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM ordenpago WHERE idinscripcion = :id AND Observaciones = 'CUOTA PROGRAMA' AND Estado <> 'ANULADO'");
-        $stmt->execute([':id' => $idInscripcion]);
-        $primeraCuota = (int)$stmt->fetchColumn() + 1;
+        // Órdenes de cuota + cuotas pagadas sin orden (Carga rápida de pagos)
+        $primeraCuota = PagoModuloModelo::CuotasNumeradasModelo($pdo, $idInscripcion) + 1;
         $totalCuotas = (int)($resumen['numeroCuotasPlan'] ?? 0);
         $maxCantidad = $totalCuotas > 0 ? max(1, $totalCuotas - $primeraCuota + 1) : 1;
         $cantidad = min($maxCantidad, max(1, (int)($_POST['cantidad'] ?? 1)));
@@ -2041,6 +2039,12 @@ function listarOrdenesGeneradas()
         // confirman por inscripción; la cuota exige el monto exacto de la orden)
         $fila['idInscripcion'] = (int)($o['idinscripcion'] ?? 0);
         $fila['montoTotal'] = (float)$o['MontoTotal'];
+        // Cuota pagada sin orden (Carga rápida de pagos): sin N° de orden ni impresión
+        if (!empty($o['SinOrden'])) {
+            $fila['sinOrden'] = true;
+            $fila['idPagoModulo'] = (int)$o['Idpagomodulo'];
+            $fila['voucher'] = $o['VoucherSinOrden'];
+        }
         return $fila;
     }, $ordenes);
 

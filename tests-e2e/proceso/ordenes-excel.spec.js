@@ -64,7 +64,9 @@ test('sin escribir un estudiante, "Buscar" lista con los filtros (tipo, estado, 
 
   // "Buscar" sin filtros: todas las órdenes del periodo
   await page.locator('#op_btn_buscar').click();
-  const total = Number(valor('SELECT COUNT(*) FROM ordenpago'));
+  // Órdenes + cuotas pagadas sin orden (Carga rápida de pagos), que también se listan
+  const total = Number(valor('SELECT COUNT(*) FROM ordenpago'))
+    + Number(valor("SELECT COUNT(*) FROM pagomodulo WHERE IdOrdenPago IS NULL AND Estado = 'PAGADO'"));
   await expect(page.locator('#op_mostrando')).toContainText(`de ${total} órdenes`);
 
   // Solo clínicas: cada fila es de clínica y está la generada

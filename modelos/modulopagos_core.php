@@ -206,13 +206,39 @@ class PagoModuloModelo
     public static function NumeroCuotaDeOrdenModelo($pdo, $idOrdenPago)
     {
         $stmt = $pdo->prepare(
-            "SELECT COUNT(*) FROM ordenpago o2
+            "SELECT COUNT(*) + " . self::SqlCuotasSinOrden('o1.idinscripcion') . " FROM ordenpago o2
              INNER JOIN ordenpago o1 ON o1.IdOrdenPago = :id
              WHERE o2.idinscripcion = o1.idinscripcion AND o2.Observaciones = 'CUOTA PROGRAMA'
              AND o2.Estado <> 'ANULADO' AND o2.IdOrdenPago <= o1.IdOrdenPago"
         );
         $stmt->execute([':id' => (int)$idOrdenPago]);
         return max(1, (int)$stmt->fetchColumn());
+    }
+
+    /**
+     * Subconsulta: cuotas pagadas SIN orden de pago (Carga rápida de pagos, carga
+     * masiva desde Excel). Van antes que las órdenes en la numeración: si se cargaron
+     * 3 cuotas así, la primera orden de cuota que se genere es la N° 4.
+     * @param string $columnaInscripcion columna SQL con el idinscripcion
+     */
+    public static function SqlCuotasSinOrden($columnaInscripcion)
+    {
+        return "(SELECT COUNT(*) FROM pagomodulo pso WHERE pso.idinscripcion = $columnaInscripcion
+                 AND pso.IdOrdenPago IS NULL AND pso.Estado = 'PAGADO')";
+    }
+
+    /**
+     * Cuotas que ya tienen número en la inscripción: órdenes de cuota no anuladas más
+     * las pagadas sin orden. La siguiente orden de cuota es este valor + 1.
+     */
+    public static function CuotasNumeradasModelo($pdo, $idinscripcion)
+    {
+        $stmt = $pdo->prepare(
+            "SELECT (SELECT COUNT(*) FROM ordenpago WHERE idinscripcion = :id AND Observaciones = 'CUOTA PROGRAMA' AND Estado <> 'ANULADO')
+                  + " . self::SqlCuotasSinOrden(':id2')
+        );
+        $stmt->execute([':id' => (int)$idinscripcion, ':id2' => (int)$idinscripcion]);
+        return (int)$stmt->fetchColumn();
     }
 
     /**

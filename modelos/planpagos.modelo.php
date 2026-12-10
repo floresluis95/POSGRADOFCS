@@ -854,11 +854,8 @@ class PlanPagosModelo
         foreach ($inscripciones as $idInsc) {
             $d = self::DetalleInscripcion($idInsc);
             if (!$d || !$d['vence'] || !$d['resumen']['tienePlan'] || empty($d['modulos'])) continue;
-            $stmt = Conexion::Conectar()->prepare(
-                "SELECT COUNT(*) FROM ordenpago WHERE idinscripcion = :id AND Observaciones = 'CUOTA PROGRAMA' AND Estado <> 'ANULADO'"
-            );
-            $stmt->execute([':id' => (int)$idInsc]);
-            $conOrden = (int)$stmt->fetchColumn();
+            // Órdenes de cuota + cuotas pagadas sin orden (Carga rápida de pagos)
+            $conOrden = PagoModuloModelo::CuotasNumeradasModelo(Conexion::Conectar(), (int)$idInsc);
             $i = $d['inscripcion'];
             $cuotasPlan = self::CalendarioInscripcion($d)['cuotas'];
             foreach ($cuotasPlan as $c) {
