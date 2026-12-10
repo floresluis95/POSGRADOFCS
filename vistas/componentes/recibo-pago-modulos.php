@@ -16,6 +16,7 @@ require_once '../../modelos/modulopagos_core.php';
 require_once __DIR__ . '/../../modelos/voucher.modelo.php';
 require_once __DIR__ . '/../../modelos/pagoclinica.modelo.php';
 require_once __DIR__ . '/../../modelos/institucion.modelo.php'; // datos y logos de la institución (encabezado)
+require_once __DIR__ . '/../../modelos/personalcargo.modelo.php'; // nombre y cargo de quien imprime
 
 date_default_timezone_set("America/La_Paz");
 $fechaGeneracion = date('d/m/Y H:i:s');
@@ -336,7 +337,7 @@ $nombresPlan = ['REGULAR' => 'Plan Regular', 'DESCUENTO' => 'Plan al Contado', '
 
 <div class="footer">
 <p><strong>Este recibo es válido como comprobante de pago.</strong> Sistema de Gestión Académica</p>
-<p style="color:#999">Generado el <?php echo $fechaGeneracion; ?> | Usuario: <?php echo htmlspecialchars($_SESSION['Usuario']); ?></p>
+<p style="color:#999">Generado el <?php echo $fechaGeneracion; ?> | Impreso por: <?php echo htmlspecialchars(PersonalCargoModelo::TextoResponsable()); ?></p>
 </div>
 
 </div></div>

@@ -12,6 +12,7 @@ if (!isset($_SESSION['Validar']) || $_SESSION['Validar'] !== true || ($_SESSION[
 
 require_once __DIR__ . '/../../modelos/certificado.modelo.php';
 require_once __DIR__ . '/../../modelos/institucion.modelo.php'; // datos y logos de la institución (encabezado)
+require_once __DIR__ . '/../../modelos/personalcargo.modelo.php'; // nombre y cargo de quien imprime
 
 date_default_timezone_set("America/La_Paz");
 $fechaGeneracion = date('d/m/Y H:i:s');
@@ -287,7 +288,7 @@ body{font-family:Arial,sans-serif;font-size:9pt;line-height:1.25;color:#111;back
 
 <div class="footer">
 <p><strong><?php echo $modoEstudiante ? 'Este recibo es válido como comprobante de pago de certificados.' : 'Reporte de pagos de certificados.'; ?></strong> Sistema de Gestión Académica</p>
-<p style="color:#999">Generado el <?php echo $fechaGeneracion; ?> | Usuario: <?php echo htmlspecialchars($_SESSION['Usuario'] ?? ''); ?></p>
+<p style="color:#999">Generado el <?php echo $fechaGeneracion; ?> | Impreso por: <?php echo htmlspecialchars(PersonalCargoModelo::TextoResponsable()); ?></p>
 </div>
 
 </div></div>

@@ -131,7 +131,8 @@
                 echo '<tr>
                     <td class="text-center">'.$contador.'</td>
                     <td class="text-center"><strong>'.$Usuario["CedulaIdentidad"].'</strong></td>
-                    <td>'.$Usuario['ApellidoPaterno'].' '.$Usuario["ApellidoMaterno"].' '.$Usuario["Nombres"].'</td>
+                    <td>'.$Usuario['ApellidoPaterno'].' '.$Usuario["ApellidoMaterno"].' '.$Usuario["Nombres"]
+                        .(!empty($Usuario['Cargo']) ? '<br><small class="text-muted">'.htmlspecialchars($Usuario['Cargo']).'</small>' : '').'</td>
                     <td><strong>'.$Usuario['Usuario'].'</strong></td>
                     <td class="text-center"><span class="badge badge-dark passwordPersonal">'.$passwordMostrar.'</span></td>
                     <td>'.$Usuario['Celular'].'</td>
@@ -153,6 +154,7 @@
                             Celular="'.$Usuario["Celular"].'"
                             Telefono="'.$Usuario["Telefono"].'"
                             Correo="'.htmlspecialchars($Usuario["Correo"] ?? '').'"
+                            CargoPersonal="'.htmlspecialchars($Usuario["Cargo"] ?? '').'"
                             IdUsuario="'.(int)$Usuario["ID"].'"
                             Tipo="'.htmlspecialchars($Usuario["Tipo"]).'"
                             EsPropio="'.((int)$Usuario["ID"] === (int)($_SESSION['IdUsuario'] ?? 0) ? '1' : '0').'"
@@ -362,7 +364,9 @@
                     "Direccion" => self::Recortar(mb_strtoupper($_POST['editardireccion'] ?? '', 'UTF-8'), 200),
                     "Celular" => $celularEditado,
                     "Telefono" => $telefonoEditado,
-                    "Correo" => self::CorreoValido($correoEditado)
+                    "Correo" => self::CorreoValido($correoEditado),
+                    // Cargo que sale en los reportes junto al nombre (vacío = el nombre del rol)
+                    "Cargo" => self::Recortar(preg_replace('/\s+/', ' ', $_POST['editarcargopersonal'] ?? ''), PersonalCargoModelo::MAXIMO) ?: null
                 );
 
                 $EditarPersonal = UsuarioModelos::EditarUsuaario($DatosPersonal);

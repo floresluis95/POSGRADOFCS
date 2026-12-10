@@ -12,6 +12,7 @@ require_once __DIR__ . '/../modelos/matricula.modelo.php'; // reporte de abandon
 require_once __DIR__ . '/../modelos/observacion.modelo.php'; // informe de observaciones
 require_once __DIR__ . '/../modelos/reportegestion.modelo.php'; // reporte final de gestión
 require_once __DIR__ . '/../modelos/planpagos.modelo.php'; // plan de pagos con fechas de módulos
+require_once __DIR__ . '/../modelos/personalcargo.modelo.php'; // nombre y cargo de quien imprime
 
 // El servidor tiene configurada otra zona horaria (Europe/Berlin) en php.ini;
 // sin esto, la fecha/hora impresa en los reportes no corresponde a Bolivia.
@@ -1712,14 +1713,19 @@ class ReportesControladores extends TCPDF
         if ($pdf->GetY() + 30 > $pdf->getPageHeight() - 25) $pdf->AddPage('L');
         $pdf->Ln(18);
         $y = $pdf->GetY();
-        $responsable = trim(preg_replace('/\s+/', ' ', ($_SESSION['Nombres'] ?? '') . ' ' . ($_SESSION['ApellidoPaterno'] ?? '') . ' ' . ($_SESSION['ApellidoMaterno'] ?? '')));
-        foreach ([[40, 'Elaborado por', $responsable], [177, 'Vo. Bo.', 'Coordinación de Posgrado']] as $f) {
+        // Quien imprime, con su cargo (Usuarios > Editar > Cargo)
+        $responsable = PersonalCargoModelo::ResponsableImpresion();
+        foreach ([[40, 'Elaborado por', $responsable['nombre'], $responsable['cargo']], [177, 'Vo. Bo.', 'Coordinación de Posgrado', '']] as $f) {
             $pdf->Line($f[0], $y, $f[0] + 80, $y);
             $pdf->SetXY($f[0], $y + 1);
             $pdf->SetFont('helvetica', 'B', 8);
             $pdf->Cell(80, 4, $f[1], 0, 2, 'C');
             $pdf->SetFont('helvetica', '', 7.5);
-            $pdf->Cell(80, 4, $f[2], 0, 0, 'C');
+            $pdf->Cell(80, 4, $f[2], 0, 2, 'C');
+            if ($f[3] !== '') {
+                $pdf->SetFont('helvetica', 'I', 7);
+                $pdf->Cell(80, 4, $f[3], 0, 0, 'C');
+            }
         }
         // ---- Anexo: una hoja (o más) por estudiante con todo lo suyo ----
         if (in_array('fichas', $secciones, true)) {

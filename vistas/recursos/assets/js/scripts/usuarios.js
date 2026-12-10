@@ -19,6 +19,7 @@ $('.TablaUsuarios tbody').on('click', 'button.btnEditarUsuario', function(){
     $('#UECelular').val(Celular);
     $('#UETelefono').val(Telefono);
     $('#UECorreo').val(Correo);
+    $('#UECargoPersonal').val($(this).attr("CargoPersonal") || '');
     // Rol: el propio no se cambia (el select deshabilitado no se envía)
     $('#UEIdUsuario').val($(this).attr("IdUsuario"));
     const tipo = $(this).attr("Tipo") || '';

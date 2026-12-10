@@ -17,6 +17,7 @@ if ($idinscripcion === 0 && $programaID === 0) die('ID de inscripción inválido
 
 require_once __DIR__ . '/../../modelos/planpagos.modelo.php';
 require_once __DIR__ . '/../../modelos/institucion.modelo.php'; // datos y logos de la institución (encabezado)
+require_once __DIR__ . '/../../modelos/personalcargo.modelo.php'; // nombre y cargo de quien imprime
 require_once __DIR__ . '/../../modelos/autoridad.modelo.php';   // firma del Coordinador
 
 date_default_timezone_set("America/La_Paz");
@@ -220,7 +221,7 @@ que, si un módulo fuera reprogramado, la Coordinación comunicará la nueva fec
 
 <div class="footer">
 <p>Calendario de pagos del programa definido por <?php echo $e($i['VencimientoDefinidoPor'] ?: '-'); ?> el <?php echo $fecha($i['VencimientoDefinidoEn']); ?>.<?php if (!empty($detalle['cambios'])): $cb = $detalle['cambios'][0]; ?> N° de cuotas cambiado de <?php echo (int)$cb['NumeroCuotasAnterior']; ?> a <?php echo (int)$cb['NumeroCuotasNuevo']; ?> el <?php echo $fecha($cb['RegistradoEn']); ?> (<?php echo $e($cb['Motivo']); ?>).<?php endif; ?> Sistema de Gestión Académica</p>
-<p style="color:#999">Generado el <?php echo $fechaGeneracion; ?> | Usuario: <?php echo $e($_SESSION['Usuario'] ?? ''); ?></p>
+<p style="color:#999">Generado el <?php echo $fechaGeneracion; ?> | Impreso por: <?php echo htmlspecialchars(PersonalCargoModelo::TextoResponsable()); ?></p>
 </div>
 
 </div></div>

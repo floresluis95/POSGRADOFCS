@@ -422,6 +422,16 @@
                        placeholder="Necesario para recuperar la contraseña por correo">
               </div>
             </div>
+            <div class="col-md-12">
+              <div class="form-group">
+                <label for="UECargoPersonal">
+                  <i class="fas fa-id-badge text-success"></i> Cargo <small class="text-muted">(sale en los reportes, debajo del nombre de quien imprime)</small>
+                </label>
+                <input type="text" id="UECargoPersonal" name="editarcargopersonal" class="form-control" maxlength="120"
+                       placeholder="Ej.: Coordinador de Posgrado · Secretaria · Ing. de Sistemas - Soporte técnico">
+                <small class="text-muted">Vacío: sale el nombre del rol (Administrador, Secretaría o Auxiliar).</small>
+              </div>
+            </div>
           </div>
 
           <!-- Rol: cambia lo que la persona puede ver y hacer. No se puede cambiar el propio

@@ -1,5 +1,6 @@
 <?php
     require_once __DIR__ . '/../core/conexion.modelo.php';
+    require_once __DIR__ . '/personalcargo.modelo.php'; // cargo que sale en los reportes
 
     class UsuarioModelos
     {
@@ -133,14 +134,18 @@
             $stmt -> bindParam(":Telefono", $DatosModelo['Telefono'], PDO::PARAM_STR);
             $stmt -> bindValue(":Correo", $DatosModelo['Correo'], $DatosModelo['Correo'] === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
 
-            if ($stmt -> execute())
-            {
-                return 'exitoso';
-            }
-            else
+            if (!$stmt -> execute())
             {
                 return 'error';
             }
+            // Cargo que sale en los reportes (migración 48); sin la columna se omite
+            if (array_key_exists('Cargo', $DatosModelo) && PersonalCargoModelo::ColumnaExiste()) {
+                $cargo = Conexion::Conectar()->prepare("UPDATE `personal` SET `Cargo` = :Cargo WHERE `IdPersonal` = :IdPersonal");
+                $cargo -> bindValue(":Cargo", $DatosModelo['Cargo'], $DatosModelo['Cargo'] === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+                $cargo -> bindValue(":IdPersonal", $DatosModelo['IdPersonal'], PDO::PARAM_INT);
+                if (!$cargo -> execute()) return 'error';
+            }
+            return 'exitoso';
         }
 
         // Rol actual de una cuenta del personal (ADM, SEC o AUX). Por ID de usuario: una
