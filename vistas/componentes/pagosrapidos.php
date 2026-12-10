@@ -96,7 +96,7 @@ sort($prGrados);
 .pr-filas th { font-size: 11.5px; font-weight: 600; color: var(--pr-gris); padding: 0 6px 2px; text-align: left; }
 .pr-filas td { padding: 0 6px; vertical-align: middle; }
 .pr-filas td.pr-n { width: 34px; text-align: center; font-weight: 700; color: var(--pr-gris); }
-.pr-filas .pr-c-monto { width: 130px; } .pr-filas .pr-c-fecha { width: 160px; } .pr-filas .pr-c-foto { width: 110px; } .pr-filas .pr-c-quitar { width: 40px; }
+.pr-filas .pr-c-monto { width: 130px; } .pr-filas .pr-c-fecha { width: 160px; } .pr-filas .pr-c-foto { width: 190px; } .pr-filas .pr-c-quitar { width: 40px; }
 .pr-filas .form-control { height: 36px; font-size: 13.5px; padding: 4px 8px; }
 .pr-filas tr.pr-borrada td { opacity: .4; }
 .pr-filas tr.pr-borrada .form-control { text-decoration: line-through; }
@@ -108,6 +108,9 @@ sort($prGrados);
 .pr-foto label.falta { border-color: #fbbf24; color: var(--pr-ambar); background: #fffbeb; }
 .pr-foto label:hover { background: var(--pr-petroleo); border-color: var(--pr-petroleo); color: #fff; }
 .pr-foto a.pr-pdf { font-size: 11px; font-weight: 700; color: #b91c1c; }
+/* Botón Cámara (captura-foto.js): mismo alto que el de subir archivo, con su texto */
+.pr-foto .captura-foto-boton { margin: 0 !important; height: 36px; padding: 0 10px; border-radius: 6px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.pr-foto .captura-foto-boton:hover { background: var(--pr-petroleo); border-color: var(--pr-petroleo); color: #fff; }
 .pr-icono { border: 0; background: transparent; color: #94a3b8; width: 32px; height: 32px; border-radius: 6px; font-size: 14px; }
 .pr-icono:hover { background: #c53030; color: #fff; }
 .pr-agregar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px 40px; }

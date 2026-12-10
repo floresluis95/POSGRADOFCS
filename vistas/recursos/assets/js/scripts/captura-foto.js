@@ -155,7 +155,7 @@
         input.dataset.capturaListo = '1';
 
         const $boton = $('<button type="button" class="btn btn-sm btn-outline-primary captura-foto-boton mt-1">' +
-            '<i class="fa fa-camera"></i> Cámara</button>');
+            '<i class="fa fa-camera"></i> Cámara</button>').attr('title', 'Tomar foto con la cámara');
         // En un "custom-file" de Bootstrap el botón va debajo del recuadro, no dentro
         const $ancla = $(input).closest('.custom-file').length ? $(input).closest('.custom-file') : $(input);
         $ancla.after($boton);

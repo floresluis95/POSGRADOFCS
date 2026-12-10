@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var borradas = {};         // Idpagomodulo marcados para quitar
     var borradasClinicas = {}; // IdPagoClinica marcados para quitar
     var consecutivo = 0;       // claves de filas nuevas
+    var VOUCHER = 'input[data-voucher-partes]'; // N° de voucher unido (largo-corto) de una fila
     var cambios = false;       // se escribió algo en el formulario
 
     // ---------- Ayudantes ----------
@@ -177,12 +178,15 @@ document.addEventListener('DOMContentLoaded', function () {
         return '<div class="pr-foto" data-clave="' + clave + '">' +
             (tieneFoto && esPdf ? '<a href="' + urlFoto + '" target="_blank" rel="noopener" class="pr-pdf" title="Ver PDF">PDF</a>' :
              tieneFoto ? '<img src="' + urlFoto + '&thumb=1&v=' + Date.now() + '" data-url="' + urlFoto + '" alt="Voucher" title="Ver foto">' : '') +
-            '<input type="file" accept="image/*" id="prFoto_' + clave + '">' +
-            '<label for="prFoto_' + clave + '" class="' + (tieneFoto ? '' : 'falta') + '" title="' + (tieneFoto ? 'Cambiar foto' : 'Subir foto del voucher') + '"><i class="fa fa-camera"></i></label>' +
+            // data-captura-foto: botón Cámara y recorte (captura-foto.js), como en las demás pantallas
+            '<input type="file" accept="image/*" id="prFoto_' + clave + '" data-captura-foto>' +
+            '<label for="prFoto_' + clave + '" class="' + (tieneFoto ? '' : 'falta') + '" title="' + (tieneFoto ? 'Cambiar foto (elegir archivo)' : 'Subir foto del voucher (elegir archivo)') + '"><i class="fa fa-upload"></i></label>' +
             '</div>';
     }
-    function campoVoucher(voucher, obligatorio) {
-        return '<input type="text" class="form-control pr-voucher" data-voucher-partes value="' + (sinVoucher(voucher) ? '' : esc(voucher)) + '"' +
+    // N° de voucher en dos partes (largo - corto, voucher-partes.js): necesita un id único por fila.
+    // Las dos partes copian la clase pr-voucher; el valor unido está en el input con data-voucher-partes.
+    function campoVoucher(voucher, obligatorio, clave) {
+        return '<input type="text" class="form-control pr-voucher" id="prVoucher_' + clave + '" data-voucher-partes value="' + (sinVoucher(voucher) ? '' : esc(voucher)) + '"' +
             ' placeholder="' + (obligatorio ? 'N° de voucher' : 'Sin voucher') + '">';
     }
     function botonQuitar(titulo) {
@@ -195,7 +199,7 @@ document.addEventListener('DOMContentLoaded', function () {
             '<td class="pr-n">' + n + '</td>' +
             '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto" placeholder="0.00" value="' + (c.Monto != null ? num(c.Monto).toFixed(2) : '') + '"></td>' +
             '<td class="pr-c-fecha"><input type="date" class="form-control pr-fecha" max="' + hoy() + '" value="' + esc(String(c.FechaPago || '').slice(0, 10)) + '"></td>' +
-            '<td>' + campoVoucher(c.Voucher, !i.Historica) + '</td>' +
+            '<td>' + campoVoucher(c.Voucher, !i.Historica, clave) + '</td>' +
             '<td class="pr-c-foto">' + celdaFoto(clave, !!c.TieneFoto, c.Idpagomodulo ? 'ajax/obtener-voucher-imagen.php?id=' + c.Idpagomodulo : '') + '</td>' +
             '<td class="pr-c-quitar">' + (!c.IdOrdenPago ? botonQuitar('Quitar cuota') : '') + '</td>' +
             '</tr>';
@@ -207,7 +211,7 @@ document.addEventListener('DOMContentLoaded', function () {
             '<td class="pr-n">' + n + '</td>' +
             '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto-clinica" placeholder="0.00" value="' + (c.Monto != null ? num(c.Monto).toFixed(2) : '') + '"></td>' +
             '<td class="pr-c-fecha"><input type="date" class="form-control pr-fecha" max="' + hoy() + '" value="' + esc(String(c.FechaPago || '').slice(0, 10)) + '"></td>' +
-            '<td>' + campoVoucher(c.Voucher, !i.Historica) + (c.NumeroOrden ? '<span class="pr-orden">Orden ' + esc(c.NumeroOrden) + '</span>' : '') + '</td>' +
+            '<td>' + campoVoucher(c.Voucher, !i.Historica, clave) + (c.NumeroOrden ? '<span class="pr-orden">Orden ' + esc(c.NumeroOrden) + '</span>' : '') + '</td>' +
             '<td class="pr-c-foto">' + celdaFoto(clave, !!c.TieneFoto, c.IdPagoClinica ? 'ajax/obtener-voucher-clinica.php?id=' + c.IdPagoClinica : '', !!c.EsPdf) + '</td>' +
             '<td class="pr-c-quitar">' + (!c.IdPagoClinica || c.DeCargaRapida ? botonQuitar('Quitar pago de clínica') : '') + '</td>' +
             '</tr>';
@@ -271,7 +275,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     '<td class="pr-n"><i class="fa fa-id-card"></i></td>' +
                     '<td class="pr-c-monto"><input type="number" step="0.01" min="0" class="form-control pr-monto" placeholder="0.00" value="' + (num(i.MontoMatricula) > 0 ? num(i.MontoMatricula).toFixed(2) : '') + '"></td>' +
                     '<td class="pr-c-fecha"><input type="date" class="form-control pr-fecha" max="' + hoy() + '" value="' + esc(String(i.FechaInscripcion || '').slice(0, 10)) + '"></td>' +
-                    '<td>' + campoVoucher(i.VoucherMatricula, !i.Historica) + '</td>' +
+                    '<td>' + campoVoucher(i.VoucherMatricula, !i.Historica, 'matricula') + '</td>' +
                     '<td class="pr-c-foto">' + celdaFoto('matricula', i.FotoMatricula, 'ajax/obtener-foto-matricula.php?idInscripcion=' + i.idInscripcion) + '</td><td></td>' +
                 '</tr></tbody></table>' +
             '</div>' : '') +
@@ -340,7 +344,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return $fila;
     }
     function filaVacia() {
-        return !$(this).attr('data-id') && !num($(this).find('.pr-monto').val()) && !$(this).find('.pr-fecha').val() && !$(this).find('.pr-voucher').val();
+        return !$(this).attr('data-id') && !num($(this).find('.pr-monto').val()) && !$(this).find('.pr-fecha').val() && !$(this).find(VOUCHER).val();
     }
 
     // Foto elegida: se achica a JPG (máx. 1600 px) y se muestra la vista previa
@@ -380,16 +384,16 @@ document.addEventListener('DOMContentLoaded', function () {
         var d = { cuotas: [], borrar: Object.keys(borradas), clinicas: [], borrarClinicas: Object.keys(borradasClinicas) };
         if (i.Historica) d.total = $('#prTotal').val();
         var $m = $('#prMatricula tbody tr');
-        if ($m.length) d.matricula = { monto: $m.find('.pr-monto').val(), fecha: $m.find('.pr-fecha').val(), voucher: $m.find('.pr-voucher').val() };
+        if ($m.length) d.matricula = { monto: $m.find('.pr-monto').val(), fecha: $m.find('.pr-fecha').val(), voucher: $m.find(VOUCHER).val() };
         $('#prCuotas tbody tr[data-clave]').not('.pr-borrada').each(function () {
             var $f = $(this);
             d.cuotas.push({ id: $f.attr('data-id') || null, clave: $f.attr('data-clave'),
-                monto: $f.find('.pr-monto').val(), fecha: $f.find('.pr-fecha').val(), voucher: $f.find('.pr-voucher').val() });
+                monto: $f.find('.pr-monto').val(), fecha: $f.find('.pr-fecha').val(), voucher: $f.find(VOUCHER).val() });
         });
         $('#prClinicas tbody tr[data-clave]').not('.pr-borrada').each(function () {
             var $f = $(this);
             d.clinicas.push({ id: $f.attr('data-id') || null, clave: $f.attr('data-clave'),
-                monto: $f.find('.pr-monto-clinica').val(), fecha: $f.find('.pr-fecha').val(), voucher: $f.find('.pr-voucher').val() });
+                monto: $f.find('.pr-monto-clinica').val(), fecha: $f.find('.pr-fecha').val(), voucher: $f.find(VOUCHER).val() });
         });
         return d;
     }
@@ -549,6 +553,9 @@ document.addEventListener('DOMContentLoaded', function () {
         .on('change', '.pr-foto input[type=file]', function () {
             var archivo = this.files && this.files[0];
             var clave = $(this).closest('.pr-foto').attr('data-clave');
+            // Imagen elegida a mano: captura-foto.js abre el recorte y vuelve a avisar con la
+            // imagen ya recortada (capturaProcesado); se espera a esa. Los PDF no pasan por ahí.
+            if (archivo && /^image\//.test(archivo.type) && !this.dataset.capturaProcesado) return;
             this.value = '';
             if (!archivo) return;
             achicarFoto(archivo).done(function (blob) {
