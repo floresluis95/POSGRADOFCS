@@ -38,7 +38,7 @@ function rpCampoPrograma($id, $programas, $programaObligatorio = false)
     // Sin "required": con Select2 el select queda oculto y el navegador no puede avisar;
     // si falta, el PDF lo indica
     $html = '<div class="rp-campo rp-campo-ancho"><label for="programa_' . $id . '">Programa</label>'
-        . '<select name="programa_id" id="programa_' . $id . '" class="form-control select2-uniforme">'
+        . '<select name="programa_id" id="programa_' . $id . '" class="form-control select2-uniforme"' . ($programaObligatorio ? ' data-obligatorio="1"' : '') . '>'
         . '<option value="">' . ($programaObligatorio ? 'Seleccione un programa' : 'Todos') . '</option>';
     foreach ($programas as $p) {
         $gestion = !empty($p['FechaInicio']) ? (int)substr($p['FechaInicio'], 0, 4) : '';
@@ -783,6 +783,68 @@ document.addEventListener('DOMContentLoaded', function() {
 
         ajustarDisponibles();
         contar();
+    });
+});
+
+// Antes de generar cualquier reporte:
+//  - si la tarjeta exige un programa y no se eligió, se avisa y no se genera;
+//  - si no se eligió ningún filtro, se pregunta (saldría todo: largo y lento).
+// Va en document (después de los avisos propios de cada tarjeta, como "elija una columna").
+document.addEventListener('DOMContentLoaded', function() {
+    const FILTROS = ['sede', 'programa_id', 'grado', 'gestion', 'situacion', 'fecha_desde', 'fecha_hasta', 'numero_cuenta',
+        'concepto', 'ci', 'estado', 'tipo', 'profesion_id', 'universidad_id', 'solo_con_saldo'];
+
+    function mensaje(opciones) {
+        if (!(window.Swal && Swal.fire)) return null;
+        opciones[parseInt(Swal.version, 10) < 9 ? 'type' : 'icon'] = opciones.tipo; // SweetAlert2 v8 usa "type"
+        delete opciones.tipo;
+        return Swal.fire(opciones);
+    }
+    function enfocar($campo) {
+        if ($campo.hasClass('select2-hidden-accessible')) $campo.select2('open'); else $campo.trigger('focus');
+    }
+
+    $(document).on('submit', '.rp-form', function(e) {
+        const form = this;
+        const $form = $(form);
+        if (e.isDefaultPrevented() || form.dataset.confirmado === '1') { form.dataset.confirmado = ''; return; }
+        const titulo = $form.closest('.rp-card').find('h4').first().text() || 'Reporte';
+
+        // 1) Programa obligatorio
+        const $obligatorio = $form.find('select[data-obligatorio="1"]');
+        if ($obligatorio.length && !$obligatorio.val()) {
+            e.preventDefault();
+            const texto = 'Seleccione un programa antes de generar el reporte.';
+            const r = mensaje({ tipo: 'warning', title: titulo, text: texto, confirmButtonText: 'Elegir programa' });
+            if (r) r.then(function() { enfocar($obligatorio); }); else { window.alert(texto); enfocar($obligatorio); }
+            return;
+        }
+
+        // 2) Ningún filtro elegido (solo en las tarjetas que tienen filtros)
+        const $campos = $form.find(FILTROS.map(function(n) { return '[name="' + n + '"]'; }).join(','));
+        if (!$campos.length) return;
+        const alguno = $campos.toArray().some(function(c) {
+            if (c.disabled) return false;
+            return c.type === 'checkbox' ? c.checked : String(c.value || '').trim() !== '';
+        });
+        if (alguno) return;
+
+        e.preventDefault();
+        const texto = 'No eligió ningún filtro: el reporte saldrá con todas las sedes, programas y fechas. Puede ser muy largo y tardar en generarse.';
+        const enviar = function() { form.dataset.confirmado = '1'; $form.trigger('submit'); };
+        const r = mensaje({
+            tipo: 'question', title: titulo, text: texto + '\n\n¿Generarlo así?',
+            showCancelButton: true, confirmButtonText: 'Sí, generar con todo', cancelButtonText: 'Elegir filtros', reverseButtons: true,
+            // Se envía dentro del clic: así el navegador no bloquea la pestaña nueva del PDF
+            preConfirm: function() { enviar(); }
+        });
+        if (!r) {
+            if (window.confirm(texto + '\n\n¿Generarlo así?')) enviar();
+            return;
+        }
+        r.then(function(res) {
+            if (res && res.dismiss === 'cancel') enfocar($campos.filter(':not(:disabled)').first());
+        });
     });
 });
 </script>
