@@ -1,12 +1,24 @@
 <?php
 require_once __DIR__ . '/control-solicitud.php'; // corte de internet: sin envíos duplicados
 /**
- * AJAX de Carga rápida de pagos (solo ADM; ver modelos/pagosrapidos.modelo.php):
+ * AJAX de Carga rápida de pagos (ADM, y SEC si no está bloqueada; ver modelos/pagosrapidos.modelo.php):
  *  - listar:  inscritos del programa con su matrícula y cuotas pagadas.
  *  - guardar: pagos de una inscripción (datos en JSON + fotos como archivos).
+ *  - permisoSecretaria: solo ADM; habilita (1) o bloquea (0) la página para Secretaría.
  */
 require_once __DIR__ . '/validar-sesion.php';
-ExigirSesionAjax(['ADM']);
+ExigirSesionAjax(['ADM', 'SEC']);
+require_once __DIR__ . '/../controladores/enlaces.controlador.php';
+require_once __DIR__ . '/../modelos/configuracion.modelo.php';
+
+// Secretaría entra solo mientras el ADM no la bloquee (botón "Secretaría" de la página)
+$esAdm = ($_SESSION['Tipo'] ?? '') === 'ADM';
+if (!$esAdm && !EnlacesControladores::PagosRapidosSecretaria()) {
+    http_response_code(403);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['success' => false, 'mensaje' => 'El administrador bloqueó la Carga rápida de pagos para Secretaría']);
+    exit;
+}
 
 require_once __DIR__ . '/../modelos/pagosrapidos.modelo.php';
 
@@ -70,6 +82,19 @@ switch ($accion) {
             break;
         }
         echo json_encode(PagosRapidosModelo::GuardarModelo($idInscripcion, $datos, $fotos));
+        break;
+
+    case 'permisoSecretaria':
+        if (!$esAdm) {
+            echo json_encode(['success' => false, 'mensaje' => 'Solo el administrador cambia este permiso']);
+            break;
+        }
+        $habilitar = ($_POST['habilitar'] ?? '') === '1';
+        $responsable = trim(($_SESSION['Nombres'] ?? '') . ' ' . ($_SESSION['ApellidoPaterno'] ?? '')) ?: ($_SESSION['Usuario'] ?? null);
+        $ok = ConfiguracionModelo::Guardar(EnlacesControladores::CLAVE_PAGOS_RAPIDOS_SEC, $habilitar ? '1' : '0', $responsable);
+        echo json_encode($ok
+            ? ['success' => true, 'habilitada' => $habilitar]
+            : ['success' => false, 'mensaje' => 'No se pudo guardar el permiso']);
         break;
 
     default:

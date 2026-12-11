@@ -16,7 +16,7 @@ sort($prGrados);
 
 <style>
 /* =========================================================
-   CARGA RÁPIDA DE PAGOS (prefijo pr-), solo ADM (2026-12-04).
+   CARGA RÁPIDA DE PAGOS (prefijo pr-), ADM y SEC (si el ADM no la bloqueó, 2026-12-11).
    Arriba los filtros; abajo, a la izquierda la lista de estudiantes del programa y a la
    derecha el formulario del elegido (pestañas Cuotas / Matrícula / Clínica).
    "Guardar y siguiente" pasa al próximo pendiente.
@@ -127,6 +127,10 @@ sort($prGrados);
 .pr-btn.primario { background: var(--pr-primario); border-color: var(--pr-primario); color: #fff; padding: 8px 20px; }
 .pr-btn.primario:hover { background: var(--pr-petroleo); border-color: var(--pr-petroleo); }
 .pr-btn:disabled { opacity: .55; cursor: not-allowed; }
+/* Permiso de Secretaría (solo lo ve el ADM): verde habilitada, rojo bloqueada */
+.pr-permiso.habilitada { border-color: #86efac; background: #f0fdf4; color: #15803d; }
+.pr-permiso.bloqueada { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
+.pr-permiso i { margin-right: 4px; }
 .pr-error { white-space: pre-line; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 8px 12px; font-size: 12.5px; margin: 0 20px 10px; }
 .pr-vacio { text-align: center; color: var(--pr-gris); padding: 50px 16px; font-size: 14px; }
 .pr-vacio i { font-size: 34px; display: block; margin-bottom: 10px; color: #cbd5e1; }
@@ -170,7 +174,18 @@ sort($prGrados);
                   <h4>CUOTAS, FECHAS, VOUCHERS Y FOTOS POR PROGRAMA</h4>
                 </div>
               </div>
-              <div class="kt-subheader__toolbar"><div class="kt-subheader__wrapper"><div id="lafecha" style="font-size:13pt"></div></div></div>
+              <div class="kt-subheader__toolbar"><div class="kt-subheader__wrapper" style="display:flex;align-items:center;gap:12px;">
+<?php if (($_SESSION['Tipo'] ?? '') === 'ADM'): $prSecHabilitada = EnlacesControladores::PagosRapidosSecretaria(); ?>
+                <!-- Solo ADM: habilita o bloquea esta página para Secretaría (2026-12-11) -->
+                <button type="button" id="pr-permiso-sec" class="pr-btn pr-permiso <?php echo $prSecHabilitada ? 'habilitada' : 'bloqueada'; ?>"
+                        data-habilitada="<?php echo $prSecHabilitada ? '1' : '0'; ?>"
+                        title="Clic para <?php echo $prSecHabilitada ? 'bloquear' : 'habilitar'; ?> esta página a Secretaría">
+                  <i class="fa <?php echo $prSecHabilitada ? 'fa-lock-open' : 'fa-lock'; ?>"></i>
+                  <span>Secretaría: <?php echo $prSecHabilitada ? 'habilitada' : 'bloqueada'; ?></span>
+                </button>
+<?php endif; ?>
+                <div id="lafecha" style="font-size:13pt"></div>
+              </div></div>
             </div>
           </div>
 

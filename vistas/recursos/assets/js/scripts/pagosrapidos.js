@@ -1,5 +1,5 @@
 /**
- * Carga rápida de pagos por programa (vistas/componentes/pagosrapidos.php, solo ADM).
+ * Carga rápida de pagos por programa (vistas/componentes/pagosrapidos.php; ADM, y SEC si el ADM no la bloqueó).
  * Izquierda: estudiantes del programa (Pendientes / Al día / Todos). Derecha: formulario del
  * elegido con pestañas Cuotas, Matrícula y Clínica (monto, fecha, voucher y foto).
  * Las fotos se achican en el navegador (JPG de hasta 1600 px) antes de subir.
@@ -397,6 +397,39 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         return d;
     }
+
+    // ---------- Permiso de Secretaría (botón solo para el ADM, 2026-12-11) ----------
+    function pintarPermiso(habilitada) {
+        $('#pr-permiso-sec')
+            .attr('data-habilitada', habilitada ? '1' : '0')
+            .toggleClass('habilitada', habilitada).toggleClass('bloqueada', !habilitada)
+            .attr('title', 'Clic para ' + (habilitada ? 'bloquear' : 'habilitar') + ' esta página a Secretaría')
+            .find('i').attr('class', 'fa ' + (habilitada ? 'fa-lock-open' : 'fa-lock')).end()
+            .find('span').text('Secretaría: ' + (habilitada ? 'habilitada' : 'bloqueada'));
+    }
+    $('#pr-permiso-sec').on('click', function () {
+        var $b = $(this);
+        var habilitar = $b.attr('data-habilitada') !== '1';
+        var enviar = function () {
+            $b.prop('disabled', true);
+            $.ajax({ url: 'ajax/pagosrapidos.ajax.php', method: 'POST', dataType: 'json',
+                     data: { accion: 'permisoSecretaria', habilitar: habilitar ? '1' : '0' } })
+                .done(function (r) {
+                    if (!r || !r.success) { avisar('error', (r && r.mensaje) || 'No se pudo guardar el permiso'); return; }
+                    pintarPermiso(!!r.habilitada);
+                    avisar('success', r.habilitada ? 'Secretaría puede usar esta página' : 'Página bloqueada para Secretaría');
+                })
+                .fail(function () { avisar('error', 'No se pudo guardar el permiso'); })
+                .always(function () { $b.prop('disabled', false); });
+        };
+        if (!window.Swal) { if (confirm((habilitar ? '¿Habilitar' : '¿Bloquear') + ' la Carga rápida de pagos para Secretaría?')) enviar(); return; }
+        Swal.fire({
+            type: 'question',
+            title: habilitar ? '¿Habilitar para Secretaría?' : '¿Bloquear para Secretaría?',
+            text: habilitar ? 'Secretaría verá la Carga rápida de pagos en su menú.' : 'Secretaría dejará de ver la Carga rápida de pagos.',
+            showCancelButton: true, confirmButtonText: habilitar ? 'Habilitar' : 'Bloquear', cancelButtonText: 'Cancelar'
+        }).then(function (res) { if (res.value) enviar(); });
+    });
 
     function guardar(siguiente) {
         var i = inscripcionAbierta();

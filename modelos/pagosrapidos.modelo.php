@@ -1,6 +1,6 @@
 <?php
 /**
- * Carga rápida de pagos por programa (solo ADM, 2026-12-04).
+ * Carga rápida de pagos por programa (ADM; SEC si el ADM no la bloqueó; 2026-12-04).
  * Lista a los inscritos de un programa con su matrícula y sus cuotas PAGADAS, y deja
  * completar lo que falta (monto, fecha de pago, N° de voucher y foto) de un estudiante
  * a la vez, en una sola transacción.

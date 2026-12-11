@@ -25,6 +25,8 @@ class TableroControlador
             // Historial de pagos se abre desde Matriculados (menú del estudiante)
             ['matriculados', 'fa-credit-card', 'Matriculados', 'Pagos, cuotas, clínicas e historial'],
             ['ordenespago', 'fa-file-invoice-dollar', 'Órdenes de pago', 'Buscar y reimprimir'],
+            // ADM, y SEC mientras el ADM no se la bloquee (EnlacesControladores::PagosRapidosSecretaria)
+            ['pagosrapidos', 'fa-money-check-alt', 'Carga rápida de pagos', 'Cuotas, vouchers y fotos que faltan'],
             ['estudiantes', 'fa-users', 'Estudiantes', 'Datos y cuentas'],
         ],
         // Solo ADM y SEC los ven (el filtro de abajo usa los permisos del menú)
@@ -44,7 +46,6 @@ class TableroControlador
         'Certificados' => [
             ['registrodocumentos', 'fa-award', 'Certificados', 'Emitir, reimprimir y titulación'],
             ['cargamasiva', 'fa-file-excel', 'Carga masiva', 'Programas terminados (Excel)'],
-            ['pagosrapidos', 'fa-money-check-alt', 'Carga rápida de pagos', 'Cuotas, vouchers y fotos que faltan'],
         ],
         'Reportes y agenda' => [
             ['reportemodulos', 'fa-chart-bar', 'Reporte de pagos', 'Cobranza por programa'],

@@ -39,6 +39,19 @@
             'EST' => ['historialnotaestudiante', 'historialmodulosestudiante', 'historialreciboestudiante', 'misordenespago', 'misrequisitos', 'miscertificados', 'bibliotecatesis'],
         ];
 
+        // Carga rápida de pagos: Secretaría la abre solo si el ADM no la bloqueó (botón
+        // "Secretaría" en la misma página; tabla configuracion). Sin el valor: habilitada.
+        const CLAVE_PAGOS_RAPIDOS_SEC = 'PAGOS_RAPIDOS_SECRETARIA';
+
+        /**
+         * ¿Secretaría puede usar la Carga rápida de pagos? (2026-12-11)
+         */
+        public static function PagosRapidosSecretaria()
+        {
+            require_once __DIR__ . '/../modelos/configuracion.modelo.php';
+            return (string) ConfiguracionModelo::Obtener(self::CLAVE_PAGOS_RAPIDOS_SEC, '1') === '1';
+        }
+
         /**
          * ¿El tipo de usuario puede abrir esa página?
          */
@@ -54,6 +67,9 @@
                 // El ADM ve todo lo del personal; las páginas del estudiante no le sirven (Mis
                 // calificaciones solo carga las notas del estudiante con sesión: al personal no le muestra nada)
                 return !in_array($enlace, self::PAGINAS_POR_ROL['EST'], true) || $enlace === 'bibliotecatesis';
+            }
+            if ($tipo === 'SEC' && $enlace === 'pagosrapidos') {
+                return self::PagosRapidosSecretaria();
             }
             return in_array($enlace, self::PAGINAS_POR_ROL[$tipo] ?? [], true);
         }
