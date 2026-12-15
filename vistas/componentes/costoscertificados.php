@@ -111,6 +111,8 @@
   .cc-estado.inactivo { background: #f1f3f6; color: #8a94a6; }
   .cc-btn-editar { white-space: nowrap; font-size: 12px; font-weight: 600; border: 1px solid var(--cc-borde); background: #fff; border-radius: 8px; padding: 4px 10px; color: #1f2937; }
   .cc-btn-editar:hover { border-color: var(--cc-azul); color: var(--cc-azul); }
+  .cc-btn-eliminar { color: #b91c1c; }
+  .cc-btn-eliminar:hover { border-color: #dc2626; background: #dc2626; color: #fff; }
 
   @media (max-width: 767.98px) {
     .cc-otros-form { padding-left: 16px; padding-right: 16px; }
@@ -602,7 +604,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 .append($('<td></td>').append($('<strong></strong>').text(c.Nombre)))
                 .append('<td><span class="cc-cobro ' + (conOrden ? 'con-orden">Con orden de pago' : 'sin-orden">Solo registrar el pago') + '</span></td>')
                 .append('<td><span class="cc-estado ' + (Number(c.Activo) ? 'activo">Activo' : 'inactivo">Inactivo') + '</span></td>')
-                .append('<td class="text-right pr-4"><button type="button" class="cc-btn-editar" data-editar-sd="' + c.IdCertificadoSD + '"><i class="fas fa-pen"></i> Editar</button></td>'));
+                .append('<td class="text-right pr-4 text-nowrap"><button type="button" class="cc-btn-editar" data-editar-sd="' + c.IdCertificadoSD + '"><i class="fas fa-pen"></i> Editar</button>' +
+                    // Eliminar solo si ningún estudiante lo tiene (ni pago ni orden); si no, se desactiva
+                    (Number(c.Usos) === 0
+                        ? ' <button type="button" class="cc-btn-editar cc-btn-eliminar" data-eliminar-sd="' + c.IdCertificadoSD + '" title="Ningún estudiante lo tiene: se puede borrar"><i class="fas fa-trash-alt"></i> Eliminar</button>'
+                        : '') +
+                    '</td>'));
         });
     }
 
@@ -631,6 +638,36 @@ document.addEventListener('DOMContentLoaded', function () {
         $('#sdc-guardar').html('<i class="fas fa-save"></i> Guardar');
     });
     $('#sdc-cancelar').on('click', limpiarOtro);
+
+    // Eliminar un certificado que ningún estudiante tiene (el servidor lo vuelve a comprobar)
+    $('#tabla-sd-catalogo').on('click', '[data-eliminar-sd]', function () {
+        var id = String($(this).data('eliminar-sd'));
+        var c = otros.filter(function (x) { return String(x.IdCertificadoSD) === id; })[0];
+        if (!c) return;
+        // Al eliminar se vuelve a dibujar el tarifario: los precios cambiados se perderían
+        if (!$('#btnDescartarCostos').prop('disabled')) {
+            Swal.fire({ type: 'warning', title: 'Hay precios sin guardar', text: 'Guarde o descarte los cambios del tarifario antes de eliminar un certificado.' });
+            return;
+        }
+        Swal.fire({
+            type: 'warning',
+            title: '¿Eliminar este certificado?',
+            html: '<strong>' + esc(c.Nombre) + '</strong><br><span style="font-size:13px;">Ningún estudiante lo tiene. Se borran también sus precios por grado y su marca de Titulación. No se puede deshacer.</span>',
+            showCancelButton: true,
+            confirmButtonText: 'Sí, eliminar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#dc2626',
+            reverseButtons: true
+        }).then(function (r) {
+            if (!r.value) return;
+            $.post('ajax/certificado.ajax.php', { accion: 'eliminarSinDocumento', id: id }, function (resp) {
+                if (!resp.success) { Swal.fire({ type: 'error', title: 'No se eliminó', text: resp.mensaje }); cargarTodo(); return; }
+                if (String($('#sdc-id').val()) === id) limpiarOtro();
+                cargarTodo();
+                Swal.fire({ type: 'success', title: resp.mensaje, timer: 1300, showConfirmButton: false });
+            }, 'json').fail(function () { avisoError(); });
+        });
+    });
 
     // Lleva a la fila del certificado en el tarifario para escribir su precio por grado
     function irAFilaPrecios(idCertificadoSD) {

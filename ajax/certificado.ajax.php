@@ -303,6 +303,15 @@ if (isset($_POST['accion']) && $_POST['accion'] === 'guardarSinDocumento') {
     ));
     exit();
 }
+// Eliminar del catálogo: solo ADM y solo si ningún estudiante lo tiene
+if (isset($_POST['accion']) && $_POST['accion'] === 'eliminarSinDocumento') {
+    if (($_SESSION['Tipo'] ?? '') !== 'ADM') {
+        echo json_encode(['success' => false, 'mensaje' => 'Solo el Administrador cambia la lista de certificados']);
+        exit();
+    }
+    echo json_encode(CertificadoModelo::EliminarSinDocumentoModelo(intval($_POST['id'] ?? 0)));
+    exit();
+}
 if (isset($_POST['accion']) && $_POST['accion'] === 'registrarSinDocumento') {
     echo json_encode(CertificadoModelo::RegistrarSinDocumentoModelo(
         intval($_POST['estudianteID'] ?? 0), intval($_POST['programaID'] ?? 0), intval($_POST['idCertificadoSD'] ?? 0),

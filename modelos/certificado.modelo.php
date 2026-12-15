@@ -311,9 +311,11 @@ class CertificadoModelo
      */
     public static function ListarSinDocumentoModelo($soloActivos = true)
     {
-        $columnaOrden = self::HayOrdenCertificado() ? 'GeneraOrden' : '0 AS GeneraOrden';
+        $columnaOrden = self::HayOrdenCertificado() ? 'c.GeneraOrden' : '0 AS GeneraOrden';
+        // Usos: cuántos pagos registrados y órdenes tiene (0 = se puede eliminar)
         $stmt = Conexion::Conectar()->prepare(
-            "SELECT IdCertificadoSD, Nombre, Monto, $columnaOrden, Activo FROM certificadosindocumento" . ($soloActivos ? " WHERE Activo = 1" : "") . " ORDER BY Nombre"
+            "SELECT c.IdCertificadoSD, c.Nombre, c.Monto, $columnaOrden, c.Activo, " . self::SqlUsosSinDocumento('c.IdCertificadoSD') . " AS Usos
+             FROM certificadosindocumento c" . ($soloActivos ? " WHERE c.Activo = 1" : "") . " ORDER BY c.Nombre"
         );
         $stmt->execute();
         $lista = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -321,6 +323,54 @@ class CertificadoModelo
             $c['Precios'] = self::PreciosSinDocumento($c);
         }
         return $lista;
+    }
+
+    /* SQL: pagos registrados (documentoemitido) + órdenes de pago de un certificado sin documento */
+    private static function SqlUsosSinDocumento($columnaId)
+    {
+        $usos = "(SELECT COUNT(*) FROM documentoemitido d WHERE d.IdCertificadoSD = $columnaId)";
+        if (self::HayOrdenCertificado()) {
+            $usos .= " + (SELECT COUNT(*) FROM ordenpagocertificado opc WHERE opc.IdCertificadoSD = $columnaId)";
+        }
+        return "($usos)";
+    }
+
+    /**
+     * Elimina un certificado del catálogo solo si ningún estudiante lo tiene (ni pago
+     * registrado ni orden de pago, aunque esté anulada). Borra también sus precios por
+     * grado y su marca de Titulación. Si ya se usó, hay que desactivarlo.
+     * @return array ['success' => bool, 'mensaje' => string]
+     */
+    public static function EliminarSinDocumentoModelo($idCertificadoSD)
+    {
+        $id = (int)$idCertificadoSD;
+        $pdo = Conexion::Conectar();
+        try {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare("SELECT c.Nombre, " . self::SqlUsosSinDocumento('c.IdCertificadoSD') . " AS Usos
+                                   FROM certificadosindocumento c WHERE c.IdCertificadoSD = :id FOR UPDATE");
+            $stmt->execute([':id' => $id]);
+            $c = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$c) {
+                $pdo->rollBack();
+                return ['success' => false, 'mensaje' => 'El certificado ya no existe'];
+            }
+            if ((int)$c['Usos'] > 0) {
+                $pdo->rollBack();
+                return ['success' => false, 'mensaje' => 'No se puede eliminar: ya tiene ' . (int)$c['Usos'] .
+                    ((int)$c['Usos'] === 1 ? ' pago u orden registrada' : ' pagos u órdenes registradas') . '. Desactívelo con Editar.'];
+            }
+            $pdo->prepare("DELETE FROM configuracion WHERE Clave LIKE :clave")
+                ->execute([':clave' => 'COSTO\\_CERT\\_SD' . $id . '\\_%']);
+            $pdo->prepare("DELETE FROM certificadotitulacion WHERE Clave = :clave")->execute([':clave' => 'SD:' . $id]);
+            $pdo->prepare("DELETE FROM certificadosindocumento WHERE IdCertificadoSD = :id")->execute([':id' => $id]);
+            $pdo->commit();
+            return ['success' => true, 'mensaje' => 'Certificado eliminado'];
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('EliminarSinDocumentoModelo: ' . $e->getMessage());
+            return ['success' => false, 'mensaje' => 'No se pudo eliminar el certificado'];
+        }
     }
 
     /**

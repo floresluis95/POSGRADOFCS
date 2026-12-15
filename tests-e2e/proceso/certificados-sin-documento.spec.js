@@ -168,3 +168,45 @@ test('la lista de otros certificados se mantiene en Costos de certificados (solo
   expect((await ajax(sec, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: 'NO DEBE', generaOrden: '0' })).success).toBe(false);
   await sec.close();
 });
+test('Eliminar: solo los certificados que ningún estudiante tiene', async ({ page, browser }) => {
+  await ingresar(page, 'adm');
+  const libre = 'CERT SIN USO ' + unico();
+  const usado = 'CERT USADO ' + unico();
+  const idLibre = (await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: libre, generaOrden: '0', activo: '1' })).id;
+  const idUsado = (await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: usado, generaOrden: '0', activo: '1' })).id;
+  // Precio y titulación del libre (se borran con él)
+  await ajax(page, 'autoridad.ajax.php', { accion: 'guardarCostosCertificados', [`costos[SD${idLibre}][ESPECIALIDAD]`]: '30' });
+  await ajax(page, 'certificado.ajax.php', { accion: 'guardarRequisitoTitulacion', clave: `SD:${idLibre}`, grado: 'ESPECIALIDAD', exigir: '1' });
+  // El usado ya tiene un pago registrado de un estudiante
+  sql(`INSERT INTO documentoemitido (TipoDocumento, NombreCertificado, IdCertificadoSD, EstudianteID, ProgramaID, NombreEstudiante, NumeroVaucher, Monto)
+       VALUES ('SIN_DOCUMENTO', '${usado}', ${idUsado}, NULL, ${PROGRAMA_ID}, 'PRUEBA', 'ELIM${unico()}', 10)`);
+
+  await page.goto('costoscertificados');
+  await page.locator('#btnModoEdicion').click();
+  const filaUsado = page.locator('#tabla-sd-catalogo tr', { hasText: usado });
+  const filaLibre = page.locator('#tabla-sd-catalogo tr', { hasText: libre });
+  await expect(filaLibre.locator('[data-eliminar-sd]')).toBeVisible({ timeout: 15_000 });
+  await expect(filaUsado.locator('[data-eliminar-sd]')).toHaveCount(0);
+
+  await filaLibre.locator('[data-eliminar-sd]').click();
+  await expect(page.locator('.swal2-popup')).toContainText('¿Eliminar este certificado?');
+  await page.locator('.swal2-confirm').click();
+  await expect(filaLibre).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator(`#cuerpoCostos tr[data-fila="SD${idLibre}"]`)).toHaveCount(0);
+  expect(valor(`SELECT COUNT(*) FROM certificadosindocumento WHERE IdCertificadoSD = ${idLibre}`)).toBe('0');
+  expect(valor(`SELECT COUNT(*) FROM configuracion WHERE Clave LIKE 'COSTO_CERT_SD${idLibre}\\_%'`)).toBe('0');
+  expect(valor(`SELECT COUNT(*) FROM certificadotitulacion WHERE Clave = 'SD:${idLibre}'`)).toBe('0');
+
+  // El servidor tampoco deja borrar el usado (aunque se envíe a mano)
+  const forzado = await ajax(page, 'certificado.ajax.php', { accion: 'eliminarSinDocumento', id: String(idUsado) });
+  expect(forzado.success).toBe(false);
+  expect(forzado.mensaje).toContain('Desactívelo');
+  // Ni la Secretaría
+  const sec = await browser.newPage();
+  await ingresar(sec, 'sec');
+  expect((await ajax(sec, 'certificado.ajax.php', { accion: 'eliminarSinDocumento', id: String(idUsado) })).success).toBe(false);
+  await sec.close();
+
+  sql(`DELETE FROM documentoemitido WHERE IdCertificadoSD = ${idUsado}`);
+  sql(`DELETE FROM certificadosindocumento WHERE IdCertificadoSD = ${idUsado}`);
+});
