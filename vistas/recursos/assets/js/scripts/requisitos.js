@@ -8,6 +8,8 @@
 $(document).ready(function() {
 
     let idInscripcionActual = null;
+    let $filaActual = $();      // fila de Matriculados de la que se abrió (para ir a su Gestión de pagos)
+    let hayCambios = false;
     const hoy = new Date().toLocaleDateString('sv-SE');
 
     function esc(texto) {
@@ -32,6 +34,7 @@ $(document).ready(function() {
                             (entregado ? '' : ' disabled') + ' title="Fecha de entrega">' +
                         '<input type="text" class="form-control rq-obs" maxlength="255" placeholder="Observación (opcional)" value="' + esc(r.Observacion || '') + '">' +
                     '</div>' +
+                    botonOrden(r, entregado) +
                     (r.ResponsableRegistro && entregado
                         ? '<small class="rq-registro">Registrado por ' + esc(r.ResponsableRegistro) + '</small>'
                         : '') +
@@ -39,6 +42,16 @@ $(document).ready(function() {
         });
         $('#rqLista').html(html || '<div class="rq-vacio">No hay requisitos configurados.</div>');
         actualizarContador();
+    }
+
+    // Requisito que se cobra (ej. Pro Biblioteca): botón para ir a su orden de pago
+    function botonOrden(r, entregado) {
+        if (parseInt(r.ConOrden) !== 1 || entregado) return '';
+        const pendiente = r.OrdenEstado === 'PENDIENTE' || r.OrdenEstado === 'EXTRAVIADO';
+        return '<button type="button" class="rq-orden' + (pendiente ? ' is-pendiente' : '') + '" data-certificado="' + parseInt(r.IdCertificadoSD) + '"' +
+                ' title="Se marca solo al validar el voucher de su orden">' +
+                '<i class="fa fa-file-invoice-dollar"></i> ' + (pendiente ? 'Ver orden pendiente' : 'Generar orden de pago') +
+            '</button>';
     }
 
     function actualizarContador() {
@@ -52,6 +65,8 @@ $(document).ready(function() {
     $(document).on('click', '.btn-requisitos', function(e) {
         e.preventDefault();
         idInscripcionActual = $(this).data('idinscripcion');
+        $filaActual = $(this).closest('tr');
+        hayCambios = false;
         $('#rqEstudiante').text($(this).data('estudiante-nombre'));
         $('#rqLista').html('<div class="rq-vacio"><i class="fa fa-spinner fa-spin"></i> Cargando requisitos...</div>');
         $('#rqContador').html('');
@@ -73,6 +88,39 @@ $(document).ready(function() {
                 $('#rqLista').html('<div class="rq-vacio text-danger">No se pudieron cargar los requisitos</div>');
             }
         });
+    });
+
+    $(document).on('change input', '#rqLista input', function() { hayCambios = true; });
+
+    // Generar (o ver) la orden de pago del requisito: abre Gestión de pagos > Certificados
+    // de este estudiante con el certificado ya elegido
+    $(document).on('click', '#rqLista .rq-orden', function() {
+        const idCertificado = $(this).data('certificado');
+        let $gestion = $filaActual.find('.btn-gestionar-pagos').first();
+        if (!$gestion.length) $gestion = $('.btn-gestionar-pagos[data-idinscripcion="' + idInscripcionActual + '"]').first();
+        if (!$gestion.length) {
+            Swal.fire({ type: 'info', title: 'Gestión de pagos', text: 'Genere la orden desde el botón "Orden" de la fila del estudiante, pestaña Certificados.' });
+            return;
+        }
+        const ir = function() {
+            window.ceIrACertificado = idCertificado;
+            const $modal = $('#modalRequisitos');
+            const cerrar = function() {
+                $modal.one('hidden.bs.modal', function() { $gestion.trigger('click'); }).modal('hide');
+            };
+            // Bootstrap ignora "cerrar" mientras la ventana aún se está abriendo
+            const instancia = $modal.data('bs.modal');
+            if (instancia && instancia._isTransitioning) $modal.one('shown.bs.modal', cerrar); else cerrar();
+        };
+        if (!hayCambios) { ir(); return; }
+        Swal.fire({
+            type: 'warning',
+            title: 'Hay cambios sin guardar',
+            text: 'Lo que marcó en los requisitos todavía no se guardó.',
+            showCancelButton: true,
+            confirmButtonText: 'Salir sin guardar',
+            cancelButtonText: 'Volver'
+        }).then(function(r) { if (r.value) ir(); });
     });
 
     // Marcar/desmarcar: al marcar se propone la fecha de hoy

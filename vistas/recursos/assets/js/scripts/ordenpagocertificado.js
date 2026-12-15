@@ -56,6 +56,9 @@ $(document).ready(function() {
             dataType: 'json',
             data: { accion: 'obtenerEstado', idinscripcion: datos.idInscripcion, programaID: datos.programaID },
             success: function(resp) {
+                // Viene del botón "Generar orden de pago" del checklist de requisitos
+                const irA = window.ceIrACertificado;
+                window.ceIrACertificado = null;
                 if (!resp || !resp.success || !resp.disponible) {
                     if ($('#tab-certificado-link').hasClass('active')) {
                         $('#tab-orden-pago-link').tab('show');
@@ -70,6 +73,12 @@ $(document).ready(function() {
                     renderFormularioOrden();
                 }
                 renderHistorial(resp.historial || []);
+                if (irA) {
+                    $('#tab-certificado-link').tab('show');
+                    if (!resp.orden && $('#ceCertificado option[value="' + parseInt(irA) + '"]').length) {
+                        $('#ceCertificado').val(String(parseInt(irA))).trigger('change');
+                    }
+                }
             }
         });
     };
@@ -558,6 +567,8 @@ $(document).ready(function() {
                 if (resp.success) {
                     Swal.fire({ type: 'success', title: 'Pago validado', text: resp.mensaje, timer: 1800, showConfirmButton: false });
                     recargar();
+                    // Si era el cobro de un requisito, ya quedó entregado: se actualiza la columna Requisitos
+                    if (typeof window.refrescarTablaMatriculados === 'function') window.refrescarTablaMatriculados();
                 } else {
                     Swal.fire({ type: 'warning', title: 'Atención', text: resp.mensaje || 'No se pudo registrar el pago' });
                     $btn.prop('disabled', false).html(textoBoton);

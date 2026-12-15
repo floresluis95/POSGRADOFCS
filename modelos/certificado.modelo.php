@@ -312,9 +312,14 @@ class CertificadoModelo
     public static function ListarSinDocumentoModelo($soloActivos = true)
     {
         $columnaOrden = self::HayOrdenCertificado() ? 'c.GeneraOrden' : '0 AS GeneraOrden';
+        // IdRequisito: requisito de matrícula que se cobra con este certificado (se edita allá)
+        $columnaRequisito = self::HayRequisitoLigado()
+            ? "(SELECT MIN(r.IdRequisito) FROM requisito r WHERE r.IdCertificadoSD = c.IdCertificadoSD)"
+            : "NULL";
         // Usos: cuántos pagos registrados y órdenes tiene (0 = se puede eliminar)
         $stmt = Conexion::Conectar()->prepare(
-            "SELECT c.IdCertificadoSD, c.Nombre, c.Monto, $columnaOrden, c.Activo, " . self::SqlUsosSinDocumento('c.IdCertificadoSD') . " AS Usos
+            "SELECT c.IdCertificadoSD, c.Nombre, c.Monto, $columnaOrden, c.Activo, " . self::SqlUsosSinDocumento('c.IdCertificadoSD') . " AS Usos,
+                    $columnaRequisito AS IdRequisito
              FROM certificadosindocumento c" . ($soloActivos ? " WHERE c.Activo = 1" : "") . " ORDER BY c.Nombre"
         );
         $stmt->execute();
@@ -325,8 +330,48 @@ class CertificadoModelo
         return $lista;
     }
 
+    /* ¿Existe requisito.IdCertificadoSD? (migración 50: requisitos que se cobran con orden) */
+    private static function HayRequisitoLigado()
+    {
+        static $hay = null;
+        if ($hay === null) {
+            try {
+                $hay = (bool)Conexion::Conectar()->query("SHOW COLUMNS FROM requisito LIKE 'IdCertificadoSD'")->fetch();
+            } catch (PDOException $e) {
+                $hay = false;
+            }
+        }
+        return $hay;
+    }
+
+    /* Nombre del requisito de matrícula ligado al certificado, o null */
+    private static function RequisitoLigado(PDO $pdo, $idCertificadoSD)
+    {
+        if (!self::HayRequisitoLigado()) return null;
+        $stmt = $pdo->prepare("SELECT Nombre FROM requisito WHERE IdCertificadoSD = :id LIMIT 1");
+        $stmt->execute([':id' => (int)$idCertificadoSD]);
+        $nombre = $stmt->fetchColumn();
+        return $nombre === false ? null : $nombre;
+    }
+
+    /* Pagos + órdenes de un certificado sin documento */
+    public static function UsosSinDocumento(PDO $pdo, $idCertificadoSD)
+    {
+        return (int)$pdo->query("SELECT " . self::SqlUsosSinDocumento((string)(int)$idCertificadoSD))->fetchColumn();
+    }
+
+    /* Borra un certificado sin documento con sus precios por grado y su marca de Titulación (sin comprobar usos) */
+    public static function BorrarSinDocumento(PDO $pdo, $idCertificadoSD)
+    {
+        $id = (int)$idCertificadoSD;
+        $pdo->prepare("DELETE FROM configuracion WHERE Clave LIKE :clave")
+            ->execute([':clave' => 'COSTO\\_CERT\\_SD' . $id . '\\_%']);
+        $pdo->prepare("DELETE FROM certificadotitulacion WHERE Clave = :clave")->execute([':clave' => 'SD:' . $id]);
+        $pdo->prepare("DELETE FROM certificadosindocumento WHERE IdCertificadoSD = :id")->execute([':id' => $id]);
+    }
+
     /* SQL: pagos registrados (documentoemitido) + órdenes de pago de un certificado sin documento */
-    private static function SqlUsosSinDocumento($columnaId)
+    public static function SqlUsosSinDocumento($columnaId)
     {
         $usos = "(SELECT COUNT(*) FROM documentoemitido d WHERE d.IdCertificadoSD = $columnaId)";
         if (self::HayOrdenCertificado()) {
@@ -360,10 +405,12 @@ class CertificadoModelo
                 return ['success' => false, 'mensaje' => 'No se puede eliminar: ya tiene ' . (int)$c['Usos'] .
                     ((int)$c['Usos'] === 1 ? ' pago u orden registrada' : ' pagos u órdenes registradas') . '. Desactívelo con Editar.'];
             }
-            $pdo->prepare("DELETE FROM configuracion WHERE Clave LIKE :clave")
-                ->execute([':clave' => 'COSTO\\_CERT\\_SD' . $id . '\\_%']);
-            $pdo->prepare("DELETE FROM certificadotitulacion WHERE Clave = :clave")->execute([':clave' => 'SD:' . $id]);
-            $pdo->prepare("DELETE FROM certificadosindocumento WHERE IdCertificadoSD = :id")->execute([':id' => $id]);
+            $requisito = self::RequisitoLigado($pdo, $id);
+            if ($requisito !== null) {
+                $pdo->rollBack();
+                return ['success' => false, 'mensaje' => 'Es el cobro del requisito "' . $requisito . '": se elimina desde Catálogo de requisitos.'];
+            }
+            self::BorrarSinDocumento($pdo, $id);
             $pdo->commit();
             return ['success' => true, 'mensaje' => 'Certificado eliminado'];
         } catch (PDOException $e) {
@@ -424,6 +471,9 @@ class CertificadoModelo
         $stmt->execute([':nombre' => $nombre, ':id' => (int)$id]);
         if ($stmt->fetchColumn()) {
             return ['success' => false, 'mensaje' => 'Ya existe un certificado con ese nombre'];
+        }
+        if ($id && ($requisito = self::RequisitoLigado($pdo, $id)) !== null) {
+            return ['success' => false, 'mensaje' => 'Es el cobro del requisito "' . $requisito . '": su nombre, cobro y estado se cambian en Catálogo de requisitos.'];
         }
         if ($id) {
             $stmt = $pdo->prepare("UPDATE certificadosindocumento SET Nombre = :nombre, Activo = :activo" .

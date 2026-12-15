@@ -97,6 +97,8 @@
   .cc-cobro { display: inline-block; margin-top: 3px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
   .cc-cobro.con-orden { background: #fdf6e3; color: #8a5a00; }
   .cc-cobro.sin-orden { background: #f1f3f6; color: #64748b; }
+  .cc-cobro.es-requisito { background: #e6f2f4; color: #0f6674; }
+  a.cc-btn-editar { text-decoration: none; display: inline-block; }
   .cc-fila-nueva td { animation: cc-destello 2.4s ease-out; }
   @keyframes cc-destello { 0%, 40% { background: #fff4d6; } 100% { background: transparent; } }
   .cc-otros-activo { height: 38px; display: flex; align-items: center; font-weight: 600; font-size: 13px; }
@@ -477,6 +479,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 var $detalle = $('<small></small>')
                     .append($('<span class="cc-cobro"></span>').addClass(conOrden ? 'con-orden' : 'sin-orden')
                         .text(conOrden ? 'Con orden de pago' : 'Solo registrar el pago'))
+                    .append(c.IdRequisito ? ' <span class="cc-cobro es-requisito">Requisito de matrícula</span>' : '')
                     .append(Number(c.Activo) === 1 ? '' : ' <span class="cc-estado inactivo">Inactivo</span>');
                 $cuerpo.append(filaPrecio(tipo, 'SD:' + c.IdCertificadoSD, $detalle, c.Precios));
             });
@@ -602,9 +605,13 @@ document.addEventListener('DOMContentLoaded', function () {
             var conOrden = Number(c.GeneraOrden) === 1;
             $cuerpo.append($('<tr></tr>')
                 .append($('<td></td>').append($('<strong></strong>').text(c.Nombre)))
-                .append('<td><span class="cc-cobro ' + (conOrden ? 'con-orden">Con orden de pago' : 'sin-orden">Solo registrar el pago') + '</span></td>')
+                .append('<td><span class="cc-cobro ' + (conOrden ? 'con-orden">Con orden de pago' : 'sin-orden">Solo registrar el pago') + '</span>' +
+                    (c.IdRequisito ? ' <span class="cc-cobro es-requisito" title="Es el cobro de un requisito del Catálogo de requisitos">Requisito de matrícula</span>' : '') + '</td>')
                 .append('<td><span class="cc-estado ' + (Number(c.Activo) ? 'activo">Activo' : 'inactivo">Inactivo') + '</span></td>')
-                .append('<td class="text-right pr-4 text-nowrap"><button type="button" class="cc-btn-editar" data-editar-sd="' + c.IdCertificadoSD + '"><i class="fas fa-pen"></i> Editar</button>' +
+                .append(c.IdRequisito
+                    // Nombre, cobro, estado y borrado se manejan desde el requisito (un solo registro)
+                    ? '<td class="text-right pr-4 text-nowrap"><a class="cc-btn-editar" href="requisitos" title="Su nombre, cobro y estado se cambian en Catálogo de requisitos; aquí solo su precio"><i class="fas fa-clipboard-check"></i> Editar en Requisitos</a></td>'
+                    : '<td class="text-right pr-4 text-nowrap"><button type="button" class="cc-btn-editar" data-editar-sd="' + c.IdCertificadoSD + '"><i class="fas fa-pen"></i> Editar</button>' +
                     // Eliminar solo si ningún estudiante lo tiene (ni pago ni orden); si no, se desactiva
                     (Number(c.Usos) === 0
                         ? ' <button type="button" class="cc-btn-editar cc-btn-eliminar" data-eliminar-sd="' + c.IdCertificadoSD + '" title="Ningún estudiante lo tiene: se puede borrar"><i class="fas fa-trash-alt"></i> Eliminar</button>'
@@ -735,8 +742,17 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Primero qué exige cada grado (las casillas se dibujan con las tablas)
-    cargarRequisitosTit().always(cargarTodo);
+    // Primero qué exige cada grado (las casillas se dibujan con las tablas).
+    // Con ?sd=<id> (viene de Catálogo de requisitos): edición activa y directo a su fila de precios
+    var sdInicial = new URLSearchParams(window.location.search).get('sd');
+    cargarRequisitosTit().always(function () {
+        cargarTodo().done(function () {
+            if (!sdInicial || !$('#cuerpoCostos tr[data-fila="SD' + parseInt(sdInicial, 10) + '"]').length) return;
+            modoEdicion = true;
+            aplicarModoEdicion();
+            irAFilaPrecios(parseInt(sdInicial, 10));
+        });
+    });
 });
 </script>
 

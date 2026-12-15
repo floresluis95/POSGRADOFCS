@@ -14,7 +14,7 @@ $accion = $_POST['accion'] ?? '';
 // solo el ADM; lo demás es del personal de inscripciones.
 if ($accion === 'misRequisitos') {
     ExigirSesionAjax(['EST']);
-} elseif (in_array($accion, ['listarCatalogo', 'guardarCatalogo', 'estadoCatalogo'], true)) {
+} elseif (in_array($accion, ['listarCatalogo', 'guardarCatalogo', 'estadoCatalogo', 'eliminarCatalogo'], true)) {
     ExigirSesionAjax(['ADM']);
 } else {
     ExigirSesionAjax(['ADM', 'SEC', 'AUX']);
@@ -52,6 +52,10 @@ switch ($accion) {
 
     case 'estadoCatalogo':
         echo json_encode(RequisitoControlador::CambiarEstadoControlador($_POST['idRequisito'] ?? 0, $_POST['estado'] ?? ''));
+        break;
+
+    case 'eliminarCatalogo':
+        echo json_encode(RequisitoControlador::EliminarCatalogoControlador($_POST['idRequisito'] ?? 0));
         break;
 
     case 'misRequisitos':

@@ -17,6 +17,7 @@
 require_once file_exists(__DIR__ . '/conexion.modelo.php') ? __DIR__ . '/conexion.modelo.php' : __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/ordenpagoprincipal.modelo.php'; // OrdenPagoModelos::NumeroOrdenLibre
 require_once __DIR__ . '/certificado.modelo.php';
+require_once __DIR__ . '/requisito.modelo.php'; // requisitos que se cobran con orden (migración 50)
 
 class PagoCertificadoModelo
 {
@@ -38,9 +39,22 @@ class PagoCertificadoModelo
         $grado = (string)$stmt->fetchColumn();
         $claveGrado = strtr(mb_strtoupper(trim($grado), 'UTF-8'), ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U']);
 
+        // Los que son el cobro de un requisito de matrícula solo se ofrecen si ese requisito
+        // se pide en el grado del programa (ej. Pro Biblioteca solo en Maestría)
+        $noAplican = [];
+        if (RequisitoModelo::HayOrdenRequisito()) {
+            $stmt = Conexion::Conectar()->prepare(
+                "SELECT r.IdCertificadoSD FROM requisito r
+                 INNER JOIN programa p ON p.ProgramaID = :id
+                 WHERE r.IdCertificadoSD IS NOT NULL AND NOT " . RequisitoModelo::CondicionGrado()
+            );
+            $stmt->execute([':id' => (int)$programaID]);
+            $noAplican = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        }
+
         $lista = [];
         foreach (CertificadoModelo::ListarSinDocumentoModelo(true) as $c) {
-            if ((int)$c['GeneraOrden'] !== 1) continue;
+            if ((int)$c['GeneraOrden'] !== 1 || in_array((int)$c['IdCertificadoSD'], $noAplican, true)) continue;
             $lista[] = [
                 'IdCertificadoSD' => (int)$c['IdCertificadoSD'],
                 'Nombre' => $c['Nombre'],
@@ -282,6 +296,10 @@ class PagoCertificadoModelo
 
             $pdo->prepare("UPDATE ordenpago SET Estado = 'CONFIRMADO', FechaConfirmacion = NOW() WHERE IdOrdenPago = :id")
                 ->execute([':id' => $orden['IdOrdenPago']]);
+
+            // Si es el cobro de un requisito de matrícula, el requisito queda entregado
+            RequisitoModelo::MarcarPagadoModelo($pdo, $datos['idinscripcion'], $orden['IdCertificadoSD'],
+                $datos['FechaPago'], $datos['NumeroVoucher'], $datos['ResponsableRegistro']);
 
             $pdo->commit();
             return ['estado' => 'exitoso', 'mensaje' => 'Pago del certificado registrado y orden confirmada', 'idDocumento' => $idDocumento];

@@ -129,18 +129,40 @@ class RequisitoControlador
             return ['success' => false, 'mensaje' => 'Ya existe un requisito con ese nombre'];
         }
 
-        $ok = RequisitoModelo::GuardarCatalogoModelo(
+        // ¿Se cobra con orden de pago? '1' sí, '0' no; sin el dato, no cambia
+        $conOrden = isset($entrada['conOrden']) ? $entrada['conOrden'] === '1' : null;
+        if ($conOrden && !RequisitoModelo::HayOrdenRequisito()) {
+            return ['success' => false, 'mensaje' => 'Falta ejecutar las migraciones 49 y 50 (mantenimiento/certificado_orden_pago.sql y requisito_orden_pago.sql) para cobrar requisitos con orden de pago'];
+        }
+        if (RequisitoModelo::ChocaNombreCertificadoModelo($idRequisito, $nombre)) {
+            return ['success' => false, 'mensaje' => 'Ya hay otro certificado con ese nombre en Costos de certificados'];
+        }
+        // Uno que se cobra se marca al validar su voucher, no el de matrícula
+        $automatico = ($entrada['automatico'] ?? '0') === '1' && !$conOrden;
+
+        $guardado = RequisitoModelo::GuardarCatalogoModelo(
             $idRequisito,
             $nombre,
             ($entrada['obligatorio'] ?? '0') === '1',
-            ($entrada['automatico'] ?? '0') === '1',
+            $automatico,
             $orden === '' ? null : (int)$orden,
-            $grados
+            $grados,
+            $conOrden
         );
 
-        return $ok
-            ? ['success' => true, 'mensaje' => $idRequisito > 0 ? 'Requisito actualizado' : 'Requisito agregado']
+        return $guardado
+            ? ['success' => true, 'mensaje' => $idRequisito > 0 ? 'Requisito actualizado' : 'Requisito agregado',
+               'id' => $guardado['id'], 'idCertificadoSD' => $guardado['idCertificadoSD']]
             : ['success' => false, 'mensaje' => 'No se pudo guardar el requisito'];
+    }
+
+    public static function EliminarCatalogoControlador($idRequisito)
+    {
+        $idRequisito = (int)$idRequisito;
+        if ($idRequisito <= 0) {
+            return ['success' => false, 'mensaje' => 'Requisito no válido'];
+        }
+        return RequisitoModelo::EliminarCatalogoModelo($idRequisito);
     }
 
     public static function CambiarEstadoControlador($idRequisito, $estado)

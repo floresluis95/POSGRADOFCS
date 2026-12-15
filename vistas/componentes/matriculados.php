@@ -1259,6 +1259,11 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
         transition: background-color .15s ease, border-color .15s ease;
     }
     .rq-item.is-entregado { background: #f3faf6; border-color: #c6e9d4; }
+    /* Requisito que se cobra: botón a su orden de pago (debajo del nombre) */
+    .rq-orden { grid-column: 1 / -1; justify-self: start; margin-left: 32px; padding: 3px 10px; font-size: 12px; font-weight: 600;
+                border: 1px solid #e0b252; border-radius: 999px; background: #fdf6e3; color: #8a5a00; cursor: pointer; }
+    .rq-orden.is-pendiente { border-color: #0f6674; background: #e6f2f4; color: #0f6674; }
+    .rq-orden:hover { background: #0f6674; border-color: #0f6674; color: #fff; }
     .rq-check { display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer; }
     .rq-check input { position: absolute; opacity: 0; pointer-events: none; }
     .rq-caja {
