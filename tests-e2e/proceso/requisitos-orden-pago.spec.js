@@ -34,10 +34,12 @@ test('crear con la pregunta del cobro, ir a sus precios y eliminarlo', async ({ 
   await expect(fila).toBeVisible({ timeout: 15_000 });
   await expect(fila.locator('.costo-certificado').first()).toBeEnabled();
   await expect(fila).toContainText('Requisito de matrícula');
-  // En la lista de otros certificados se edita desde Requisitos (sin Editar ni Eliminar propios)
+  // En la lista de otros certificados se edita desde Requisitos; Eliminar sí (nadie lo tiene)
   const enLista = page.locator('#tabla-sd-catalogo tr', { hasText: nombre.toUpperCase() });
   await expect(enLista.locator('a[href="requisitos"]')).toBeAttached();
-  await expect(enLista.locator('[data-editar-sd], [data-eliminar-sd]')).toHaveCount(0);
+  await expect(enLista.locator('[data-editar-sd]')).toHaveCount(0);
+  await expect(enLista.locator('[data-eliminar-sd]')).toBeVisible();
+  await expect(fila.locator('.cc-eliminar-fila')).toBeVisible();
 
   // En el catálogo: cobro con enlace a precios y botón Eliminar (nadie lo tiene)
   await page.goto('requisitos');
@@ -144,4 +146,36 @@ test('desde el checklist: generar la orden, pagarla y el requisito queda entrega
   await ajax(page, 'requisito.ajax.php', { accion: 'estadoCatalogo', idRequisito: String(alta.id), estado: '0' });
   expect(valor(`SELECT Activo FROM certificadosindocumento WHERE IdCertificadoSD = ${idCert}`)).toBe('0');
   sql(`DELETE FROM programacuenta WHERE ProgramaCuentaID = ${idCuenta}`);
+});
+
+test('Costos de certificados: papelera en el tarifario, nombres en MAYÚSCULAS y borrar el de un requisito', async ({ page }) => {
+  await ingresar(page, 'adm');
+  const nombre = 'Req desde costos ' + unico();
+  const alta = await ajax(page, 'requisito.ajax.php', { accion: 'guardarCatalogo', idRequisito: '0', nombre, obligatorio: '1', automatico: '0', orden: '', conOrden: '1' });
+  const idCert = String(alta.idCertificadoSD);
+
+  await page.goto('costoscertificados');
+  // Tipos fijos en MAYÚSCULAS como los demás
+  await expect(page.locator('#cuerpoCostos tr[data-fila="CALIFICACIONES"] td.cc-tipo strong')).toHaveText('CERTIFICADO DE CALIFICACIONES', { timeout: 15_000 });
+  const fila = page.locator(`#cuerpoCostos tr[data-fila="SD${idCert}"]`);
+  // Con la edición bloqueada la papelera no se ve
+  await expect(fila.locator('.cc-eliminar-fila')).toBeHidden();
+  await expect(page.locator('#textoModo')).toContainText('eliminar');
+  await page.locator('#btnModoEdicion').click();
+  await fila.locator('.cc-eliminar-fila').click();
+  await expect(page.locator('.swal2-popup')).toContainText('requisito de matrícula');
+  await page.locator('.swal2-confirm').click();
+  await expect(fila).toHaveCount(0, { timeout: 15_000 });
+  expect(valor(`SELECT COUNT(*) FROM requisito WHERE IdRequisito = ${alta.id}`)).toBe('0');
+  expect(valor(`SELECT COUNT(*) FROM certificadosindocumento WHERE IdCertificadoSD = ${idCert}`)).toBe('0');
+
+  // Si el requisito ya lo entregó alguien, no se borra (aunque se envíe a mano)
+  const otro = await ajax(page, 'requisito.ajax.php', { accion: 'guardarCatalogo', idRequisito: '0', nombre: nombre + ' B', obligatorio: '1', automatico: '0', orden: '', conOrden: '1' });
+  const idIns = valor(`SELECT MIN(idInscripcion) FROM estudianteprograma`);
+  sql(`INSERT INTO requisitoinscripcion (idInscripcion, IdRequisito, Entregado, FechaEntrega) VALUES (${idIns}, ${otro.id}, 1, '2026-12-01')`);
+  const forzado = await ajax(page, 'certificado.ajax.php', { accion: 'eliminarSinDocumento', id: String(otro.idCertificadoSD) });
+  expect(forzado.success).toBe(false);
+  expect(forzado.mensaje).toContain('entregó');
+  sql(`DELETE FROM requisitoinscripcion WHERE IdRequisito = ${otro.id}`);
+  await ajax(page, 'requisito.ajax.php', { accion: 'eliminarCatalogo', idRequisito: String(otro.id) });
 });

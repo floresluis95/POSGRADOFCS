@@ -313,13 +313,18 @@ class CertificadoModelo
     {
         $columnaOrden = self::HayOrdenCertificado() ? 'c.GeneraOrden' : '0 AS GeneraOrden';
         // IdRequisito: requisito de matrícula que se cobra con este certificado (se edita allá)
+        // RequisitoEntregados: estudiantes que ya entregaron ese requisito (0 = se puede eliminar)
+        $columnaEntregados = self::HayRequisitoLigado()
+            ? "(SELECT COUNT(*) FROM requisito r INNER JOIN requisitoinscripcion ri ON ri.IdRequisito = r.IdRequisito
+                WHERE r.IdCertificadoSD = c.IdCertificadoSD AND ri.Entregado = 1)"
+            : "0";
         $columnaRequisito = self::HayRequisitoLigado()
             ? "(SELECT MIN(r.IdRequisito) FROM requisito r WHERE r.IdCertificadoSD = c.IdCertificadoSD)"
             : "NULL";
         // Usos: cuántos pagos registrados y órdenes tiene (0 = se puede eliminar)
         $stmt = Conexion::Conectar()->prepare(
             "SELECT c.IdCertificadoSD, c.Nombre, c.Monto, $columnaOrden, c.Activo, " . self::SqlUsosSinDocumento('c.IdCertificadoSD') . " AS Usos,
-                    $columnaRequisito AS IdRequisito
+                    $columnaRequisito AS IdRequisito, $columnaEntregados AS RequisitoEntregados
              FROM certificadosindocumento c" . ($soloActivos ? " WHERE c.Activo = 1" : "") . " ORDER BY c.Nombre"
         );
         $stmt->execute();
@@ -347,11 +352,19 @@ class CertificadoModelo
     /* Nombre del requisito de matrícula ligado al certificado, o null */
     private static function RequisitoLigado(PDO $pdo, $idCertificadoSD)
     {
+        $requisito = self::DatosRequisitoLigado($pdo, $idCertificadoSD);
+        return $requisito ? $requisito['Nombre'] : null;
+    }
+
+    /* Requisito ligado: IdRequisito, Nombre y cuántos estudiantes lo entregaron; o null */
+    private static function DatosRequisitoLigado(PDO $pdo, $idCertificadoSD)
+    {
         if (!self::HayRequisitoLigado()) return null;
-        $stmt = $pdo->prepare("SELECT Nombre FROM requisito WHERE IdCertificadoSD = :id LIMIT 1");
+        $stmt = $pdo->prepare("SELECT r.IdRequisito, r.Nombre,
+                                      (SELECT COUNT(*) FROM requisitoinscripcion ri WHERE ri.IdRequisito = r.IdRequisito AND ri.Entregado = 1) AS Entregados
+                               FROM requisito r WHERE r.IdCertificadoSD = :id LIMIT 1");
         $stmt->execute([':id' => (int)$idCertificadoSD]);
-        $nombre = $stmt->fetchColumn();
-        return $nombre === false ? null : $nombre;
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
     /* Pagos + órdenes de un certificado sin documento */
@@ -405,14 +418,23 @@ class CertificadoModelo
                 return ['success' => false, 'mensaje' => 'No se puede eliminar: ya tiene ' . (int)$c['Usos'] .
                     ((int)$c['Usos'] === 1 ? ' pago u orden registrada' : ' pagos u órdenes registradas') . '. Desactívelo con Editar.'];
             }
-            $requisito = self::RequisitoLigado($pdo, $id);
-            if ($requisito !== null) {
+            // Si es el cobro de un requisito de matrícula, son un solo registro: se borra
+            // también el requisito, siempre que ningún estudiante lo haya entregado
+            $requisito = self::DatosRequisitoLigado($pdo, $id);
+            if ($requisito && (int)$requisito['Entregados'] > 0) {
                 $pdo->rollBack();
-                return ['success' => false, 'mensaje' => 'Es el cobro del requisito "' . $requisito . '": se elimina desde Catálogo de requisitos.'];
+                $n = (int)$requisito['Entregados'];
+                return ['success' => false, 'mensaje' => 'No se puede eliminar: el requisito "' . $requisito['Nombre'] . '" ya lo ' .
+                    ($n === 1 ? 'entregó 1 estudiante' : 'entregaron ' . $n . ' estudiantes') . '. Desactívelo en Catálogo de requisitos.'];
+            }
+            if ($requisito) {
+                $pdo->prepare("DELETE FROM requisitoinscripcion WHERE IdRequisito = :id")->execute([':id' => $requisito['IdRequisito']]);
+                $pdo->prepare("DELETE FROM requisitogrado WHERE IdRequisito = :id")->execute([':id' => $requisito['IdRequisito']]);
+                $pdo->prepare("DELETE FROM requisito WHERE IdRequisito = :id")->execute([':id' => $requisito['IdRequisito']]);
             }
             self::BorrarSinDocumento($pdo, $id);
             $pdo->commit();
-            return ['success' => true, 'mensaje' => 'Certificado eliminado'];
+            return ['success' => true, 'mensaje' => $requisito ? 'Certificado y requisito eliminados' : 'Certificado eliminado'];
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             error_log('EliminarSinDocumentoModelo: ' . $e->getMessage());

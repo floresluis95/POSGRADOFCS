@@ -114,6 +114,7 @@
   .cc-btn-editar { white-space: nowrap; font-size: 12px; font-weight: 600; border: 1px solid var(--cc-borde); background: #fff; border-radius: 8px; padding: 4px 10px; color: #1f2937; }
   .cc-btn-editar:hover { border-color: var(--cc-azul); color: var(--cc-azul); }
   .cc-btn-eliminar { color: #b91c1c; }
+  .cc-eliminar-fila { display: block; margin-top: 4px; font-size: 11.5px; padding: 2px 8px; }
   .cc-btn-eliminar:hover { border-color: #dc2626; background: #dc2626; color: #fff; }
 
   @media (max-width: 767.98px) {
@@ -340,7 +341,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('.costo-certificado, .req-titulacion, #sdc-nombre, #sdc-cobro, #sdc-activo').prop('disabled', !modoEdicion);
         $('#textoModo').html(modoEdicion
             ? '<i class="fas fa-pen"></i> Edición activa: los cambios de precio se guardan con Guardar; las casillas de titulación, al marcarlas.'
-            : '<i class="fas fa-lock"></i> Edición bloqueada: solo puede ver los precios y requisitos.');
+            : '<i class="fas fa-lock"></i> Edición bloqueada: solo puede ver los precios y requisitos. Para cambiar precios o <strong>eliminar</strong> un certificado, pulse Activar edición.');
         $('#btnModoEdicion').html(modoEdicion ? '<i class="fas fa-lock"></i> Bloquear edición' : '<i class="fas fa-pen"></i> Activar edición');
     }
     function bloquear() {
@@ -427,7 +428,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function cargarCostos() {
         return $.post('ajax/autoridad.ajax.php', { accion: 'obtenerCostosCertificados' }, function (resp) {
             if (!resp || !resp.success) return;
-            tipos = resp.tipos;
+            // Todos los nombres en MAYÚSCULAS, como los otros certificados
+            tipos = {};
+            Object.keys(resp.tipos || {}).forEach(function (t) { tipos[t] = String(resp.tipos[t]).toUpperCase(); });
             grados = resp.grados;
 
             var $cab = $('#cabCostos').html('<th>Certificado</th>');
@@ -474,14 +477,19 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             otrosCat.forEach(function (c) {
                 var tipo = 'SD' + c.IdCertificadoSD;
-                tipos[tipo] = c.Nombre;
+                tipos[tipo] = String(c.Nombre).toUpperCase();
                 var conOrden = Number(c.GeneraOrden) === 1;
                 var $detalle = $('<small></small>')
                     .append($('<span class="cc-cobro"></span>').addClass(conOrden ? 'con-orden' : 'sin-orden')
                         .text(conOrden ? 'Con orden de pago' : 'Solo registrar el pago'))
                     .append(c.IdRequisito ? ' <span class="cc-cobro es-requisito">Requisito de matrícula</span>' : '')
                     .append(Number(c.Activo) === 1 ? '' : ' <span class="cc-estado inactivo">Inactivo</span>');
-                $cuerpo.append(filaPrecio(tipo, 'SD:' + c.IdCertificadoSD, $detalle, c.Precios));
+                var $filaSD = filaPrecio(tipo, 'SD:' + c.IdCertificadoSD, $detalle, c.Precios);
+                // Papelera en la misma fila (solo con la edición activa y si nadie lo tiene)
+                if (sePuedeEliminar(c)) {
+                    $filaSD.find('td.cc-tipo').append('<button type="button" class="cc-btn-editar cc-btn-eliminar cc-eliminar-fila" data-eliminar-sd="' + c.IdCertificadoSD + '" title="Ningún estudiante lo tiene: se puede borrar"><i class="fas fa-trash-alt"></i> Eliminar</button>');
+                }
+                $cuerpo.append($filaSD);
             });
 
             actualizarBotonesFila();
@@ -604,20 +612,29 @@ document.addEventListener('DOMContentLoaded', function () {
         otros.forEach(function (c) {
             var conOrden = Number(c.GeneraOrden) === 1;
             $cuerpo.append($('<tr></tr>')
-                .append($('<td></td>').append($('<strong></strong>').text(c.Nombre)))
+                .append($('<td></td>').append($('<strong></strong>').text(String(c.Nombre).toUpperCase())))
                 .append('<td><span class="cc-cobro ' + (conOrden ? 'con-orden">Con orden de pago' : 'sin-orden">Solo registrar el pago') + '</span>' +
                     (c.IdRequisito ? ' <span class="cc-cobro es-requisito" title="Es el cobro de un requisito del Catálogo de requisitos">Requisito de matrícula</span>' : '') + '</td>')
                 .append('<td><span class="cc-estado ' + (Number(c.Activo) ? 'activo">Activo' : 'inactivo">Inactivo') + '</span></td>')
                 .append(c.IdRequisito
                     // Nombre, cobro, estado y borrado se manejan desde el requisito (un solo registro)
-                    ? '<td class="text-right pr-4 text-nowrap"><a class="cc-btn-editar" href="requisitos" title="Su nombre, cobro y estado se cambian en Catálogo de requisitos; aquí solo su precio"><i class="fas fa-clipboard-check"></i> Editar en Requisitos</a></td>'
+                    ? '<td class="text-right pr-4 text-nowrap"><a class="cc-btn-editar" href="requisitos" title="Su nombre, cobro y estado se cambian en Catálogo de requisitos; aquí solo su precio"><i class="fas fa-clipboard-check"></i> Editar en Requisitos</a>' + botonEliminar(c) + '</td>'
                     : '<td class="text-right pr-4 text-nowrap"><button type="button" class="cc-btn-editar" data-editar-sd="' + c.IdCertificadoSD + '"><i class="fas fa-pen"></i> Editar</button>' +
                     // Eliminar solo si ningún estudiante lo tiene (ni pago ni orden); si no, se desactiva
-                    (Number(c.Usos) === 0
-                        ? ' <button type="button" class="cc-btn-editar cc-btn-eliminar" data-eliminar-sd="' + c.IdCertificadoSD + '" title="Ningún estudiante lo tiene: se puede borrar"><i class="fas fa-trash-alt"></i> Eliminar</button>'
-                        : '') +
+                    botonEliminar(c) +
                     '</td>'));
         });
+    }
+
+    // Se puede borrar si ningún estudiante lo tiene: sin pagos ni órdenes y, si es el cobro
+    // de un requisito, sin entregas de ese requisito (el servidor lo vuelve a comprobar)
+    function sePuedeEliminar(c) {
+        return Number(c.Usos) === 0 && Number(c.RequisitoEntregados || 0) === 0;
+    }
+    function botonEliminar(c) {
+        return sePuedeEliminar(c)
+            ? ' <button type="button" class="cc-btn-editar cc-btn-eliminar" data-eliminar-sd="' + c.IdCertificadoSD + '" title="Ningún estudiante lo tiene: se puede borrar"><i class="fas fa-trash-alt"></i> Eliminar</button>'
+            : '';
     }
 
     // Tarifario y lista se dibujan con los mismos datos
@@ -647,7 +664,7 @@ document.addEventListener('DOMContentLoaded', function () {
     $('#sdc-cancelar').on('click', limpiarOtro);
 
     // Eliminar un certificado que ningún estudiante tiene (el servidor lo vuelve a comprobar)
-    $('#tabla-sd-catalogo').on('click', '[data-eliminar-sd]', function () {
+    $(document).on('click', '[data-eliminar-sd]', function () {
         var id = String($(this).data('eliminar-sd'));
         var c = otros.filter(function (x) { return String(x.IdCertificadoSD) === id; })[0];
         if (!c) return;
@@ -659,7 +676,8 @@ document.addEventListener('DOMContentLoaded', function () {
         Swal.fire({
             type: 'warning',
             title: '¿Eliminar este certificado?',
-            html: '<strong>' + esc(c.Nombre) + '</strong><br><span style="font-size:13px;">Ningún estudiante lo tiene. Se borran también sus precios por grado y su marca de Titulación. No se puede deshacer.</span>',
+            html: '<strong>' + esc(String(c.Nombre).toUpperCase()) + '</strong><br><span style="font-size:13px;">Ningún estudiante lo tiene. Se borran también sus precios por grado y su marca de Titulación' +
+                (c.IdRequisito ? ', y su <strong>requisito de matrícula</strong> (son un solo registro)' : '') + '. No se puede deshacer.</span>',
             showCancelButton: true,
             confirmButtonText: 'Sí, eliminar',
             cancelButtonText: 'Cancelar',
