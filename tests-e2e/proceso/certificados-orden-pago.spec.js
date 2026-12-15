@@ -105,3 +105,49 @@ test('orden, voucher y registro del certificado desde Gestión de pagos', async 
   }, { fotoVoucher: IMAGEN_VOUCHER });
   expect(otraVez.success).toBe(false);
 });
+
+test('cada certificado usa su propia cuenta del programa; si no hay, la de CERTIFICADOS', async ({ page }) => {
+  await ingresar(page, 'adm');
+  const u = unico();
+  const propio = (await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: 'CUENTA PROPIA ' + u, generaOrden: '1', activo: '1' })).id;
+  const sinCuenta = (await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: 'SIN CUENTA ' + u, generaOrden: '1', activo: '1' })).id;
+  // Cuenta registrada a mano en Programas, escrita sin espacios (como PROBIBLIOTECA)
+  const numeroPropio = '81' + String(u).slice(-6);
+  sql(`INSERT INTO programacuenta (ProgramaID, TipoCuenta, NumeroCuenta, Banco, Principal, Estado)
+       VALUES (${PROGRAMA_ID}, 'CUENTAPROPIA${u}', '${numeroPropio}', 'PRUEBA', 1, 1)`);
+  const idPropia = valor(`SELECT ProgramaCuentaID FROM programacuenta WHERE NumeroCuenta = '${numeroPropio}'`);
+  sql(`INSERT INTO programacuenta (ProgramaID, TipoCuenta, NumeroCuenta, Banco, Principal, Estado)
+       VALUES (${PROGRAMA_ID}, 'CERTIFICADOS', '82${String(u).slice(-6)}', 'PRUEBA', 1, 1)`);
+  const idGeneral = valor(`SELECT MAX(ProgramaCuentaID) FROM programacuenta WHERE ProgramaID = ${PROGRAMA_ID} AND TipoCuenta = 'CERTIFICADOS'`);
+
+  // En Programas > Cuentas, los certificados con orden se sugieren como tipo de cuenta
+  const tipos = await page.request.post('ajax/programacuenta.ajax.php', { form: { accion: 'listarTiposHtml' } });
+  expect(await tipos.text()).toContain('SIN CUENTA ' + u);
+
+  const inscrito = await estudianteInscrito(page);
+  await page.goto('matriculados');
+  const ci = String(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${inscrito.estudianteID}`));
+  await page.locator('input[type="search"]').first().fill(ci);
+  await expect(page.locator(`.btn-gestionar-pagos[data-idinscripcion="${inscrito.idInscripcion}"]`).first()).toBeAttached({ timeout: 15_000 });
+  await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
+  const modal = page.locator('#modalInscribirModulo');
+  await modal.locator('#tab-certificado-link').click();
+  await expect(modal.locator('#ceCertificado')).toBeVisible({ timeout: 15_000 });
+
+  await modal.locator('#ceCertificado').selectOption(String(propio));
+  await expect(modal.locator('#ceCuentaPago')).toHaveValue(idPropia, { timeout: 10_000 });
+  await expect(modal.locator('#ceAyudaCuenta')).toContainText('de este programa');
+  await modal.locator('#ceCertificado').selectOption(String(sinCuenta));
+  await expect(modal.locator('#ceCuentaPago')).toHaveValue(idGeneral, { timeout: 10_000 });
+  await expect(modal.locator('#ceAyudaCuenta')).toContainText('se usa la de CERTIFICADOS');
+
+  // El servidor no acepta la cuenta propia de otro certificado
+  const base = { accion: 'registrarOrden', estudianteID: String(inscrito.estudianteID), idinscripcion: String(inscrito.idInscripcion),
+    programaID: String(PROGRAMA_ID), montoTotal: '10', firma: 'PRUEBA', nombreFactura: 'PRUEBA', nitCiFactura: '1' };
+  const mal = await ajax(page, 'pagocertificado.ajax.php', { ...base, idCertificadoSD: String(sinCuenta), programaCuentaID: idPropia });
+  expect(mal.success).toBe(false);
+  expect(mal.mensaje).toContain('no es válida');
+
+  sql(`DELETE FROM programacuenta WHERE ProgramaCuentaID IN (${idPropia}, ${idGeneral})`);
+  sql(`UPDATE certificadosindocumento SET Activo = 0 WHERE IdCertificadoSD IN (${propio}, ${sinCuenta})`);
+});

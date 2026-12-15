@@ -49,7 +49,9 @@ class ProgramaCuentaModelo
             $stmt = Conexion::Conectar()->prepare(
                 "SELECT ProgramaCuentaID, TipoCuenta, NumeroCuenta, Banco, Principal
                  FROM programacuenta
-                 WHERE ProgramaID = :programaID AND TipoCuenta = :tipoCuenta AND Estado = 1
+                 WHERE ProgramaID = :programaID AND Estado = 1
+                   -- sin importar espacios: la cuenta PROBIBLIOTECA es la del certificado PRO BIBLIOTECA
+                   AND REPLACE(TipoCuenta, ' ', '') = REPLACE(:tipoCuenta, ' ', '')
                  ORDER BY Principal DESC, NumeroCuenta ASC"
             );
             $stmt->bindParam(":programaID", $programaID, PDO::PARAM_INT);
@@ -80,7 +82,24 @@ class ProgramaCuentaModelo
             );
             $stmt->execute();
             $usados = $stmt->fetchAll(PDO::FETCH_COLUMN);
-            return array_values(array_unique(array_merge($canonicos, $usados)));
+            // Certificados que se cobran con orden de pago: cada uno puede tener su propia cuenta
+            // (tipo = nombre del certificado). Sin la migración 49 no hay columna GeneraOrden.
+            $certificados = [];
+            try {
+                $certificados = Conexion::Conectar()->query(
+                    "SELECT UPPER(Nombre) FROM certificadosindocumento WHERE GeneraOrden = 1 AND Activo = 1 ORDER BY Nombre"
+                )->fetchAll(PDO::FETCH_COLUMN);
+            } catch (PDOException $e) {
+                $certificados = [];
+            }
+            $tipos = array_merge($canonicos, $usados);
+            $sinEspacios = array_map(function ($t) { return str_replace(' ', '', mb_strtoupper($t, 'UTF-8')); }, $tipos);
+            foreach ($certificados as $nombre) {
+                if (!in_array(str_replace(' ', '', $nombre), $sinEspacios, true)) {
+                    $tipos[] = $nombre;
+                }
+            }
+            return array_values(array_unique($tipos));
         } catch (PDOException $e) {
             error_log("Error en ListarTiposUsadosModelo: " . $e->getMessage());
             return $canonicos;

@@ -125,6 +125,7 @@ $(document).ready(function() {
                             '<div class="col-md-6 form-group">' +
                                 '<label class="gp-label" for="ceCuentaPago">Cuenta de depósito</label>' +
                                 '<select class="form-control" id="ceCuentaPago"><option value="">Cargando cuentas...</option></select>' +
+                                '<small class="cl-ayuda" id="ceAyudaCuenta"></small>' +
                             '</div>' +
                         '</div>' +
                     '</div>' +
@@ -177,8 +178,7 @@ $(document).ready(function() {
             '</div>';
 
         $('#certificadoContenido').html(html);
-        $('#ceCertificado').trigger('change');
-        cargarCuentas();
+        $('#ceCertificado').trigger('change'); // también carga las cuentas del certificado
         cargarFirmantes();
     }
 
@@ -192,6 +192,7 @@ $(document).ready(function() {
             : (conPrecio
                 ? 'Precio del grado del programa (Costos de certificados); se puede ajustar'
                 : '<span style="color:#b7791f;">Sin precio para este grado en Costos de certificados: escríbalo</span>'));
+        cargarCuentas();
     });
 
     // Con orden pendiente: franja con la orden y debajo el voucher que la confirma
@@ -292,17 +293,43 @@ $(document).ready(function() {
     }
 
     // Cuentas CERTIFICADOS del programa; si no hay, se registra aquí mismo (cuenta-rapida.js)
-    function cargarCuentas() {
-        $.ajax({
+    // Cada certificado puede tener su propia cuenta en el programa (Programas > Cuentas, tipo =
+    // nombre del certificado, ej. PRO BIBLIOTECA); si el programa no la tiene, se usa CERTIFICADOS.
+    let ceCuentasPedido = 0;
+    function opcionesCuenta(tipo) {
+        return $.ajax({
             url: 'ajax/programacuenta.ajax.php',
             type: 'POST',
-            data: { accion: 'listarOptionsHtml', ProgramaID: ceContexto.programaID, TipoCuenta: 'CERTIFICADOS' },
-            success: function(html) {
-                $('#ceCuentaPago').html(html);
-                if (window.CuentaRapida) CuentaRapida.preparar('#ceCuentaPago', ceContexto.programaID, 'CERTIFICADOS');
-            },
-            error: function() { $('#ceCuentaPago').html('<option value="">No se pudieron cargar las cuentas</option>'); }
+            data: { accion: 'listarOptionsHtml', ProgramaID: ceContexto.programaID, TipoCuenta: tipo }
         });
+    }
+    function conCuentas(html) {
+        return $('<select>' + html + '</select>').find('option').filter(function() { return this.value !== ''; }).length > 0;
+    }
+    function cargarCuentas() {
+        const pedido = ++ceCuentasPedido;
+        const nombreCert = $('#ceCertificado').val() ? $('#ceCertificado option:selected').text().trim().toUpperCase() : '';
+        const mostrar = function(html, tipoRegistro, ayuda) {
+            if (pedido !== ceCuentasPedido) return; // se eligió otro certificado mientras cargaba
+            $('#ceCuentaPago').html(html);
+            $('#ceAyudaCuenta').html(ayuda);
+            if (window.CuentaRapida) CuentaRapida.preparar('#ceCuentaPago', ceContexto.programaID, tipoRegistro);
+        };
+        const general = function(ayuda) {
+            opcionesCuenta('CERTIFICADOS').done(function(html) {
+                // Sin ninguna cuenta: se registra la propia del certificado
+                const hay = conCuentas(html);
+                mostrar(html, hay || !nombreCert ? 'CERTIFICADOS' : nombreCert, hay ? ayuda : '');
+            }).fail(function() { $('#ceCuentaPago').html('<option value="">No se pudieron cargar las cuentas</option>'); });
+        };
+        if (!nombreCert) { general(''); return; }
+        opcionesCuenta(nombreCert).done(function(html) {
+            if (conCuentas(html)) {
+                mostrar(html, nombreCert, 'Cuenta de ' + escapar(nombreCert) + ' de este programa');
+            } else {
+                general('Este programa no tiene cuenta propia de ' + escapar(nombreCert) + ': se usa la de CERTIFICADOS');
+            }
+        }).fail(function() { general(''); });
     }
 
     // Mismos firmantes que cuotas y clínicas; se preselecciona la última firma usada
@@ -348,7 +375,7 @@ $(document).ready(function() {
         const faltan = [];
         if (!idCertificado) faltan.push('el certificado');
         if (!monto || monto <= 0) faltan.push('el monto');
-        if (!$('#ceCuentaPago').val()) faltan.push('la cuenta de depósito (CERTIFICADOS)');
+        if (!$('#ceCuentaPago').val()) faltan.push('la cuenta de depósito');
         if (!firma) faltan.push('el responsable de la firma');
         if (!($('#ceNombreFactura').val() || '').trim()) faltan.push('a nombre de quién sale la factura');
         if (!($('#ceNitCiFactura').val() || '').trim()) faltan.push('el NIT / C.I. de la factura');

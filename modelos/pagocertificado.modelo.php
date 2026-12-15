@@ -123,27 +123,26 @@ class PagoCertificadoModelo
                 return ['estado' => 'validacion', 'mensaje' => 'Elija un certificado que se cobre con orden de pago'];
             }
 
-            // La cuenta: una CERTIFICADOS activa de este programa (la elegida o la principal)
+            // La cuenta: la del propio certificado en este programa (tipo = nombre del certificado,
+            // sin importar espacios: PRO BIBLIOTECA = PROBIBLIOTECA) o, si no tiene, una CERTIFICADOS
+            $condicionTipo = "(REPLACE(TipoCuenta, ' ', '') = REPLACE(:tipoCert, ' ', '') OR TipoCuenta = :tipo)";
+            $parametrosTipo = [':tipoCert' => $nombreCertificado, ':tipo' => self::TIPO_CUENTA, ':programaID' => $datos['ProgramaID']];
             if (!empty($datos['ProgramaCuentaID'])) {
                 $stmtCuenta = $pdo->prepare(
                     "SELECT 1 FROM programacuenta
-                     WHERE ProgramaCuentaID = :id AND ProgramaID = :programaID AND TipoCuenta = :tipo AND Estado = 1"
+                     WHERE ProgramaCuentaID = :id AND ProgramaID = :programaID AND $condicionTipo AND Estado = 1"
                 );
-                $stmtCuenta->execute([
-                    ':id' => $datos['ProgramaCuentaID'],
-                    ':programaID' => $datos['ProgramaID'],
-                    ':tipo' => self::TIPO_CUENTA,
-                ]);
+                $stmtCuenta->execute([':id' => $datos['ProgramaCuentaID']] + $parametrosTipo);
                 if (!$stmtCuenta->fetchColumn()) {
-                    return ['estado' => 'validacion', 'mensaje' => 'La cuenta seleccionada no es válida para este programa'];
+                    return ['estado' => 'validacion', 'mensaje' => 'La cuenta seleccionada no es válida para este certificado en este programa'];
                 }
             } else {
                 $stmtCuenta = $pdo->prepare(
-                    "SELECT 1 FROM programacuenta WHERE ProgramaID = :programaID AND TipoCuenta = :tipo AND Estado = 1 LIMIT 1"
+                    "SELECT 1 FROM programacuenta WHERE ProgramaID = :programaID AND $condicionTipo AND Estado = 1 LIMIT 1"
                 );
-                $stmtCuenta->execute([':programaID' => $datos['ProgramaID'], ':tipo' => self::TIPO_CUENTA]);
+                $stmtCuenta->execute($parametrosTipo);
                 if (!$stmtCuenta->fetchColumn()) {
-                    return ['estado' => 'validacion', 'mensaje' => 'El programa no tiene una cuenta de CERTIFICADOS. Regístrela con el enlace bajo "Cuenta de depósito"'];
+                    return ['estado' => 'validacion', 'mensaje' => 'El programa no tiene cuenta para ' . $nombreCertificado . ' ni de CERTIFICADOS. Regístrela en Programas > Cuentas o con el enlace bajo "Cuenta de depósito"'];
                 }
             }
 
