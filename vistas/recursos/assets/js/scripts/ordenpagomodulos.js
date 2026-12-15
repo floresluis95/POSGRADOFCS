@@ -132,6 +132,7 @@ $(document).ready(function() {
                     '</div>' +
                     '<div class="op-pie">' +
                         '<button type="button" class="btn btn-link text-danger btn-abrir-anular" id="btnAnularOrdenCuota" data-caja="#cajaAnularCuota">Anular orden</button>' +
+                        window.botonEliminarOrden('#cajaEliminarCuota') +
                         // El estudiante pagó pero perdió el voucher: se aparta para poder generar la siguiente
                         '<button type="button" class="btn btn-link mr-auto btn-abrir-extraviado" data-caja="#cajaExtraviadoCuota">Voucher por validar</button>' +
                         '<button type="button" class="btn btn-outline-secondary" id="btnReimprimirOrdenCuota" ' +
@@ -144,6 +145,7 @@ $(document).ready(function() {
                         '<button type="button" class="btn btn-primary btn-ir-cuotas-programa">Registrar voucher</button>' +
                     '</div>' +
                     window.cajaAnularOrden('cajaAnularCuota', orden.IdOrdenPago) +
+                    window.cajaEliminarOrden('cajaEliminarCuota', orden.IdOrdenPago, 'cajaAnularCuota') +
                     window.cajaVoucherExtraviado('cajaExtraviadoCuota', orden.IdOrdenPago) +
                 '</div>'
             );
@@ -238,6 +240,16 @@ $(document).ready(function() {
                                 '</div>' +
                             '</div>' +
                         '</div>' +
+                        // Factura a la vista (antes plegada): viene con los datos del estudiante y
+                        // se puede poner a nombre de otra persona o empresa
+                        '<div class="col-md-6 form-group">' +
+                            '<label class="gp-label" for="opNombreFactura">Factura a nombre de <span class="gp-req">*</span></label>' +
+                            '<input type="text" class="form-control" id="opNombreFactura" maxlength="200" placeholder="Nombre o razón social" value="' + esc(opContexto.estudianteNombre || '') + '">' +
+                        '</div>' +
+                        '<div class="col-md-6 form-group">' +
+                            '<label class="gp-label" for="opNitCiFactura">NIT / C.I. <span class="gp-req">*</span></label>' +
+                            '<input type="text" class="form-control" id="opNitCiFactura" maxlength="50" placeholder="NIT o C.I." value="' + esc(opContexto.estudianteCi || '') + '">' +
+                        '</div>' +
                     '</div>' +
 
                     // Fechas, factura y módulos ya vienen llenos; solo se abren para cambiarlos
@@ -255,18 +267,6 @@ $(document).ready(function() {
                             '<div class="col-md-6 form-group mb-0">' +
                                 '<label class="gp-label" for="opFechaVencimiento">Fecha límite</label>' +
                                 '<input type="date" class="form-control" id="opFechaVencimiento" value="' + fechaPorDefectoVencimiento() + '">' +
-                            '</div>' +
-                        '</div>') +
-                    plegable('Factura', 'opFacturaResumen',
-                        esc(opContexto.estudianteNombre || '') + ' &middot; ' + esc(opContexto.estudianteCi || ''), 'opFacturaCuerpo',
-                        '<div class="row">' +
-                            '<div class="col-md-7 form-group mb-md-0">' +
-                                '<label class="gp-label" for="opNombreFactura">Nombre / Razón social</label>' +
-                                '<input type="text" class="form-control" id="opNombreFactura" value="' + esc(opContexto.estudianteNombre || '') + '">' +
-                            '</div>' +
-                            '<div class="col-md-5 form-group mb-0">' +
-                                '<label class="gp-label" for="opNitCiFactura">NIT / C.I.</label>' +
-                                '<input type="text" class="form-control" id="opNitCiFactura" value="' + esc(opContexto.estudianteCi || '') + '">' +
                             '</div>' +
                         '</div>') +
                     // Solo para control: no cambia el monto ni la orden impresa
@@ -320,12 +320,6 @@ $(document).ready(function() {
     }
     $(document).on('change input', '#opFechaOrden, #opFechaVencimiento', function() {
         $('#opFechasResumen').html(resumenFechas($('#opFechaOrden').val(), $('#opFechaVencimiento').val()));
-    });
-
-    // El resumen de la factura sigue lo que se escribe
-    $(document).on('input', '#opNombreFactura, #opNitCiFactura', function() {
-        const esc = function(t) { return $('<div>').text(t).html(); };
-        $('#opFacturaResumen').html(esc(($('#opNombreFactura').val() || '').trim() || '—') + ' &middot; ' + esc(($('#opNitCiFactura').val() || '').trim() || '—'));
     });
 
     // El resumen de módulos sigue las casillas marcadas
@@ -529,6 +523,11 @@ $(document).ready(function() {
             Swal.fire({ icon: 'warning', title: 'Atención', text: 'Ingrese un monto válido para la cuota' });
             return;
         }
+        if (!nombreFactura || !nitCiFactura) {
+            Swal.fire({ type: 'warning', title: 'Atención', text: 'Escriba a nombre de quién sale la factura y su NIT / C.I.' });
+            $(!nombreFactura ? '#opNombreFactura' : '#opNitCiFactura').trigger('focus');
+            return;
+        }
         if (!fechaOrden || fechaOrden > fechaHoy()) {
             Swal.fire({ icon: 'warning', title: 'Atención', text: 'Ingrese una fecha de orden válida (no puede ser posterior a hoy)' });
             return;
@@ -700,6 +699,54 @@ $(document).ready(function() {
             '</div>' +
         '</div>';
     };
+
+    // Botón "Eliminar" (solo ADM): borra de la base la orden que aún no se validó (no
+    // queda como anulada). Misma caja en línea; al terminar recarga la pestaña con el
+    // mismo evento que "Anular orden" (idRecarga = id de la caja de anular de esa pestaña).
+    window.botonEliminarOrden = function(selectorCaja) {
+        if (!window.esAdminOrdenes) return '';
+        return '<button type="button" class="btn btn-link text-danger btn-abrir-anular btn-abrir-eliminar" data-caja="' + selectorCaja + '" ' +
+            'title="Borrar la orden por completo (aún no se validó)"><i class="fa fa-trash-alt"></i> Eliminar</button>';
+    };
+    window.cajaEliminarOrden = function(idCaja, idOrdenPago, idRecarga) {
+        if (!window.esAdminOrdenes) return '';
+        return '<div class="vx-caja vx-caja-anular vx-caja-eliminar" id="' + idCaja + '" style="display:none;">' +
+            '<div class="vx-caja-cab"><i class="fa fa-trash-alt"></i> Eliminar orden</div>' +
+            '<div class="vx-caja-cuerpo">' +
+                '<div class="vx-nota">La orden se <strong>borra por completo</strong> (no queda como anulada) y no se puede deshacer. ' +
+                    'Si el estudiante ya pagó con esta orden, no la elimine: registre el voucher.</div>' +
+                '<div class="vx-aviso" style="display:none;"></div>' +
+                '<div class="vx-pie">' +
+                    '<button type="button" class="btn btn-sm btn-outline-secondary btn-cerrar-anular">Cancelar</button>' +
+                    '<button type="button" class="btn btn-sm btn-danger btn-confirmar-eliminar" data-id="' + idOrdenPago + '" data-recarga="' + idRecarga + '">Sí, eliminar</button>' +
+                '</div>' +
+            '</div>' +
+        '</div>';
+    };
+    $(document).on('click', '.btn-confirmar-eliminar', function() {
+        const $btn = $(this);
+        const $caja = $btn.closest('.vx-caja');
+        const $aviso = $caja.find('.vx-aviso').hide();
+        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Eliminando...');
+        $.ajax({
+            url: 'ajax/ordenpago.ajax.php',
+            type: 'POST',
+            dataType: 'json',
+            data: { accion: 'eliminarOrdenPendiente', idOrdenPago: $btn.data('id') },
+            success: function(resp) {
+                if (!resp.success) {
+                    $aviso.text(resp.mensaje || 'No se pudo eliminar la orden').show();
+                    $btn.prop('disabled', false).html('Sí, eliminar');
+                    return;
+                }
+                $(document).trigger('orden-anulada', [$btn.data('recarga')]);
+            },
+            error: function() {
+                $aviso.text('No se pudo eliminar la orden').show();
+                $btn.prop('disabled', false).html('Sí, eliminar');
+            }
+        });
+    });
 
     // Abrir una caja (anular o voucher por validar) cierra la otra
     $(document).on('click', '.btn-abrir-anular', function() {

@@ -74,6 +74,65 @@ class OrdenPagoModelos
     }
 
     /**
+     * Eliminar DE VERDAD (DELETE) una orden de cuota o de clínica que todavía no se
+     * validó: solo PENDIENTE (incluye las vencidas, que siguen PENDIENTE con la fecha
+     * pasada) y sin ningún pago ligado. No toca EXTRAVIADO (el estudiante ya pagó) ni
+     * CONFIRMADO/ANULADO. Los módulos que cubría (ordenpagomodulo) se borran con ella.
+     * Solo ADM (lo controla ordenpago.ajax.php). Queda una línea en el log de PHP.
+     * @param int $idOrdenPago
+     * @param string|null $responsable
+     * @return array ['status' => 'exitoso'|'error', 'mensaje' => string]
+     */
+    public static function EliminarOrdenPendienteModelo($idOrdenPago, $responsable = null)
+    {
+        $pdo = Conexion::Conectar();
+        try {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare(
+                "SELECT IdOrdenPago, NumeroOrden, Observaciones, MontoFinal, EstudianteID
+                 FROM ordenpago
+                 WHERE IdOrdenPago = :id AND Estado = 'PENDIENTE'
+                 AND Observaciones IN ('CUOTA PROGRAMA', 'CLINICA')
+                 FOR UPDATE"
+            );
+            $stmt->execute([':id' => (int)$idOrdenPago]);
+            $orden = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$orden) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'La orden ya no está pendiente (fue validada, anulada o eliminada) o no es de cuota ni de clínica'];
+            }
+
+            // Seguridad: si por algún motivo ya tiene un pago registrado, no se borra
+            $stmt = $pdo->prepare(
+                "SELECT (SELECT COUNT(*) FROM pagomodulo WHERE IdOrdenPago = :id1)
+                      + (SELECT COUNT(*) FROM pagoclinica WHERE IdOrdenPago = :id2)"
+            );
+            $stmt->execute([':id1' => (int)$idOrdenPago, ':id2' => (int)$idOrdenPago]);
+            if ((int)$stmt->fetchColumn() > 0) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'La orden ya tiene un pago registrado: no se puede eliminar'];
+            }
+
+            $pdo->prepare("DELETE FROM ordenpagomodulo WHERE IdOrdenPago = :id")->execute([':id' => (int)$idOrdenPago]);
+            $pdo->prepare("DELETE FROM ordenpago WHERE IdOrdenPago = :id AND Estado = 'PENDIENTE'")->execute([':id' => (int)$idOrdenPago]);
+            $pdo->commit();
+
+            error_log(sprintf(
+                'Orden de pago ELIMINADA: Id %d, N° %s, %s, Bs. %s, EstudianteID %s, por %s',
+                $orden['IdOrdenPago'], $orden['NumeroOrden'], $orden['Observaciones'],
+                $orden['MontoFinal'], $orden['EstudianteID'], $responsable ?: '-'
+            ));
+            return ['status' => 'exitoso', 'mensaje' => 'Orden eliminada'];
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log("Error en EliminarOrdenPendienteModelo: " . $e->getMessage());
+            return ['status' => 'error', 'mensaje' => 'No se pudo eliminar la orden'];
+        }
+    }
+
+    /**
      * FechaGeneracion de una orden nueva (matrícula o cuota) a partir de la fecha del
      * formulario (Y-m-d). Por defecto es hoy; con la casilla "Modificar fecha" se puede
      * poner otra, pero nunca una fecha futura. Se le añade la hora actual para que las

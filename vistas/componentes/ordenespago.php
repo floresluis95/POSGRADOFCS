@@ -281,6 +281,13 @@
             color: #1e3c72; background: #fff; font-size: 0.8rem; font-weight: 600; cursor: pointer;
         }
         .op-extraviado:hover { background: #eef2f9; }
+        /* Eliminar (solo ADM, cuota/clínica pendiente): destructivo, siempre rojo */
+        .op-eliminar {
+            display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+            padding: 5px 12px; border-radius: 20px; border: 1px solid #dc2626;
+            color: #dc2626; background: #fff; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+        }
+        .op-eliminar:hover, .op-eliminar:focus { background: #dc2626 !important; border-color: #dc2626 !important; color: #fff !important; }
         .op-estado-extraviado { background: #eef2f9; color: #1e3c72; }
         .op-c-extraviado { border-left-color: #1e3c72; }
         .op-motivo { max-width: 180px; margin: 4px auto 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -335,5 +342,7 @@
         </div>
     </div>
 
+    <!-- Solo el ADM ve el botón "Eliminar" de las cuotas/clínicas pendientes -->
+    <script>window.esAdminOrdenes = <?php echo (($_SESSION['Tipo'] ?? '') === 'ADM') ? 'true' : 'false'; ?>;</script>
     <script src="vistas/recursos/assets/js/scripts/ordenespago.js?v=<?php echo time(); ?>"></script>
 </body>

@@ -142,22 +142,18 @@ $(document).ready(function() {
                         '</div>' +
                     '</div>' +
 
-                    // Factura: ya viene llena con los datos del estudiante; solo se abre para cambiarla
-                    '<div class="op-plegable">' +
-                        '<button type="button" class="op-plegable-cab" data-target="#clFacturaCuerpo">' +
-                            '<span>Factura: <strong id="clFacturaResumen">' + escapar(clContexto.estudianteNombre) + ' &middot; ' + escapar(clContexto.estudianteCi) + '</strong></span>' +
-                            '<span class="op-plegable-accion">Cambiar</span>' +
-                        '</button>' +
-                        '<div class="op-plegable-cuerpo" id="clFacturaCuerpo" style="display:none;">' +
-                            '<div class="row">' +
-                                '<div class="col-md-7 form-group mb-md-0">' +
-                                    '<label class="gp-label" for="clNombreFactura">Nombre / Razón social</label>' +
-                                    '<input type="text" class="form-control" id="clNombreFactura" value="' + escapar(clContexto.estudianteNombre) + '">' +
-                                '</div>' +
-                                '<div class="col-md-5 form-group mb-0">' +
-                                    '<label class="gp-label" for="clNitCiFactura">NIT / C.I.</label>' +
-                                    '<input type="text" class="form-control" id="clNitCiFactura" value="' + escapar(clContexto.estudianteCi) + '">' +
-                                '</div>' +
+                    // Factura a la vista (antes plegada): viene con los datos del estudiante y se
+                    // puede poner a nombre de otra persona o empresa
+                    '<div class="cl-paso">' +
+                        '<div class="cl-paso-titulo"><span class="cl-paso-num">4</span> Factura</div>' +
+                        '<div class="row">' +
+                            '<div class="col-md-7 form-group">' +
+                                '<label class="gp-label" for="clNombreFactura">Factura a nombre de <span class="gp-req">*</span></label>' +
+                                '<input type="text" class="form-control" id="clNombreFactura" maxlength="200" placeholder="Nombre o razón social" value="' + escapar(clContexto.estudianteNombre) + '">' +
+                            '</div>' +
+                            '<div class="col-md-5 form-group">' +
+                                '<label class="gp-label" for="clNitCiFactura">NIT / C.I. <span class="gp-req">*</span></label>' +
+                                '<input type="text" class="form-control" id="clNitCiFactura" maxlength="50" placeholder="NIT o C.I." value="' + escapar(clContexto.estudianteCi) + '">' +
                             '</div>' +
                         '</div>' +
                     '</div>' +
@@ -186,6 +182,7 @@ $(document).ready(function() {
         const acciones = extraviada
             ? '<button type="button" class="btn btn-link mr-auto px-0" id="clBtnCancelarExtraviada">Cancelar</button>'
             : '<button type="button" class="btn btn-link text-danger px-0 btn-abrir-anular" id="clBtnAnular" data-caja="#clCajaAnular">Anular orden</button>' +
+              window.botonEliminarOrden('#clCajaEliminar') +
               '<button type="button" class="btn btn-link mr-auto btn-abrir-extraviado" data-caja="#clCajaExtraviado">Voucher por validar</button>' +
               '<button type="button" class="btn btn-outline-secondary" id="clBtnReimprimir" data-id="' + orden.IdOrdenPago + '"><i class="fa fa-print"></i> Reimprimir</button>';
 
@@ -224,7 +221,7 @@ $(document).ready(function() {
                         '<button type="submit" id="clBtnGuardarPago" class="btn btn-primary">' + textoBotonValidar(orden) + '</button>' +
                     '</div>' +
                 '</form>' +
-                (extraviada ? '' : window.cajaAnularOrden('clCajaAnular', orden.IdOrdenPago) + window.cajaVoucherExtraviado('clCajaExtraviado', orden.IdOrdenPago)) +
+                (extraviada ? '' : window.cajaAnularOrden('clCajaAnular', orden.IdOrdenPago) + window.cajaEliminarOrden('clCajaEliminar', orden.IdOrdenPago, 'clCajaAnular') + window.cajaVoucherExtraviado('clCajaExtraviado', orden.IdOrdenPago)) +
             '</div>';
 
         $('#clinicaContenido').html(html);
@@ -326,10 +323,6 @@ $(document).ready(function() {
         $cab.toggleClass('is-abierto');
     });
 
-    $(document).on('input', '#clNombreFactura, #clNitCiFactura', function() {
-        $('#clFacturaResumen').html(escapar(($('#clNombreFactura').val() || '').trim() || '—') + ' &middot; ' + escapar(($('#clNitCiFactura').val() || '').trim() || '—'));
-    });
-
     // Al desmarcar "Modificar fecha" la fecha de la orden vuelve a hoy
     $(document).on('change', '#clChkModificarFecha', function() {
         $('#clFechaOrden').prop('readonly', !this.checked);
@@ -350,6 +343,8 @@ $(document).ready(function() {
         const faltan = [];
         if (!monto || monto <= 0) faltan.push('el monto');
         if (!firma) faltan.push('el responsable de la firma');
+        if (!($('#clNombreFactura').val() || '').trim()) faltan.push('a nombre de quién sale la factura');
+        if (!($('#clNitCiFactura').val() || '').trim()) faltan.push('el NIT / C.I. de la factura');
         if (!fechaOrden || fechaOrden > fechaHoyMas(0)) faltan.push('una fecha de orden válida (no posterior a hoy)');
         if (faltan.length) {
             Swal.fire({ type: 'warning', title: 'Faltan datos', text: 'Complete ' + faltan.join(', ') + '.' });

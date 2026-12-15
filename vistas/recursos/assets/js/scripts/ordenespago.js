@@ -97,7 +97,12 @@
                     '<i class="fa fa-check-circle"></i> Validar</button>' +
                     // El estudiante pagó pero perdió el voucher: se aparta para generar la siguiente
                     '<button type="button" class="op-extraviado op-btn-extraviado" data-id="' + o.idOrdenPago + '" title="El estudiante pagó pero falta el código del voucher">' +
-                    '<i class="fa fa-search-dollar"></i> Voucher por validar</button>';
+                    '<i class="fa fa-search-dollar"></i> Voucher por validar</button>' +
+                    // Solo ADM: borrar la orden que aún no se validó (generada por error)
+                    (window.esAdminOrdenes
+                        ? '<button type="button" class="op-eliminar op-btn-eliminar" data-id="' + o.idOrdenPago + '" title="Eliminar esta orden (aún no se validó)">' +
+                          '<i class="fa fa-trash-alt"></i> Eliminar</button>'
+                        : '');
             }
         } else if (o.estado === 'EXTRAVIADO' && cuotaOClinica) {
             // Cuando Tesoro da el código, se registra el voucher de esta misma orden
@@ -515,6 +520,50 @@
         });
     }
 
+    // ========================================
+    // ELIMINAR (solo ADM): borra de la base una orden de cuota o clínica que todavía
+    // no se validó. No queda en ninguna lista; su N° de orden no se reutiliza.
+    // ========================================
+    function eliminarOrden(idOrden) {
+        var o = todas.filter(function (x) { return x.idOrdenPago === idOrden; })[0];
+        if (!o) return;
+        Swal.fire({
+            type: 'warning', // SweetAlert2 v8
+            title: 'Eliminar orden de pago',
+            html: '<div style="text-align:left;font-size:14px;">' +
+                    '<div><strong>' + esc(o.numeroOrden || '-') + '</strong> · ' + esc(textoTipo(o)) + ' · ' + formatoMoneda(o.monto) + '</div>' +
+                    '<div style="color:#6b7280;">' + esc(o.estudiante) + ' · C.I. ' + esc(o.ci) + '</div>' +
+                    '<div style="margin-top:10px;font-size:13px;color:#991b1b;background:#fef2f2;border-left:3px solid #dc2626;border-radius:4px;padding:8px 10px;">' +
+                        'La orden se <strong>borra por completo</strong> (no queda como anulada) y no se puede deshacer. ' +
+                        'Si el estudiante ya pagó con esta orden, no la elimine: valide el voucher.' +
+                    '</div>' +
+                  '</div>',
+            showCancelButton: true,
+            confirmButtonText: 'Sí, eliminar',
+            confirmButtonColor: '#dc2626',
+            cancelButtonText: 'Cancelar',
+            reverseButtons: true,
+            focusCancel: true
+        }).then(function (resultado) {
+            if (!resultado.value) return;
+            $.ajax({
+                url: 'ajax/ordenpago.ajax.php',
+                method: 'POST',
+                dataType: 'json',
+                data: { accion: 'eliminarOrdenPendiente', idOrdenPago: idOrden },
+                success: function (resp) {
+                    Swal.fire({ type: resp && resp.success ? 'success' : 'warning', title: resp && resp.success ? 'Listo' : 'Atención',
+                                text: (resp && resp.mensaje) || 'No se pudo eliminar la orden', timer: resp && resp.success ? 2000 : undefined,
+                                showConfirmButton: !(resp && resp.success) });
+                    if (resp && resp.success) cargar();
+                },
+                error: function () {
+                    Swal.fire({ type: 'error', title: 'Error', text: 'No se pudo eliminar la orden' });
+                }
+            });
+        });
+    }
+
     // Filtro inicial desde la URL (botón "Órdenes de Pago" de Matriculados)
     var parametros = new URLSearchParams(window.location.search);
     var programaInicial = /^\d+$/.test(parametros.get('programa') || '') ? parametros.get('programa') : '';
@@ -549,6 +598,7 @@
 
         $('#op_cuerpo').on('click', '.op-btn-validar', function () { abrirValidar($(this).data('id')); });
         $('#op_cuerpo').on('click', '.op-btn-extraviado', function () { marcarExtraviado($(this).data('id')); });
+        $('#op_cuerpo').on('click', '.op-btn-eliminar', function () { eliminarOrden($(this).data('id')); });
         $('#opv_archivo').on('change', mostrarVistaPrevia);
         $('#opv_numero').on('input', pintarNumeroVoucher);
         $('#op_form_validar').on('submit', guardarValidacion);

@@ -141,6 +141,10 @@ switch ($accion) {
         anularPreregistro();
         break;
 
+    case 'eliminarOrdenPendiente':
+        eliminarOrdenPendiente();
+        break;
+
     case 'marcarVoucherExtraviado':
         marcarVoucherExtraviado();
         break;
@@ -1487,6 +1491,27 @@ function anularPreregistro()
 }
 
 /**
+ * Eliminar (DELETE real) una orden de cuota o clínica que aún no se validó. Solo ADM.
+ */
+function eliminarOrdenPendiente()
+{
+    if (($_SESSION['Tipo'] ?? '') !== 'ADM') {
+        echo json_encode(['success' => false, 'mensaje' => 'Solo el administrador puede eliminar órdenes']);
+        return;
+    }
+    $id = (int)($_POST['idOrdenPago'] ?? 0);
+    if ($id <= 0) {
+        echo json_encode(['success' => false, 'mensaje' => 'Falta la orden']);
+        return;
+    }
+    $resultado = OrdenPagoModelos::EliminarOrdenPendienteModelo($id, OrdenPagoModelos::ResponsableSesion());
+    echo json_encode([
+        'success' => $resultado['status'] === 'exitoso',
+        'mensaje' => $resultado['mensaje']
+    ]);
+}
+
+/**
  * Orden de cuota o clínica cuyo voucher el estudiante extravió: pasa a EXTRAVIADO con su
  * motivo (obligatorio). Deja de contar como pendiente, así se puede generar la siguiente;
  * su voucher se registra cuando Tesoro da el código.
@@ -1909,6 +1934,9 @@ function miCuota($generar)
             // la primera (lo que muestra el recuadro "Su siguiente cuota")
             'numeroCuota' => $cuotas[0]['numeroCuota'],
             'monto' => $cuotas[0]['monto'],
+            // Factura por defecto (el estudiante la puede cambiar en la ventana)
+            'nombreFactura' => trim($insc['Apaterno'] . ' ' . $insc['Amaterno'] . ' ' . $insc['Nombre']),
+            'nitCiFactura' => $insc['Ci'] . (!empty($insc['Complemento']) ? '-' . $insc['Complemento'] : ''),
         ];
         if (!$generar) {
             $responder(true, '', ['cuota' => $calculo]);
@@ -1919,8 +1947,18 @@ function miCuota($generar)
         require_once __DIR__ . '/../modelos/autoridad.modelo.php';
         $autoridades = AutoridadModelo::ListarModelo();
         $firma = !empty($autoridades['COORDINADOR']['Nombre']) ? mb_strtoupper(trim($autoridades['COORDINADOR']['Nombre']), 'UTF-8') : '';
-        $nombreFactura = trim($insc['Apaterno'] . ' ' . $insc['Amaterno'] . ' ' . $insc['Nombre']);
-        $nitCi = $insc['Ci'] . (!empty($insc['Complemento']) ? '-' . $insc['Complemento'] : '');
+        // Factura: a nombre de quien el estudiante escriba (otra persona o una empresa);
+        // vacío = sus propios datos, como antes. Texto tal cual: la orden lo escapa al imprimir.
+        $nombreFactura = preg_replace('/\s+/u', ' ', trim((string)($_POST['nombreFactura'] ?? '')));
+        $nitCi = preg_replace('/\s+/u', '', trim((string)($_POST['nitCiFactura'] ?? '')));
+        if ($nombreFactura === '') {
+            $nombreFactura = trim($insc['Apaterno'] . ' ' . $insc['Amaterno'] . ' ' . $insc['Nombre']);
+        }
+        if ($nitCi === '') {
+            $nitCi = $insc['Ci'] . (!empty($insc['Complemento']) ? '-' . $insc['Complemento'] : '');
+        }
+        $nombreFactura = mb_substr(mb_strtoupper($nombreFactura, 'UTF-8'), 0, 200);
+        $nitCi = mb_substr(mb_strtoupper($nitCi, 'UTF-8'), 0, 50);
 
         $stmtOrden = $pdo->prepare(
             "INSERT INTO ordenpago

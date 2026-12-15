@@ -292,6 +292,11 @@
                     '</select><small style="color:#64748b;">Se genera una orden por cada cuota</small>') : '') +
                 fila('Programa', escapar(c.programa)) +
                 fila('Pagar hasta', formatoFecha(c.fechaVencimiento)) +
+                // Factura: llena con sus datos; puede ponerla a nombre de otra persona o empresa
+                fila('Factura a nombre de', '<input type="text" id="mop_nombre_factura" class="form-control form-control-sm" maxlength="200" ' +
+                    'value="' + escapar(c.nombreFactura || '') + '" placeholder="Nombre o razón social">') +
+                fila('NIT / C.I.', '<input type="text" id="mop_nit_factura" class="form-control form-control-sm" maxlength="50" ' +
+                    'value="' + escapar(c.nitCiFactura || '') + '" placeholder="NIT o C.I." style="max-width:200px;">') +
                 '</table>' +
                 '<div id="detalle_cuotas">' + detalleCuotas(c, 1) + '</div>' +
                 '<p style="margin:12px 0 0;font-size:13px;color:#475569;">Imprima la orden y preséntela en <strong>Tesoro Universitario</strong>.</p>',
@@ -303,14 +308,23 @@
             },
             showCancelButton: true,
             confirmButtonText: 'Sí, generar',
-            // La cantidad se lee antes de que se cierre la ventana (luego ya no existe)
-            preConfirm: function () { return $('#cantidad_cuotas').val() || 1; },
+            // Cantidad y factura se leen antes de que se cierre la ventana (luego ya no existen)
+            preConfirm: function () {
+                var nombre = ($('#mop_nombre_factura').val() || '').trim();
+                var nit = ($('#mop_nit_factura').val() || '').trim();
+                if (!nombre || !nit) {
+                    Swal.showValidationMessage('Escriba el nombre y el NIT / C.I. de la factura');
+                    return false;
+                }
+                return { cantidad: $('#cantidad_cuotas').val() || 1, nombreFactura: nombre, nitCiFactura: nit };
+            },
             cancelButtonText: 'Cancelar',
             reverseButtons: true
         }).then(function (r) {
             if (!r.value) return;
             $boton.prop('disabled', true);
-            $.post('ajax/ordenpago.ajax.php', { accion: 'generarMiCuota', idinscripcion: $boton.data('inscripcion'), cantidad: r.value }, function (resp) {
+            $.post('ajax/ordenpago.ajax.php', { accion: 'generarMiCuota', idinscripcion: $boton.data('inscripcion'), cantidad: r.value.cantidad,
+                nombreFactura: r.value.nombreFactura, nitCiFactura: r.value.nitCiFactura }, function (resp) {
                 if (!resp || !resp.success) {
                     $boton.prop('disabled', false);
                     Swal.fire({ type: 'warning', title: 'No se generó la orden', text: (resp && resp.mensaje) || 'Intente de nuevo' });

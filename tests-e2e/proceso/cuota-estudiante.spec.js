@@ -171,3 +171,30 @@ test('un estudiante no puede generar cuotas de otra inscripción', async ({ page
   expect(g.success).toBe(false);
   expect(valor(`SELECT COUNT(*) FROM ordenpago WHERE idinscripcion = ${ajeno.idInscripcion} AND Observaciones = 'CUOTA PROGRAMA'`)).toBe('0');
 });
+
+test('el estudiante pone la factura a nombre de otra persona; vacío no deja generar', async ({ page, browser }) => {
+  await ingresar(page, 'adm');
+  const inscrito = await estudianteInscrito(page);
+  const usuario = crearUsuarioEstudiante(inscrito.estudianteID);
+  const ci = String(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${inscrito.estudianteID}`));
+
+  const est = await browser.newPage();
+  await ingresarComo(est, usuario);
+  await est.goto('misordenespago');
+  await est.locator('#lista_generar_cuota .btn-generar-cuota').click({ timeout: 15_000 });
+  // Viene llena con sus datos
+  await expect(est.locator('#mop_nit_factura')).toHaveValue(new RegExp('^' + ci));
+  // Vacía: no se genera
+  await est.locator('#mop_nombre_factura').fill('');
+  await est.locator('.swal2-confirm').click();
+  await expect(est.locator('.swal2-validation-message')).toContainText('factura');
+  await est.locator('#mop_nombre_factura').fill('Empresa de prueba srl');
+  await est.locator('#mop_nit_factura').fill('1234567019');
+  await est.locator('.swal2-confirm').click();
+  await expect(est.locator('.swal2-popup')).toContainText('Orden generada', { timeout: 15_000 });
+
+  expect(valor(`SELECT CONCAT(NombreFactura, '|', NitCiFactura) FROM ordenpago
+                WHERE idinscripcion = ${inscrito.idInscripcion} AND Observaciones = 'CUOTA PROGRAMA'`))
+    .toBe('EMPRESA DE PRUEBA SRL|1234567019');
+  await est.close();
+});

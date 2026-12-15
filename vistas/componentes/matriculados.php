@@ -348,8 +348,14 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
     /* Tras el clic queda enfocado: al quitar el puntero el tema lo pintaba lila */
     #modalInscribirModulo #btnAnularOrdenCuota:focus:not(:hover),
     #modalInscribirModulo #clBtnAnular:focus:not(:hover) { background: transparent !important; color: var(--gp-peligro) !important; }
+    /* "Eliminar" (solo ADM): igual que "Anular orden", siempre rojo */
+    #modalInscribirModulo .btn-abrir-eliminar { padding: 5px 10px; border-radius: 6px; font-weight: 500; text-decoration: none; }
+    #modalInscribirModulo .btn-abrir-eliminar:hover { background: #fef2f2 !important; color: var(--gp-peligro) !important; text-decoration: none; }
+    #modalInscribirModulo .btn-abrir-eliminar:focus, #modalInscribirModulo .btn-abrir-eliminar:active { box-shadow: none !important; text-decoration: none; }
+    #modalInscribirModulo .btn-abrir-eliminar:focus:not(:hover) { background: transparent !important; color: var(--gp-peligro) !important; }
     /* Caja para anular: el mismo formato que "Voucher por validar", con acento rojo */
     #modalInscribirModulo .vx-caja-anular { border-left-color: var(--gp-peligro); }
+    #modalInscribirModulo .vx-caja-eliminar .vx-caja-cuerpo .vx-nota { color: #991b1b; }
     #modalInscribirModulo .vx-caja-anular .vx-caja-cab { background: #fef2f2; color: var(--gp-peligro); }
 
     /* Formulario de orden de clínica en pasos (ordenpagoclinica.js) */
@@ -1865,6 +1871,8 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script src="vistas/recursos/assets/js/scripts/inscripcionmodulo.js?v=<?php echo time(); ?>"></script>
+<!-- Solo el ADM ve "Eliminar" en las órdenes de cuota/clínica pendientes -->
+<script>window.esAdminOrdenes = <?php echo (($_SESSION['Tipo'] ?? '') === 'ADM') ? 'true' : 'false'; ?>;</script>
 <script src="vistas/recursos/assets/js/scripts/ordenpagomodulos.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/ordenpagoclinica.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/requisitos.js?v=<?php echo time(); ?>"></script>
