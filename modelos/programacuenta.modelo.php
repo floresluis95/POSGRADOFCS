@@ -118,9 +118,25 @@ class ProgramaCuentaModelo
         try {
             $pdo = Conexion::Conectar();
 
+            // El tipo se compara sin espacios (PROBIBLIOTECA = PRO BIBLIOTECA): si el programa
+            // ya usa ese tipo escrito de otra forma, se guarda igual que el existente, para que
+            // no queden dos tipos para lo mismo (Administrar cuentas, Cuenta rápida y órdenes
+            // usan esta misma tabla).
+            $stmtTipo = $pdo->prepare(
+                "SELECT TipoCuenta FROM programacuenta
+                 WHERE ProgramaID = :programaID AND REPLACE(TipoCuenta, ' ', '') = REPLACE(:tipo, ' ', '')
+                 ORDER BY Estado DESC, Principal DESC LIMIT 1"
+            );
+            $stmtTipo->execute([':programaID' => $datos['ProgramaID'], ':tipo' => $datos['TipoCuenta']]);
+            $tipoExistente = $stmtTipo->fetchColumn();
+            if ($tipoExistente !== false) {
+                $datos['TipoCuenta'] = $tipoExistente;
+            }
+
             $stmtCheck = $pdo->prepare(
                 "SELECT COUNT(*) as total FROM programacuenta
-                 WHERE ProgramaID = :programaID AND TipoCuenta = :tipo AND NumeroCuenta = :numerocuenta"
+                 WHERE ProgramaID = :programaID AND TipoCuenta = :tipo
+                   AND REPLACE(NumeroCuenta, ' ', '') = REPLACE(:numerocuenta, ' ', '')"
             );
             $stmtCheck->execute([
                 ':programaID' => $datos['ProgramaID'],

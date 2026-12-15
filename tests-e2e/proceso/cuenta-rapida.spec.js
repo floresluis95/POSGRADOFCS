@@ -63,7 +63,7 @@ test.describe('Registrar la cuenta del programa desde Pre-Registro', () => {
       .toBe(`MATRICULA|10000${u}|BANCO UNION|1`);
 
     // Ya con cuenta, el enlace ofrece registrar otra; repetir el número avisa
-    await caja.getByRole('button', { name: /Registrar otra/ }).click();
+    await caja.getByRole('button', { name: /No está la cuenta de matrícula/ }).click();
     await caja.locator('.cr-numero').fill(`10000${u}`);
     await caja.locator('.cr-guardar').click();
     await expect(caja.locator('.cr-mensaje.cr-error')).toContainText('ya está registrada');

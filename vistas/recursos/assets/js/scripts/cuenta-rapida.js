@@ -73,7 +73,7 @@ window.CuentaRapida = (function() {
         if (!$select.length) return;
         programaID = parseInt(programaID, 10) || 0;
         tipo = String(tipo || 'MATRICULA').toUpperCase();
-        const nombreTipo = NOMBRE_TIPO[tipo] || tipo.toLowerCase();
+        const nombreTipo = NOMBRE_TIPO[tipo] || tipo; // un valor (ej. PRO BIBLIOTECA) se muestra tal cual
 
         // Una sola caja por combo; se rehace con el programa y el tipo actuales
         let $caja = $select.next('.cr-caja');
@@ -98,7 +98,7 @@ window.CuentaRapida = (function() {
             (sinCuentas
                 ? '<div class="cr-aviso"><i class="fa fa-exclamation-triangle"></i> Este programa aún no tiene cuenta de ' + esc(nombreTipo) + '. '
                   + '<button type="button" class="cr-enlace cr-abrir"><i class="fa fa-plus-circle"></i> Registrarla aquí</button></div>'
-                : '<button type="button" class="cr-enlace cr-abrir"><i class="fa fa-plus-circle"></i> ¿No está la cuenta? Registrar otra</button>')
+                : '<button type="button" class="cr-enlace cr-abrir"><i class="fa fa-plus-circle"></i> ¿No está la cuenta de ' + esc(nombreTipo) + '? Registrarla</button>')
             + '<div class="cr-form" hidden>'
             +   '<div class="cr-titulo">Nueva cuenta de ' + esc(nombreTipo) + ' para este programa</div>'
             +   '<div class="cr-fila">'
@@ -110,7 +110,7 @@ window.CuentaRapida = (function() {
             +     '<button type="button" class="btn btn-sm btn-success cr-guardar"><i class="fa fa-save"></i> Guardar y elegir</button>'
             +     '<button type="button" class="btn btn-sm btn-link cr-cancelar">Cancelar</button>'
             +   '</div>'
-            +   '<div class="cr-nota">Queda registrada en Programas › Cuentas. Lo que ya llenó no se pierde.</div>'
+            +   '<div class="cr-nota">Se guarda en Programas › Administrar cuentas (es el mismo registro, no una copia). Lo que ya llenó no se pierde.</div>'
             + '</div>'
         );
 
@@ -162,13 +162,14 @@ window.CuentaRapida = (function() {
                 if (!r || r.estado !== 'exitoso') {
                     $guardar.prop('disabled', false);
                     mensaje(r && r.estado === 'duplicado'
-                        ? 'Esa cuenta ya está registrada en este programa. Si no aparece en la lista es porque está dada de baja: actívela en Programas › Cuentas.'
+                        ? 'Esa cuenta ya está registrada en este programa. Si no aparece en la lista es porque está dada de baja: actívela en Programas › Administrar cuentas.'
                         : ((r && r.mensaje) || 'No se pudo registrar la cuenta.'));
                     return;
                 }
                 recargar($select, programaID, tipo, numero).always(function() {
                     // preparar() se vuelve a llamar desde fuera o aquí: la caja muestra el éxito
                     preparar($select, programaID, tipo);
+                    $select.trigger('cuentaRapida:registrada', [numero]);
                     $select.next('.cr-caja').prepend(
                         '<div class="cr-mensaje cr-exito"><i class="fa fa-check-circle"></i> Cuenta ' + esc(numero) + ' registrada y elegida.</div>'
                     );

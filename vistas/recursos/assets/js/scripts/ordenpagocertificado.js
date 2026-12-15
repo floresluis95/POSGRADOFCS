@@ -317,9 +317,10 @@ $(document).ready(function() {
         };
         const general = function(ayuda) {
             opcionesCuenta('CERTIFICADOS').done(function(html) {
-                // Sin ninguna cuenta: se registra la propia del certificado
+                // Lo que se registre desde aquí es siempre la cuenta propia del valor
+                // (tipo = su nombre), la misma que en Programas › Administrar cuentas
                 const hay = conCuentas(html);
-                mostrar(html, hay || !nombreCert ? 'CERTIFICADOS' : nombreCert, hay ? ayuda : '');
+                mostrar(html, nombreCert || 'CERTIFICADOS', hay ? ayuda : '');
             }).fail(function() { $('#ceCuentaPago').html('<option value="">No se pudieron cargar las cuentas</option>'); });
         };
         if (!nombreCert) { general(''); return; }
@@ -331,6 +332,12 @@ $(document).ready(function() {
             }
         }).fail(function() { general(''); });
     }
+
+    // Recién registrada con "¿No está la cuenta?": ya es la propia del valor
+    $(document).on('cuentaRapida:registrada', '#ceCuentaPago', function() {
+        const nombreCert = $('#ceCertificado').val() ? $('#ceCertificado option:selected').text().trim().toUpperCase() : '';
+        if (nombreCert) $('#ceAyudaCuenta').html('Cuenta de ' + escapar(nombreCert) + ' de este programa');
+    });
 
     // Mismos firmantes que cuotas y clínicas; se preselecciona la última firma usada
     function cargarFirmantes() {
