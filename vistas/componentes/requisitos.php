@@ -146,8 +146,8 @@
           <input type="hidden" name="idRequisito" id="reqId" value="0">
           <div class="form-group">
             <label for="reqNombre">Nombre <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" name="nombre" id="reqNombre" maxlength="150" required
-                   placeholder="Ej.: Certificado de salud">
+            <input type="text" class="form-control" name="nombre" id="reqNombre" maxlength="150" required style="text-transform:uppercase;"
+                   placeholder="Ej.: CERTIFICADO DE SALUD">
           </div>
           <div class="form-group">
             <label for="reqOrden">Orden en la lista</label>

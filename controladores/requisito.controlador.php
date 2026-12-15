@@ -109,7 +109,8 @@ class RequisitoControlador
     public static function GuardarCatalogoControlador($entrada)
     {
         $idRequisito = (int)($entrada['idRequisito'] ?? 0);
-        $nombre = trim(preg_replace('/\s+/', ' ', $entrada['nombre'] ?? ''));
+        // En MAYÚSCULAS, como los certificados: así el catálogo se ve uniforme
+        $nombre = mb_strtoupper(trim(preg_replace('/\s+/u', ' ', $entrada['nombre'] ?? '')), 'UTF-8');
         $orden = trim($entrada['orden'] ?? '');
 
         if ($nombre === '') {
