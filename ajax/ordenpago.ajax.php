@@ -986,7 +986,7 @@ function obtenerOrdenPendienteCuotaPrograma()
             FROM ordenpago op
             WHERE op.idinscripcion = :idinscripcion
             AND op.Estado = 'PENDIENTE'
-            AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+            AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') NOT IN ('CLINICA', 'CERTIFICADO')
             ORDER BY op.IdOrdenPago ASC
         ");
         $stmt->bindParam(':idinscripcion', $idinscripcion, PDO::PARAM_INT);
@@ -1167,7 +1167,7 @@ function registrarOrdenPagoCuotaPrograma()
         // Solo una orden de cuota pendiente a la vez por inscripción
         $stmtCheck = $conexion->prepare(
             "SELECT IdOrdenPago FROM ordenpago
-             WHERE idinscripcion = :idinscripcion AND Estado = 'PENDIENTE' AND ListaModulos IS NULL AND COALESCE(Observaciones, '') <> 'CLINICA'"
+             WHERE idinscripcion = :idinscripcion AND Estado = 'PENDIENTE' AND ListaModulos IS NULL AND COALESCE(Observaciones, '') NOT IN ('CLINICA', 'CERTIFICADO')"
         );
         $stmtCheck->bindParam(':idinscripcion', $idinscripcion, PDO::PARAM_INT);
         $stmtCheck->execute();

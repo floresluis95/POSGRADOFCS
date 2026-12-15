@@ -1653,6 +1653,12 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                             <i class="fa fa-stethoscope"></i> Clínicas
                         </a>
                     </li>
+                    <!-- Solo si hay certificados "Con orden de pago" en Costos de certificados (ordenpagocertificado.js) -->
+                    <li class="nav-item" id="tab-certificado-item" style="display:none;">
+                        <a class="nav-link" id="tab-certificado-link" data-toggle="tab" href="#tab-certificado" role="tab">
+                            <i class="fa fa-certificate"></i> Certificados
+                        </a>
+                    </li>
                 </ul>
             </div>
 
@@ -1773,6 +1779,39 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                         </div>
                     </div>
 
+                    <!-- Pestaña: Certificados con orden de pago (precio del grado, cuenta CERTIFICADOS;
+                         al validar el voucher queda registrado como en Registro de documentos).
+                         Contenido en ordenpagocertificado.js -->
+                    <div class="tab-pane fade" id="tab-certificado" role="tabpanel">
+                        <div id="certificadoContenido"></div>
+
+                        <div class="gp-section gp-section-flush">
+                            <div class="gp-section-title d-flex justify-content-between">
+                                <span>Historial de certificados</span>
+                                <span id="certificadoTotalPagado"></span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table gp-table mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>N° orden</th>
+                                            <th>Certificado</th>
+                                            <th class="text-right">Monto</th>
+                                            <th class="text-center" title="Fecha en que se generó la orden de pago">F. orden</th>
+                                            <th class="text-center">F. pago</th>
+                                            <th>Voucher</th>
+                                            <th class="text-center">Estado</th>
+                                            <th class="text-center" style="width:60px;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tablaCertificadosBody">
+                                        <tr><td colspan="8" class="gp-vacio">Sin certificados con orden de pago</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
 
             </div>
@@ -1875,6 +1914,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
 <script>window.esAdminOrdenes = <?php echo (($_SESSION['Tipo'] ?? '') === 'ADM') ? 'true' : 'false'; ?>;</script>
 <script src="vistas/recursos/assets/js/scripts/ordenpagomodulos.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/ordenpagoclinica.js?v=<?php echo time(); ?>"></script>
+<script src="vistas/recursos/assets/js/scripts/ordenpagocertificado.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/requisitos.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/observaciones.js?v=<?php echo filemtime(__DIR__ . '/../recursos/assets/js/scripts/observaciones.js'); ?>"></script>
 

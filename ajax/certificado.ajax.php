@@ -295,8 +295,11 @@ if (isset($_POST['accion']) && $_POST['accion'] === 'guardarSinDocumento') {
         echo json_encode(['success' => false, 'mensaje' => 'Solo el Administrador cambia la lista de certificados']);
         exit();
     }
+    // generaOrden: '1' / '0' (se cobra o no con orden de pago); sin enviar = no cambia.
+    // El precio ya no va aquí: se define por grado en el tarifario.
+    $generaOrden = isset($_POST['generaOrden']) && $_POST['generaOrden'] !== '' ? (int)($_POST['generaOrden'] === '1') : null;
     echo json_encode(CertificadoModelo::GuardarSinDocumentoModelo(
-        intval($_POST['id'] ?? 0), $_POST['nombre'] ?? '', $_POST['monto'] ?? '', !empty($_POST['activo'])
+        intval($_POST['id'] ?? 0), $_POST['nombre'] ?? '', $generaOrden, !empty($_POST['activo'])
     ));
     exit();
 }
@@ -360,10 +363,13 @@ if (isset($_POST['accion']) && in_array($_POST['accion'], ['aprobarDocumento', '
 // Borrar un documento emitido: solo si aún no lo aprobó el decano
 if (isset($_POST['accion']) && $_POST['accion'] === 'eliminarDocumento') {
     $idDocumento = intval($_POST['idDocumento'] ?? 0);
-    $ok = $idDocumento && CertificadoModelo::EliminarDocumentoPendienteModelo($idDocumento);
+    $deOrden = $idDocumento && CertificadoModelo::DocumentoDeOrdenPago($idDocumento);
+    $ok = $idDocumento && !$deOrden && CertificadoModelo::EliminarDocumentoPendienteModelo($idDocumento);
     echo json_encode([
         'success' => (bool)$ok,
-        'mensaje' => $ok ? 'Documento borrado' : 'No se pudo borrar: el documento ya fue aprobado por el decano o ya no existe',
+        'mensaje' => $ok ? 'Documento borrado' : ($deOrden
+            ? 'No se puede borrar: se pagó con orden de pago (Matriculados > Gestión de pagos > Certificados)'
+            : 'No se pudo borrar: el documento ya fue aprobado por el decano o ya no existe'),
     ]);
     exit();
 }

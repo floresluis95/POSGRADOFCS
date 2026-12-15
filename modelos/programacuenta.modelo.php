@@ -73,7 +73,7 @@ class ProgramaCuentaModelo
      */
     public static function ListarTiposUsadosModelo()
     {
-        $canonicos = ['MATRICULA', 'CUOTAS'];
+        $canonicos = ['MATRICULA', 'CUOTAS', 'CLINICA', 'CERTIFICADOS'];
         try {
             $stmt = Conexion::Conectar()->prepare(
                 "SELECT DISTINCT TipoCuenta FROM programacuenta ORDER BY TipoCuenta ASC"

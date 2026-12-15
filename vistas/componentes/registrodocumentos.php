@@ -1396,13 +1396,25 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
         $('#btn-registrar-sd').on('click', function() {
             if (!estudianteActual) return;
             cargarCatalogoSD(false).done(function() {
-                if (!catalogoSD.length) {
-                    Swal.fire({ type: 'info', title: 'No hay certificados en la lista', text: 'El Administrador los agrega en Costos de certificados.' });
+                // Los que se cobran con orden de pago se registran al validar su voucher en
+                // Matriculados > Gestión de pagos > Certificados (como las clínicas)
+                var conOrden = catalogoSD.filter(function(c) { return Number(c.GeneraOrden) === 1; });
+                var lista = catalogoSD.filter(function(c) { return Number(c.GeneraOrden) !== 1; });
+                if (!lista.length) {
+                    Swal.fire({ type: 'info', title: 'No hay certificados para registrar aquí',
+                        text: conOrden.length
+                            ? 'Los certificados de la lista se cobran con orden de pago: genérela y valide su voucher en Matriculados > Gestión de pagos > Certificados.'
+                            : 'El Administrador los agrega en Costos de certificados.' });
                     return;
                 }
+                // Precio del grado del programa abierto (Costos de certificados)
+                var claveGrado = String(estudianteActual.grado || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
                 var $sel = $('#sd-certificado').empty();
-                if (catalogoSD.length > 1) $sel.append('<option value="">Elija el certificado</option>');
-                catalogoSD.forEach(function(c) { $sel.append($('<option>').val(c.IdCertificadoSD).text(c.Nombre).attr('data-monto', c.Monto)); });
+                if (lista.length > 1) $sel.append('<option value="">Elija el certificado</option>');
+                lista.forEach(function(c) {
+                    var precio = c.Precios && c.Precios[claveGrado] !== undefined ? c.Precios[claveGrado] : c.Monto;
+                    $sel.append($('<option>').val(c.IdCertificadoSD).text(c.Nombre).attr('data-monto', precio === null ? '' : precio));
+                });
                 $sel.trigger('change');
                 // Cada registro queda en el programa abierto (un estudiante puede estar en dos)
                 $('#ventana-sd-sub').text(estudianteActual.nombre + ' · ' + estudianteActual.programa + (estudianteActual.grado ? ' · ' + estudianteActual.grado : ''));

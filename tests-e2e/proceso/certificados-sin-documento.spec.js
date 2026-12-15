@@ -12,7 +12,14 @@ const otroPrograma = () => valor(`SELECT ProgramaID FROM programa WHERE Programa
 
 test('se registra desde Registro de documentos y queda en el programa abierto', async ({ page }) => {
   await ingresar(page, 'adm');
-  const precio = await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', id: String(idProBiblioteca()), nombre: 'pro biblioteca', monto: '25', activo: '1' });
+  const activo = await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', id: String(idProBiblioteca()), nombre: 'pro biblioteca', generaOrden: '0', activo: '1' });
+  expect(activo.success, activo.mensaje).toBe(true);
+  // Precio por grado (tarifario de Costos de certificados): 25 en todos los grados
+  const sd = 'SD' + idProBiblioteca();
+  const precio = await ajax(page, 'autoridad.ajax.php', {
+    accion: 'guardarCostosCertificados',
+    [`costos[${sd}][DIPLOMADO]`]: '25', [`costos[${sd}][ESPECIALIDAD]`]: '25', [`costos[${sd}][MAESTRIA]`]: '25', [`costos[${sd}][DOCTORADO]`]: '25',
+  });
   expect(precio.success, precio.mensaje).toBe(true);
 
   const { estudianteID } = await estudianteInscrito(page);
@@ -113,32 +120,51 @@ test('la lista de otros certificados se mantiene en Costos de certificados (solo
   await ingresar(page, 'adm');
   const nombre = 'CERTIFICADO PRUEBA ' + unico();
 
-  // Agregar desde la pantalla, con precio
+  // Agregar desde la pantalla: se pregunta si se cobra con orden de pago
   await page.goto('costoscertificados');
   await page.locator('#btnModoEdicion').click(); // al entrar está bloqueado
   await expect(page.locator('#tabla-sd-catalogo')).toContainText('PRO BIBLIOTECA', { timeout: 15_000 });
+  await expect(page.locator('#sdc-monto')).toHaveCount(0); // ya no hay precio único
   await page.locator('#sdc-nombre').fill(nombre.toLowerCase());
-  await page.locator('#sdc-monto').fill('10');
   await page.locator('#sdc-guardar').click();
+  await expect(page.locator('.swal2-popup')).toContainText('¿Se generará orden de pago?');
+  await page.locator('.swal2-cancel').click(); // No: solo registrar el pago
   await expect(page.locator('.swal2-popup')).toContainText('Certificado agregado');
   const fila = page.locator('#tabla-sd-catalogo tr', { hasText: nombre });
-  await expect(fila).toContainText('Bs. 10,00');
+  await expect(fila).toContainText('Solo registrar el pago');
+  const id = valor(`SELECT IdCertificadoSD FROM certificadosindocumento WHERE Nombre = '${nombre}'`);
+  expect(valor(`SELECT GeneraOrden FROM certificadosindocumento WHERE IdCertificadoSD = ${id}`)).toBe('0');
 
-  // Editar: cambiar el precio y desactivarlo
+  // Pasa al tarifario: su fila queda con un precio por grado
+  await page.locator('.swal2-confirm').click(); // Ir a los precios
+  const precios = page.locator(`#cuerpoCostos tr[data-fila="SD${id}"]`);
+  await expect(precios).toContainText(nombre);
+  await expect(precios.locator('.costo-certificado')).toHaveCount(4);
+  await expect(precios.locator('.costo-certificado').first()).toBeFocused();
+  await precios.locator('.costo-certificado[data-grado="ESPECIALIDAD"]').fill('10');
+  await precios.locator('.costo-certificado[data-grado="MAESTRIA"]').fill('12.5');
+  await page.locator('#btnGuardarCostos').click();
+  await page.locator('.swal2-confirm').click(); // Confirmar precios
+  await expect(page.locator('.swal2-popup')).toContainText('Costos de certificados actualizados');
+  expect(valor(`SELECT Valor FROM configuracion WHERE Clave = 'COSTO_CERT_SD${id}_ESPECIALIDAD'`)).toBe('10.00');
+  expect(valor(`SELECT Valor FROM configuracion WHERE Clave = 'COSTO_CERT_SD${id}_MAESTRIA'`)).toBe('12.50');
+
+  // Editar: pasar a "Con orden de pago" y desactivarlo
   await fila.locator('[data-editar-sd]').click();
-  await page.locator('#sdc-monto').fill('12.5');
+  await page.locator('#sdc-cobro').selectOption('1');
   await page.locator('#sdc-activo').uncheck();
   await page.locator('#sdc-guardar').click();
   await expect(fila).toContainText('Inactivo', { timeout: 15_000 });
-  expect(valor(`SELECT CONCAT(Monto, '|', Activo) FROM certificadosindocumento WHERE Nombre = '${nombre}'`)).toBe('12.50|0');
+  await expect(fila).toContainText('Con orden de pago');
+  expect(valor(`SELECT CONCAT(GeneraOrden, '|', Activo) FROM certificadosindocumento WHERE IdCertificadoSD = ${id}`)).toBe('1|0');
   // Repetido (aunque sea en minúsculas): no
-  expect((await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: nombre.toLowerCase(), monto: '1' })).success).toBe(false);
+  expect((await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: nombre.toLowerCase(), generaOrden: '0' })).success).toBe(false);
 
   // Secretaría: no abre Costos de certificados ni puede cambiar la lista
   const sec = await browser.newPage();
   await ingresar(sec, 'sec');
   await sec.goto('costoscertificados');
   await expect(sec.locator('#cardOtrosCertificados')).toHaveCount(0);
-  expect((await ajax(sec, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: 'NO DEBE', monto: '1' })).success).toBe(false);
+  expect((await ajax(sec, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: 'NO DEBE', generaOrden: '0' })).success).toBe(false);
   await sec.close();
 });

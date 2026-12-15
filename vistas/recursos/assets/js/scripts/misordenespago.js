@@ -10,7 +10,7 @@
  */
 (function () {
     // MODULOS: órdenes del sistema anterior (cobro por módulo); hoy ya no se generan
-    var ETIQUETAS_TIPO = { MATRICULA: 'Matrícula', CUOTA: 'Cuota del programa', CLINICA: 'Clínica', MODULOS: 'Módulos (sistema anterior)' };
+    var ETIQUETAS_TIPO = { MATRICULA: 'Matrícula', CUOTA: 'Cuota del programa', CLINICA: 'Clínica', CERTIFICADO: 'Certificado', MODULOS: 'Módulos (sistema anterior)' };
 
     // Todas las órdenes cargadas del servidor (sin filtrar, incluye anuladas); los
     // selects de Programa y Concepto filtran sobre esta lista, sin volver a pedirlas.

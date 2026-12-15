@@ -142,6 +142,8 @@ switch ($_POST['accion'] ?? '') {
             'tipos' => CertificadoModelo::TiposDocumento(),
             'grados' => CertificadoModelo::GradosAcademicos(),
             'precios' => CertificadoModelo::PreciosCertificados(),
+            // Otros certificados (sin documento): también tienen precio por grado
+            'otros' => CertificadoModelo::ListarSinDocumentoModelo(false),
             'ultimaActualizacion' => CertificadoModelo::UltimoCambioPrecios(),
         ]);
         break;
@@ -162,6 +164,25 @@ switch ($_POST['accion'] ?? '') {
                 }
                 // Vacío = sin precio definido (el formulario del certificado llega en blanco)
                 $resultado = CertificadoModelo::GuardarPrecioCertificado($tipo, $grado, $valor, $responsable);
+                if ($resultado === true) {
+                    $guardados++;
+                } elseif ($resultado === false) {
+                    $error = true;
+                }
+            }
+        }
+        // Otros certificados: llegan como costos['SD<id>'][GRADO]
+        foreach (CertificadoModelo::ListarSinDocumentoModelo(false) as $c) {
+            $tipo = 'SD' . (int)$c['IdCertificadoSD'];
+            if (!isset($costos[$tipo]) || !is_array($costos[$tipo])) continue;
+            foreach (array_keys(CertificadoModelo::GradosAcademicos()) as $grado) {
+                if (!array_key_exists($grado, $costos[$tipo])) continue;
+                $valor = str_replace(',', '.', trim((string)$costos[$tipo][$grado]));
+                if ($valor !== '' && (!is_numeric($valor) || (float)$valor < 0)) {
+                    $error = true;
+                    continue;
+                }
+                $resultado = CertificadoModelo::GuardarPrecioSinDocumento($c['IdCertificadoSD'], $grado, $valor, $responsable);
                 if ($resultado === true) {
                     $guardados++;
                 } elseif ($resultado === false) {

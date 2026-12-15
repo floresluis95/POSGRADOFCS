@@ -16,7 +16,7 @@
  * el Auxiliar ve a quién pedírsela.
  */
 window.CuentaRapida = (function() {
-    const NOMBRE_TIPO = { MATRICULA: 'matrícula', CUOTAS: 'cuotas', CLINICA: 'clínica' };
+    const NOMBRE_TIPO = { MATRICULA: 'matrícula', CUOTAS: 'cuotas', CLINICA: 'clínica', CERTIFICADOS: 'certificados' };
 
     // Estilos propios (un solo archivo para las tres pantallas)
     $(function() {

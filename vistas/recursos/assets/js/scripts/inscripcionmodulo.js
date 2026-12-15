@@ -106,6 +106,9 @@ $(document).ready(function() {
             if (typeof window.cargarClinica === 'function') {
                 window.cargarClinica(contexto);
             }
+            if (typeof window.cargarCertificadoOrden === 'function') {
+                window.cargarCertificadoOrden(contexto);
+            }
             cargarCuotasPrograma(programaID);
         }, 300);
     });

@@ -79,6 +79,7 @@
                                             <option value="MATRICULA">Matrícula</option>
                                             <option value="CUOTA">Cuota</option>
                                             <option value="CLINICA">Clínica</option>
+                                            <option value="CERTIFICADO">Certificado</option>
                                             <option value="MODULOS">Módulos</option>
                                         </select>
                                     </div>
@@ -209,6 +210,7 @@
         .op-tipo-matricula { background: #eef2f9; color: #1e3c72; border-left-color: #1e3c72; }
         .op-tipo-cuota { background: #e6f4ec; color: #1e7145; border-left-color: #1e7145; }
         .op-tipo-clinica { background: #f3edfb; color: #6b3fa0; border-left-color: #6b3fa0; }
+        .op-tipo-certificado { background: #fdf6e3; color: #8a5a00; border-left-color: #d9a941; }
         .op-tipo-modulos { background: #f3f4f6; color: #4b5563; border-left-color: #9ca3af; }
         .op-sub { display: block; font-size: 0.75rem; color: #9aa0ac; }
         .op-monto { font-weight: 600; white-space: nowrap; }

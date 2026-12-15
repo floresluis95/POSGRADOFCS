@@ -63,19 +63,21 @@ try {
     $esCuota = $orden['Observaciones'] === 'CUOTA PROGRAMA';
     // Órdenes de clínica (ver PagoClinicaModelo): monto libre en MontoTotal y cuenta CLINICA.
     $esClinica = $orden['Observaciones'] === 'CLINICA';
+    // Órdenes de certificado (ver PagoCertificadoModelo): igual que clínica, cuenta CERTIFICADOS
+    $esCertificado = $orden['Observaciones'] === 'CERTIFICADO';
 
     $nombreCompleto = trim($orden['Apaterno'] . ' ' . $orden['Amaterno'] . ' ' . $orden['Nombre']);
     $ciCompleto = trim($orden['Ci'] . (!empty($orden['Complemento']) ? '-' . $orden['Complemento'] : '') . ' ' . $orden['Exp']);
 
     // Monto: las órdenes de matrícula/preregistro guardan el monto en MontoFinal;
     // las de cuota del programa lo guardan en MontoTotal (MontoFinal les queda en 0).
-    $monto = ($esCuota || $esClinica) ? (float)$orden['MontoTotal'] : (float)$orden['MontoFinal'];
+    $monto = ($esCuota || $esClinica || $esCertificado) ? (float)$orden['MontoTotal'] : (float)$orden['MontoFinal'];
 
     // Cuenta bancaria a la que se debe depositar: la elegida al generar la orden
     // (ProgramaCuentaID) o, si no hay, la cuenta principal del programa para el tipo
     // que corresponda (CUOTAS o MATRICULA); por último, el N° de trámite del programa.
     // Al Contado sin matrícula (PagoCompleto) la orden cobra el programa: cuenta de CUOTAS
-    $tipoCuenta = $esClinica ? 'CLINICA' : (($esCuota || (int)($orden['PagoCompleto'] ?? 0) === 1) ? 'CUOTAS' : 'MATRICULA');
+    $tipoCuenta = $esClinica ? 'CLINICA' : ($esCertificado ? 'CERTIFICADOS' : (($esCuota || (int)($orden['PagoCompleto'] ?? 0) === 1) ? 'CUOTAS' : 'MATRICULA'));
     $numeroCuentaDeposito = null;
 
     if (!empty($orden['ProgramaCuentaID'])) {
@@ -103,7 +105,14 @@ try {
         $numeroCuentaDeposito = !empty($orden['NumeroTramite']) ? $orden['NumeroTramite'] : '10000006050938';
     }
 
-    if ($esClinica) {
+    if ($esCertificado) {
+        // Nombre del certificado que cobra la orden (ordenpagocertificado)
+        $stmtCert = $pdo->prepare("SELECT NombreCertificado FROM ordenpagocertificado WHERE IdOrdenPago = :id");
+        $stmtCert->execute([':id' => $orden['IdOrdenPago']]);
+        $nombreCertificado = $stmtCert->fetchColumn();
+        $programaTexto = $orden['NombrePrograma'] . "\n" . ($nombreCertificado ? 'Certificado: ' . $nombreCertificado : 'Pago de certificado');
+        $version = !empty($orden['Version']) ? $orden['Version'] : 'V-1';
+    } elseif ($esClinica) {
         $programaTexto = $orden['NombrePrograma'] . "\nPago de clínica";
         $version = !empty($orden['Version']) ? $orden['Version'] : 'V-1';
     } elseif ($esCuota) {
@@ -160,7 +169,7 @@ try {
 
     // Órdenes de matrícula y cuota que generó el propio estudiante: llevan impresas la
     // firma del coordinador y el sello (Configuración). Las del personal se firman a mano.
-    if ((int)$orden['GeneradaPorEstudiante'] === 1 && ($orden['Observaciones'] ?? '') !== 'CLINICA') {
+    if ((int)$orden['GeneradaPorEstudiante'] === 1 && !in_array($orden['Observaciones'] ?? '', ['CLINICA', 'CERTIFICADO'], true)) {
         require_once __DIR__ . '/../../modelos/imagenfirma.modelo.php';
         $datos['firmaImagen'] = ImagenFirmaModelo::Obtener('FIRMA');
         $datos['selloImagen'] = ImagenFirmaModelo::Obtener('SELLO');

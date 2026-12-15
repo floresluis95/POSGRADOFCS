@@ -78,7 +78,7 @@ class PagosModelo
             SELECT o.IdOrdenPago FROM ordenpago o
             WHERE o.idinscripcion = ep.idInscripcion AND o.Estado = 'CONFIRMADO'
             AND o.ListaModulos IS NULL AND o.ListaPagosModulo IS NULL
-            AND COALESCE(o.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA')
+            AND COALESCE(o.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')
             ORDER BY o.IdOrdenPago LIMIT 1
         )";
 

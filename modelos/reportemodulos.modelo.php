@@ -537,7 +537,7 @@ class ReporteModulosModelo
                     CASE
                         -- Ya pagadas pero sin voucher (extraviado): aparte, no son cobro pendiente
                         WHEN op.Estado = 'EXTRAVIADO' THEN 'extraviadas'
-                        WHEN op.Observaciones NOT IN ('CUOTA PROGRAMA', 'CLINICA') THEN 'matricula'
+                        WHEN op.Observaciones NOT IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO') THEN 'matricula'
                         WHEN op.FechaVencimiento IS NOT NULL AND op.FechaVencimiento < CURDATE() THEN 'vencidas'
                         WHEN op.FechaVencimiento IS NOT NULL AND op.FechaVencimiento <= DATE_ADD(CURDATE(), INTERVAL 7 DAY) THEN 'proximas'
                         ELSE 'aldia'
@@ -570,7 +570,7 @@ class ReporteModulosModelo
                     COUNT(*) AS Cantidad, COALESCE(SUM(op.MontoTotal), 0) AS Monto
                  FROM ordenpago op
                  INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
-                 WHERE op.Estado = 'PENDIENTE' AND op.Observaciones IN ('CUOTA PROGRAMA', 'CLINICA')
+                 WHERE op.Estado = 'PENDIENTE' AND op.Observaciones IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')
                    AND op.FechaVencimiento IS NOT NULL AND op.FechaVencimiento < CURDATE()" . $filtroProgramas . "
                  GROUP BY Tramo",
                 false

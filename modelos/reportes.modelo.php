@@ -256,7 +256,7 @@ class ReportesModelos
                     SELECT o.IdOrdenPago FROM ordenpago o
                     WHERE o.idinscripcion = ep.idInscripcion AND o.Estado = 'CONFIRMADO'
                     AND o.ListaModulos IS NULL AND o.ListaPagosModulo IS NULL
-                    AND COALESCE(o.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA')
+                    AND COALESCE(o.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')
                     ORDER BY o.IdOrdenPago LIMIT 1
                 )";
 
@@ -327,7 +327,7 @@ class ReportesModelos
                        op.ProgramaID, 'MATRICULA', op.MontoFinal, DATE(op.FechaGeneracion), 0
                 FROM ordenpago op
                 WHERE op.Estado = 'PENDIENTE' AND op.ListaModulos IS NULL AND op.ListaPagosModulo IS NULL
-                AND COALESCE(op.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA')
+                AND COALESCE(op.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')
 
                 UNION ALL
 

@@ -90,8 +90,15 @@
   .cc-otros-form label { display: block; font-size: 12px; font-weight: 600; color: #1f2937; margin-bottom: 6px; }
   .cc-otros-nombre { flex: 1 1 280px; }
   .cc-otros-nombre .form-control { height: 38px; border-color: #dfe3ea; }
-  .cc-otros-monto { flex: 0 0 180px; }
-  .cc-otros-monto .cc-precio { max-width: none; margin: 0; }
+  .cc-otros-cobro { flex: 0 0 210px; }
+  .cc-otros-cobro .form-control { height: 38px; border-color: #dfe3ea; }
+  /* Filas de "otros certificados" dentro del tarifario */
+  .cc-separador td { background: #f8fafc; color: var(--cc-azul); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding: 8px 24px !important; }
+  .cc-cobro { display: inline-block; margin-top: 3px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
+  .cc-cobro.con-orden { background: #fdf6e3; color: #8a5a00; }
+  .cc-cobro.sin-orden { background: #f1f3f6; color: #64748b; }
+  .cc-fila-nueva td { animation: cc-destello 2.4s ease-out; }
+  @keyframes cc-destello { 0%, 40% { background: #fff4d6; } 100% { background: transparent; } }
   .cc-otros-activo { height: 38px; display: flex; align-items: center; font-weight: 600; font-size: 13px; }
   .cc-otros-botones { display: flex; gap: 8px; }
   .cc-otros-botones .btn { height: 38px; font-weight: 600; }
@@ -207,7 +214,7 @@
       <div class="cc-cab">
         <div>
           <h3><i class="fas fa-tags"></i> Otros certificados (sin documento)</h3>
-          <p>Se registra solo el pago en Registro de documentos y salen en el recibo de certificados.</p>
+          <p>Al crearlo se pregunta si se cobra con orden de pago; su precio por grado se define arriba, en el tarifario.</p>
         </div>
         <div class="cc-resumen" id="resumenOtros"></div>
       </div>
@@ -217,12 +224,13 @@
           <label for="sdc-nombre">Nombre del certificado</label>
           <input type="text" class="form-control" id="sdc-nombre" maxlength="150" placeholder="Ej: PRO BIBLIOTECA">
         </div>
-        <div class="cc-otros-monto">
-          <label for="sdc-monto">Precio</label>
-          <div class="input-group cc-precio">
-            <div class="input-group-prepend"><span class="input-group-text">Bs.</span></div>
-            <input type="number" class="form-control" id="sdc-monto" min="0" step="0.01" placeholder="0.00">
-          </div>
+        <!-- Solo al editar: al crear se pregunta con una ventana -->
+        <div class="cc-otros-cobro" id="sdc-cobro-grupo" style="display:none;">
+          <label for="sdc-cobro">Cobro</label>
+          <select class="form-control" id="sdc-cobro">
+            <option value="1">Con orden de pago</option>
+            <option value="0">Solo registrar el pago</option>
+          </select>
         </div>
         <div class="cc-otros-activo" id="sdc-activo-grupo" style="display:none;">
           <label class="mb-0"><input type="checkbox" id="sdc-activo" checked> Activo</label>
@@ -234,12 +242,12 @@
       </div>
       <div class="table-responsive">
         <table class="table cc-tabla" id="tabla-sd-catalogo">
-          <thead><tr><th>Certificado</th><th>Precio</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>Certificado</th><th>Cobro</th><th>Estado</th><th></th></tr></thead>
           <tbody><tr><td colspan="4" class="text-center text-muted py-4"><i class="fa fa-spinner fa-spin"></i> Cargando...</td></tr></tbody>
         </table>
       </div>
       <div class="cc-pie">
-        <div class="cc-pie-info"><i class="fas fa-info-circle"></i> El precio se sugiere al registrar el pago y se puede ajustar. Uno inactivo ya no se ofrece, pero lo registrado se conserva.</div>
+        <div class="cc-pie-info"><i class="fas fa-info-circle"></i> <strong>Con orden de pago:</strong> se cobra en Matriculados &gt; Gestión de pagos &gt; Certificados (orden, voucher y validación, como cuotas y clínicas). <strong>Solo registrar el pago:</strong> en Registro de documentos. Uno inactivo ya no se ofrece, pero lo registrado se conserva.</div>
       </div>
     </div>
   </div>
@@ -325,7 +333,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var modoEdicion = false;
     function aplicarModoEdicion() {
         $('#ccPagina').toggleClass('bloqueado', !modoEdicion);
-        $('.costo-certificado, .req-titulacion, #sdc-nombre, #sdc-monto, #sdc-activo').prop('disabled', !modoEdicion);
+        $('.costo-certificado, .req-titulacion, #sdc-nombre, #sdc-cobro, #sdc-activo').prop('disabled', !modoEdicion);
         $('#textoModo').html(modoEdicion
             ? '<i class="fas fa-pen"></i> Edición activa: los cambios de precio se guardan con Guardar; las casillas de titulación, al marcarlas.'
             : '<i class="fas fa-lock"></i> Edición bloqueada: solo puede ver los precios y requisitos.');
@@ -413,7 +421,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function cargarCostos() {
-        $.post('ajax/autoridad.ajax.php', { accion: 'obtenerCostosCertificados' }, function (resp) {
+        return $.post('ajax/autoridad.ajax.php', { accion: 'obtenerCostosCertificados' }, function (resp) {
             if (!resp || !resp.success) return;
             tipos = resp.tipos;
             grados = resp.grados;
@@ -425,17 +433,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
             var primerGrado = grados[Object.keys(grados)[0]];
             var $cuerpo = $('#cuerpoCostos').empty();
-            Object.keys(tipos).forEach(function (tipo) {
+
+            // Una fila del tarifario: tipo = clave del precio (CALIFICACIONES... o SD<id>),
+            // claveTit = clave de la casilla Titulación (el tipo, o SD:<id>)
+            function filaPrecio(tipo, claveTit, $detalle, precios) {
                 var $tipo = $('<td class="cc-tipo"></td>')
                     .append($('<strong></strong>').text(tipos[tipo]))
-                    .append($('<small></small>').text(DESCRIPCION[tipo] || ''))
+                    .append($detalle)
                     .append($('<button type="button" class="btn btn-link btn-sm cc-copiar"></button>')
                         .attr('title', 'Copiar el precio de ' + primerGrado + ' a los demás grados')
                         .html('<i class="fas fa-copy"></i> Mismo precio en todos los grados'))
-                    .append(botonFila(tipo));
-                var $fila = $('<tr></tr>').append($tipo);
+                    .append(botonFila(claveTit));
+                var $fila = $('<tr></tr>').attr('data-fila', tipo).append($tipo);
                 Object.keys(grados).forEach(function (grado) {
-                    var valor = precioTexto(resp.precios[tipo] ? resp.precios[tipo][grado] : null);
+                    var valor = precioTexto(precios ? precios[grado] : null);
                     var $input = $('<input type="number" class="form-control costo-certificado" min="0" step="0.01" placeholder="Sin precio">')
                         .attr({ 'data-tipo': tipo, 'data-grado': grado, 'data-original': valor, 'aria-label': tipos[tipo] + ' · ' + grados[grado] })
                         .val(valor);
@@ -443,9 +454,29 @@ document.addEventListener('DOMContentLoaded', function () {
                         $('<div class="input-group input-group-sm cc-precio"></div>')
                             .append('<div class="input-group-prepend"><span class="input-group-text">Bs.</span></div>')
                             .append($input)
-                    ).append(casillaTitulacion(tipo, grado)));
+                    ).append(casillaTitulacion(claveTit, grado)));
                 });
-                $cuerpo.append($fila);
+                return $fila;
+            }
+
+            Object.keys(tipos).forEach(function (tipo) {
+                $cuerpo.append(filaPrecio(tipo, tipo, $('<small></small>').text(DESCRIPCION[tipo] || ''), resp.precios[tipo]));
+            });
+
+            // Otros certificados (sin documento): cada uno con su precio por grado
+            var otrosCat = resp.otros || [];
+            if (otrosCat.length) {
+                $cuerpo.append('<tr class="cc-separador"><td colspan="' + (1 + Object.keys(grados).length) + '"><i class="fas fa-tags"></i> Otros certificados (sin documento)</td></tr>');
+            }
+            otrosCat.forEach(function (c) {
+                var tipo = 'SD' + c.IdCertificadoSD;
+                tipos[tipo] = c.Nombre;
+                var conOrden = Number(c.GeneraOrden) === 1;
+                var $detalle = $('<small></small>')
+                    .append($('<span class="cc-cobro"></span>').addClass(conOrden ? 'con-orden' : 'sin-orden')
+                        .text(conOrden ? 'Con orden de pago' : 'Solo registrar el pago'))
+                    .append(Number(c.Activo) === 1 ? '' : ' <span class="cc-estado inactivo">Inactivo</span>');
+                $cuerpo.append(filaPrecio(tipo, 'SD:' + c.IdCertificadoSD, $detalle, c.Precios));
             });
 
             actualizarBotonesFila();
@@ -528,7 +559,7 @@ document.addEventListener('DOMContentLoaded', function () {
             $.post('ajax/autoridad.ajax.php', { accion: 'guardarCostosCertificados', costos: costos }, function (resp) {
                 if (resp && resp.success) {
                     Swal.fire({ type: 'success', title: resp.mensaje, timer: 1800, showConfirmButton: false });
-                    cargarCostos();
+                    cargarTodo();
                 } else {
                     Swal.fire('Atención', (resp && resp.mensaje) || 'No se pudo guardar', 'warning');
                 }
@@ -548,44 +579,43 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    // ===== Otros certificados (sin documento): lista y precio =====
+    // ===== Otros certificados (sin documento): lista, cobro y estado =====
+    // Su precio por grado y la casilla Titulación están arriba, en el tarifario.
     var otros = [];
     function esc(t) { return $('<div>').text(t == null ? '' : String(t)).html(); }
 
-    function cargarOtros() {
-        $.post('ajax/certificado.ajax.php', { accion: 'catalogoSinDocumento', todos: 1 }, function (resp) {
-            otros = (resp && resp.certificados) || [];
-            var activos = otros.filter(function (c) { return Number(c.Activo) === 1; }).length;
-            $('#resumenOtros').html('<span class="cc-chip"><i class="fas fa-check-circle"></i> ' + activos + (activos === 1 ? ' activo' : ' activos') + '</span>' +
-                (otros.some(function (c) { return Number(c.Activo) === 1 && !(Number(c.Monto) > 0); })
-                    ? '<span class="cc-chip is-falta"><i class="fas fa-exclamation-circle"></i> Hay certificados sin precio</span>' : ''));
-            // Una columna por grado con la casilla "Titulación"
-            var clavesGrado = Object.keys(gradosTit);
-            $('#tabla-sd-catalogo thead tr').html('<th>Certificado</th><th>Precio</th>' +
-                clavesGrado.map(function (g) { return '<th class="text-center">' + esc(gradosTit[g]) + '<small>Titulación</small></th>'; }).join('') +
-                '<th>Estado</th><th></th>');
-            var $cuerpo = $('#tabla-sd-catalogo tbody').empty();
-            if (!otros.length) {
-                $cuerpo.html('<tr><td colspan="' + (4 + clavesGrado.length) + '" class="text-center text-muted py-4">Todavía no hay otros certificados.</td></tr>');
-            }
-            otros.forEach(function (c) {
-                var $fila = $('<tr></tr>')
-                    .append($('<td></td>').append($('<strong></strong>').text(c.Nombre)).append(botonFila('SD:' + c.IdCertificadoSD)))
-                    .append('<td class="text-nowrap">' + (Number(c.Monto) > 0 ? formatoBs(c.Monto) : '<span class="text-muted">Sin precio</span>') + '</td>');
-                clavesGrado.forEach(function (g) { $fila.append($('<td class="text-center"></td>').append(casillaTitulacion('SD:' + c.IdCertificadoSD, g))); });
-                $fila.append('<td><span class="cc-estado ' + (Number(c.Activo) ? 'activo">Activo' : 'inactivo">Inactivo') + '</span></td>')
-                    .append('<td class="text-right pr-4"><button type="button" class="cc-btn-editar" data-editar-sd="' + c.IdCertificadoSD + '"><i class="fas fa-pen"></i> Editar</button></td>');
-                $cuerpo.append($fila);
-            });
-            actualizarBotonesFila();
-            aplicarModoEdicion();   // los campos recién dibujados respetan el bloqueo
-        }, 'json');
+    function renderOtros(lista) {
+        otros = lista || [];
+        var activos = otros.filter(function (c) { return Number(c.Activo) === 1; });
+        var sinPrecio = activos.some(function (c) {
+            return Object.keys(c.Precios || {}).some(function (g) { return c.Precios[g] === null; });
+        });
+        $('#resumenOtros').html('<span class="cc-chip"><i class="fas fa-check-circle"></i> ' + activos.length + (activos.length === 1 ? ' activo' : ' activos') + '</span>' +
+            (sinPrecio ? '<span class="cc-chip is-falta"><i class="fas fa-exclamation-circle"></i> Falta precio en algún grado</span>' : ''));
+        var $cuerpo = $('#tabla-sd-catalogo tbody').empty();
+        if (!otros.length) {
+            $cuerpo.html('<tr><td colspan="4" class="text-center text-muted py-4">Todavía no hay otros certificados.</td></tr>');
+        }
+        otros.forEach(function (c) {
+            var conOrden = Number(c.GeneraOrden) === 1;
+            $cuerpo.append($('<tr></tr>')
+                .append($('<td></td>').append($('<strong></strong>').text(c.Nombre)))
+                .append('<td><span class="cc-cobro ' + (conOrden ? 'con-orden">Con orden de pago' : 'sin-orden">Solo registrar el pago') + '</span></td>')
+                .append('<td><span class="cc-estado ' + (Number(c.Activo) ? 'activo">Activo' : 'inactivo">Inactivo') + '</span></td>')
+                .append('<td class="text-right pr-4"><button type="button" class="cc-btn-editar" data-editar-sd="' + c.IdCertificadoSD + '"><i class="fas fa-pen"></i> Editar</button></td>'));
+        });
+    }
+
+    // Tarifario y lista se dibujan con los mismos datos
+    function cargarTodo() {
+        return cargarCostos().done(function (resp) { renderOtros(resp && resp.otros); });
     }
 
     function limpiarOtro() {
-        $('#sdc-id, #sdc-nombre, #sdc-monto').val('');
+        $('#sdc-id, #sdc-nombre').val('');
+        $('#sdc-cobro').val('1');
         $('#sdc-activo').prop('checked', true);
-        $('#sdc-activo-grupo, #sdc-cancelar').hide();
+        $('#sdc-activo-grupo, #sdc-cobro-grupo, #sdc-cancelar').hide();
         $('#sdc-guardar').html('<i class="fas fa-plus"></i> Agregar');
     }
 
@@ -595,31 +625,81 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!c) return;
         $('#sdc-id').val(c.IdCertificadoSD);
         $('#sdc-nombre').val(c.Nombre).focus();
-        $('#sdc-monto').val(Number(c.Monto).toFixed(2));
+        $('#sdc-cobro').val(Number(c.GeneraOrden) === 1 ? '1' : '0');
         $('#sdc-activo').prop('checked', Number(c.Activo) === 1);
-        $('#sdc-activo-grupo, #sdc-cancelar').show();
+        $('#sdc-activo-grupo, #sdc-cobro-grupo, #sdc-cancelar').show();
         $('#sdc-guardar').html('<i class="fas fa-save"></i> Guardar');
     });
     $('#sdc-cancelar').on('click', limpiarOtro);
 
-    $('#sdc-guardar').on('click', function () {
-        if (!$('#sdc-nombre').val().trim()) { Swal.fire({ type: 'warning', title: 'Escriba el nombre del certificado' }); return; }
-        $.post('ajax/certificado.ajax.php', {
-            accion: 'guardarSinDocumento', id: $('#sdc-id').val(), nombre: $('#sdc-nombre').val(),
-            monto: $('#sdc-monto').val() || '0', activo: $('#sdc-activo').is(':checked') ? 1 : ''
-        }, function (resp) {
+    // Lleva a la fila del certificado en el tarifario para escribir su precio por grado
+    function irAFilaPrecios(idCertificadoSD) {
+        var $fila = $('#cuerpoCostos tr[data-fila="SD' + idCertificadoSD + '"]');
+        if (!$fila.length) return;
+        $fila.addClass('cc-fila-nueva');
+        $fila[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(function () { $fila.find('.costo-certificado').first().trigger('focus'); }, 400);
+    }
+
+    function guardarOtro(datos, esNuevo) {
+        $.post('ajax/certificado.ajax.php', datos, function (resp) {
             if (!resp.success) { Swal.fire({ type: 'error', title: 'No se guardó', text: resp.mensaje }); return; }
-            Swal.fire({ type: 'success', title: resp.mensaje, timer: 1300, showConfirmButton: false });
             limpiarOtro();
-            cargarOtros();
-        }, 'json');
+            cargarTodo().done(function () {
+                if (!esNuevo) {
+                    Swal.fire({ type: 'success', title: resp.mensaje, timer: 1300, showConfirmButton: false });
+                    return;
+                }
+                // Recién creado: pasa al tarifario para darle su precio en cada grado
+                Swal.fire({
+                    type: 'success',
+                    title: 'Certificado agregado',
+                    html: 'Ahora escriba su <strong>precio para cada grado académico</strong> en el tarifario y pulse <strong>Guardar</strong>.',
+                    confirmButtonText: 'Ir a los precios'
+                }).then(function () { irAFilaPrecios(resp.id); });
+            });
+        }, 'json').fail(function () { avisoError(); });
+    }
+
+    $('#sdc-guardar').on('click', function () {
+        var nombre = $('#sdc-nombre').val().trim();
+        if (!nombre) { Swal.fire({ type: 'warning', title: 'Escriba el nombre del certificado' }); return; }
+        // Al guardar se vuelve a dibujar el tarifario: los precios cambiados se perderían
+        if (!$('#btnDescartarCostos').prop('disabled')) {
+            Swal.fire({ type: 'warning', title: 'Hay precios sin guardar', text: 'Guarde o descarte los cambios del tarifario antes de agregar o editar un certificado.' });
+            return;
+        }
+        var id = $('#sdc-id').val();
+        var datos = { accion: 'guardarSinDocumento', id: id, nombre: nombre, activo: $('#sdc-activo').is(':checked') ? 1 : '' };
+        if (id) {
+            datos.generaOrden = $('#sdc-cobro').val();
+            guardarOtro(datos, false);
+            return;
+        }
+        // Nuevo: se pregunta si se cobra con orden de pago (como cuotas y clínicas)
+        Swal.fire({
+            type: 'question',
+            title: '¿Se generará orden de pago?',
+            html: '<div style="text-align:left;font-size:14px;">' +
+                '<p style="margin:0 0 8px;"><strong>' + esc(nombre.toUpperCase()) + '</strong></p>' +
+                '<p style="margin:0 0 6px;"><strong>Sí:</strong> se cobra con orden de pago en Matriculados &gt; Gestión de pagos &gt; Certificados: se genera la orden, se imprime, y al registrar el voucher queda pagado (igual que cuotas y clínicas).</p>' +
+                '<p style="margin:0;"><strong>No:</strong> solo se registra el pago con su voucher en Registro de documentos.</p>' +
+                '</div>',
+            showCancelButton: true,
+            confirmButtonText: 'Sí, con orden de pago',
+            cancelButtonText: 'No, solo registrar el pago',
+            showCloseButton: true,
+            allowOutsideClick: false
+        }).then(function (r) {
+            // Cerrar con la X o Esc no crea nada
+            if (r.dismiss && r.dismiss !== Swal.DismissReason.cancel) return;
+            datos.generaOrden = r.value ? '1' : '0';
+            guardarOtro(datos, true);
+        });
     });
 
     // Primero qué exige cada grado (las casillas se dibujan con las tablas)
-    cargarRequisitosTit().always(function () {
-        cargarCostos();
-        cargarOtros();
-    });
+    cargarRequisitosTit().always(cargarTodo);
 });
 </script>
 

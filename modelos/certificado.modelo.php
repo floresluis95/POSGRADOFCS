@@ -290,29 +290,84 @@ class CertificadoModelo
         return self::TiposDocumento() + [self::TIPO_SIN_DOCUMENTO => 'Otros certificados'];
     }
 
-    /** Catálogo de certificados sin documento (solo activos, o todos para el ADM) */
+    /** ¿Ya se ejecutó la migración 49 (certificadosindocumento.GeneraOrden + ordenpagocertificado)? */
+    public static function HayOrdenCertificado()
+    {
+        static $hay = null;
+        if ($hay === null) {
+            try {
+                $hay = (bool)Conexion::Conectar()->query("SHOW COLUMNS FROM certificadosindocumento LIKE 'GeneraOrden'")->fetchColumn();
+            } catch (PDOException $e) {
+                $hay = false;
+            }
+        }
+        return $hay;
+    }
+
+    /**
+     * Catálogo de certificados sin documento (solo activos, o todos para el ADM).
+     * Cada uno trae GeneraOrden (1 = se cobra con orden de pago) y Precios, su precio por
+     * grado académico (Costos de certificados): [GRADO => float|null].
+     */
     public static function ListarSinDocumentoModelo($soloActivos = true)
     {
+        $columnaOrden = self::HayOrdenCertificado() ? 'GeneraOrden' : '0 AS GeneraOrden';
         $stmt = Conexion::Conectar()->prepare(
-            "SELECT IdCertificadoSD, Nombre, Monto, Activo FROM certificadosindocumento" . ($soloActivos ? " WHERE Activo = 1" : "") . " ORDER BY Nombre"
+            "SELECT IdCertificadoSD, Nombre, Monto, $columnaOrden, Activo FROM certificadosindocumento" . ($soloActivos ? " WHERE Activo = 1" : "") . " ORDER BY Nombre"
         );
         $stmt->execute();
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $lista = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($lista as &$c) {
+            $c['Precios'] = self::PreciosSinDocumento($c);
+        }
+        return $lista;
+    }
+
+    /**
+     * Precio por grado de un certificado sin documento (fila del catálogo). Si el ADM aún
+     * no guardó el de un grado en el tarifario, vale el precio único anterior (Monto).
+     * @return array [GRADO => float|null]
+     */
+    public static function PreciosSinDocumento(array $certificado)
+    {
+        $precios = [];
+        $anterior = (float)($certificado['Monto'] ?? 0) > 0 ? (float)$certificado['Monto'] : null;
+        foreach (array_keys(self::GradosAcademicos()) as $grado) {
+            $valor = ConfiguracionModelo::Obtener(self::ClavePrecio(self::TipoPrecioSD($certificado['IdCertificadoSD']), $grado));
+            $precios[$grado] = ($valor === null) ? $anterior : ($valor === '' ? null : (float)$valor);
+        }
+        return $precios;
+    }
+
+    /** Precio de un certificado sin documento para el grado del programa, o null */
+    public static function PrecioSinDocumentoGrado($idCertificadoSD, $grado)
+    {
+        $stmt = Conexion::Conectar()->prepare("SELECT IdCertificadoSD, Monto FROM certificadosindocumento WHERE IdCertificadoSD = :id");
+        $stmt->execute([':id' => (int)$idCertificadoSD]);
+        $c = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $c ? (self::PreciosSinDocumento($c)[self::ClaveGrado($grado)] ?? null) : null;
+    }
+
+    /* "Tipo" con que se guarda en configuracion el precio de un sin documento: SD<id> */
+    private static function TipoPrecioSD($idCertificadoSD)
+    {
+        return 'SD' . (int)$idCertificadoSD;
     }
 
     /**
      * Agrega o cambia un certificado del catálogo (nombre en MAYÚSCULAS, sin repetir).
-     * @return array ['success' => bool, 'mensaje' => string]
+     * El precio ya no se escribe aquí: se define por grado en el tarifario.
+     * @param int|null $generaOrden 1/0 = se cobra (o no) con orden de pago; null = no cambia
+     * @return array ['success' => bool, 'mensaje' => string, 'id' => int]
      */
-    public static function GuardarSinDocumentoModelo($id, $nombre, $monto, $activo)
+    public static function GuardarSinDocumentoModelo($id, $nombre, $generaOrden, $activo)
     {
         $nombre = mb_strtoupper(trim(preg_replace('/\s+/u', ' ', (string)$nombre)), 'UTF-8');
-        $monto = str_replace(',', '.', trim((string)$monto));
         if ($nombre === '' || mb_strlen($nombre) > 150) {
             return ['success' => false, 'mensaje' => 'Escriba el nombre del certificado'];
         }
-        if ($monto === '' || !is_numeric($monto) || (float)$monto < 0) {
-            return ['success' => false, 'mensaje' => 'El precio no es válido'];
+        if ($generaOrden !== null && !self::HayOrdenCertificado()) {
+            return ['success' => false, 'mensaje' => 'Falta ejecutar la migración 49 (mantenimiento/certificado_orden_pago.sql) para cobrar certificados con orden de pago'];
         }
         $pdo = Conexion::Conectar();
         $stmt = $pdo->prepare("SELECT 1 FROM certificadosindocumento WHERE Nombre = :nombre AND IdCertificadoSD <> :id");
@@ -321,13 +376,51 @@ class CertificadoModelo
             return ['success' => false, 'mensaje' => 'Ya existe un certificado con ese nombre'];
         }
         if ($id) {
-            $stmt = $pdo->prepare("UPDATE certificadosindocumento SET Nombre = :nombre, Monto = :monto, Activo = :activo WHERE IdCertificadoSD = :id");
-            $stmt->execute([':nombre' => $nombre, ':monto' => round((float)$monto, 2), ':activo' => $activo ? 1 : 0, ':id' => (int)$id]);
-            return ['success' => true, 'mensaje' => 'Certificado actualizado'];
+            $stmt = $pdo->prepare("UPDATE certificadosindocumento SET Nombre = :nombre, Activo = :activo" .
+                ($generaOrden !== null ? ", GeneraOrden = :generaOrden" : "") . " WHERE IdCertificadoSD = :id");
+            $parametros = [':nombre' => $nombre, ':activo' => $activo ? 1 : 0, ':id' => (int)$id];
+            if ($generaOrden !== null) $parametros[':generaOrden'] = $generaOrden ? 1 : 0;
+            $stmt->execute($parametros);
+            return ['success' => true, 'mensaje' => 'Certificado actualizado', 'id' => (int)$id];
         }
-        $stmt = $pdo->prepare("INSERT INTO certificadosindocumento (Nombre, Monto) VALUES (:nombre, :monto)");
-        $stmt->execute([':nombre' => $nombre, ':monto' => round((float)$monto, 2)]);
-        return ['success' => true, 'mensaje' => 'Certificado agregado'];
+        $stmt = $pdo->prepare($generaOrden !== null
+            ? "INSERT INTO certificadosindocumento (Nombre, Monto, GeneraOrden) VALUES (:nombre, 0, :generaOrden)"
+            : "INSERT INTO certificadosindocumento (Nombre, Monto) VALUES (:nombre, 0)");
+        $parametros = [':nombre' => $nombre];
+        if ($generaOrden !== null) $parametros[':generaOrden'] = $generaOrden ? 1 : 0;
+        $stmt->execute($parametros);
+        return ['success' => true, 'mensaje' => 'Certificado agregado', 'id' => (int)$pdo->lastInsertId()];
+    }
+
+    /**
+     * Guarda el precio por grado de un certificado sin documento ('' = sin precio).
+     * @return bool|null null si no cambió
+     */
+    public static function GuardarPrecioSinDocumento($idCertificadoSD, $grado, $valor, $responsable)
+    {
+        // Se compara con el precio que se muestra (puede venir del Monto anterior): así
+        // borrar ese precio también se guarda
+        $actual = self::PrecioSinDocumentoGrado($idCertificadoSD, $grado);
+        $nuevo = $valor === '' ? '' : number_format((float)$valor, 2, '.', '');
+        if ($nuevo === ($actual === null ? '' : number_format($actual, 2, '.', ''))) {
+            return null;
+        }
+        return ConfiguracionModelo::Guardar(self::ClavePrecio(self::TipoPrecioSD($idCertificadoSD), $grado), $nuevo, $responsable);
+    }
+
+    /** Último cambio de precio de cualquier certificado sin documento (para el pie del tarifario) */
+    private static function UltimoCambioPreciosSD()
+    {
+        $ultima = null;
+        foreach (self::ListarSinDocumentoModelo(false) as $c) {
+            foreach (array_keys(self::GradosAcademicos()) as $grado) {
+                $d = ConfiguracionModelo::Detalle(self::ClavePrecio(self::TipoPrecioSD($c['IdCertificadoSD']), $grado));
+                if ($d && (!$ultima || $d['FechaActualizacion'] > $ultima['FechaActualizacion'])) {
+                    $ultima = $d;
+                }
+            }
+        }
+        return $ultima;
     }
 
     /**
@@ -349,12 +442,18 @@ class CertificadoModelo
         if ($nombreEstudiante === false) {
             return ['success' => false, 'mensaje' => 'Elija al estudiante y su programa'];
         }
-        $stmt = $pdo->prepare("SELECT Nombre FROM certificadosindocumento WHERE IdCertificadoSD = :id AND Activo = 1");
+        $stmt = $pdo->prepare("SELECT Nombre" . (self::HayOrdenCertificado() ? ", GeneraOrden" : ", 0 AS GeneraOrden") . " FROM certificadosindocumento WHERE IdCertificadoSD = :id AND Activo = 1");
         $stmt->execute([':id' => (int)$idCertificadoSD]);
-        $nombreCertificado = $stmt->fetchColumn();
-        if ($nombreCertificado === false) {
+        $certificado = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$certificado) {
             return ['success' => false, 'mensaje' => 'Elija el certificado'];
         }
+        // Los que se cobran con orden de pago se registran al validar su voucher
+        // (Matriculados > Gestión de pagos > Certificados), como las clínicas
+        if ((int)$certificado['GeneraOrden'] === 1) {
+            return ['success' => false, 'mensaje' => 'Este certificado se cobra con orden de pago: genérela y valide su voucher en Matriculados > Gestión de pagos > Certificados'];
+        }
+        $nombreCertificado = $certificado['Nombre'];
         $vaucher = self::NormalizarVoucher($vaucher);
         if ($vaucher === false || $vaucher === '') {
             return ['success' => false, 'mensaje' => $vaucher === '' ? 'Falta el N° de voucher' : 'El N° de voucher solo puede tener letras y números (y un guion entre las dos partes)'];
@@ -469,6 +568,10 @@ class CertificadoModelo
                     $ultima = $d;
                 }
             }
+        }
+        $sd = self::UltimoCambioPreciosSD();
+        if ($sd && (!$ultima || $sd['FechaActualizacion'] > $ultima['FechaActualizacion'])) {
+            $ultima = $sd;
         }
         return $ultima;
     }
@@ -743,10 +846,22 @@ class CertificadoModelo
      */
     public static function EliminarDocumentoPendienteModelo($idDocumento)
     {
+        if (self::DocumentoDeOrdenPago($idDocumento)) {
+            return false; // pagado con orden de pago: se anula la orden, no el registro
+        }
         $stmt = Conexion::Conectar()->prepare("
             DELETE FROM documentoemitido WHERE IdDocumento = :id AND Estado = 'PENDIENTE'");
         $stmt->execute([':id' => (int)$idDocumento]);
         return $stmt->rowCount() > 0;
+    }
+
+    /** ¿El registro salió de validar una orden de pago de certificado? (ordenpagocertificado) */
+    public static function DocumentoDeOrdenPago($idDocumento)
+    {
+        if (!self::HayOrdenCertificado()) return false;
+        $stmt = Conexion::Conectar()->prepare("SELECT 1 FROM ordenpagocertificado WHERE IdDocumento = :id");
+        $stmt->execute([':id' => (int)$idDocumento]);
+        return (bool)$stmt->fetchColumn();
     }
 
     /**
@@ -901,7 +1016,7 @@ class CertificadoModelo
                 $precio = $precios[$clave][$grado] ?? null;
             } elseif (isset($catalogo[$clave])) {
                 $nombre = $catalogo[$clave]['Nombre'];
-                $precio = (float)$catalogo[$clave]['Monto'] ?: null;
+                $precio = $catalogo[$clave]['Precios'][$grado] ?? null;
             } else {
                 continue;
             }

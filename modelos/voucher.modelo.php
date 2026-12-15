@@ -25,7 +25,7 @@ class VoucherModelo
 
     /** Qué orden (alias opm) es la de la matrícula: la primera confirmada que no es cuota ni clínica. */
     const CONDICION_ORDEN_MATRICULA = "opm.Estado = 'CONFIRMADO' AND opm.ListaModulos IS NULL
-                 AND COALESCE(opm.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA')";
+                 AND COALESCE(opm.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')";
 
     /**
      * IdOrdenPago de la orden de matrícula de una inscripción (la misma que muestra

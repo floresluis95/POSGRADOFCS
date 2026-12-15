@@ -19,7 +19,7 @@ test.afterAll(() => {
 test('el ADM marca los exigidos y el avance se ve en Registro de documentos y en Mis requisitos', async ({ page, browser }) => {
   sql('DELETE FROM certificadotitulacion');
   await ingresar(page, 'adm');
-  expect((await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: NOMBRE_SD, monto: '25' })).success).toBe(true);
+  expect((await ajax(page, 'certificado.ajax.php', { accion: 'guardarSinDocumento', nombre: NOMBRE_SD, generaOrden: '0' })).success).toBe(true);
 
   // Costos de certificados: Medio Magnético se marca con la casilla; Pro Biblioteca también
   await page.goto('costoscertificados');

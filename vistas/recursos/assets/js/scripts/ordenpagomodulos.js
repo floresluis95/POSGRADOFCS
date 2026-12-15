@@ -862,6 +862,7 @@ $(document).ready(function() {
                 window.cargarOrdenPagoModulos(opContexto);
                 if (typeof window.cargarCuotasPrograma === 'function') window.cargarCuotasPrograma(opContexto.programaID);
                 if (typeof window.cargarClinica === 'function') window.cargarClinica(opContexto);
+                if (typeof window.cargarCertificadoOrden === 'function') window.cargarCertificadoOrden(opContexto);
                 Swal.fire({ type: 'success', title: 'Voucher por validar', text: resp.mensaje, timer: 2200, showConfirmButton: false });
             },
             error: function() {

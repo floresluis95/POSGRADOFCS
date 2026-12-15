@@ -11,7 +11,7 @@
  * órdenes de ese registro: ese C.I. exacto en ese programa.
  */
 (function () {
-    var ETIQUETAS_TIPO = { MATRICULA: 'Matrícula', CUOTA: 'Cuota', CLINICA: 'Clínica', MODULOS: 'Módulos' };
+    var ETIQUETAS_TIPO = { MATRICULA: 'Matrícula', CUOTA: 'Cuota', CLINICA: 'Clínica', CERTIFICADO: 'Certificado', MODULOS: 'Módulos' };
     var POR_PAGINA = 50;
 
     var todas = [];

@@ -275,7 +275,7 @@ class PlazoCuotaProgramaModelo
                      WHERE op.EstudianteID = ep.EstudianteID
                      AND op.ProgramaID = ep.ProgramaID
                      AND op.Estado = 'PENDIENTE'
-                     AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+                     AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') NOT IN ('CLINICA', 'CERTIFICADO')
                  )
                  UNION
                  SELECT
@@ -290,7 +290,7 @@ class PlazoCuotaProgramaModelo
                     INNER JOIN programa p2 ON p2.ProgramaID = op.ProgramaID
                     WHERE op.EstudianteID = :estudianteID2
                     AND op.Estado = 'PENDIENTE'
-                    AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+                    AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') NOT IN ('CLINICA', 'CERTIFICADO')
                     AND op.FechaVencimiento IS NOT NULL
                  ) t
                  INNER JOIN programa p ON p.ProgramaID = t.ProgramaID
@@ -347,7 +347,7 @@ class PlazoCuotaProgramaModelo
                      WHERE op.EstudianteID = ep.EstudianteID
                      AND op.ProgramaID = ep.ProgramaID
                      AND op.Estado = 'PENDIENTE'
-                     AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+                     AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') NOT IN ('CLINICA', 'CERTIFICADO')
                  )
                  ORDER BY pc.FechaPlazo ASC"
             );

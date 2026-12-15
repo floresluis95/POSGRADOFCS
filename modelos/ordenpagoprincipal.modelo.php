@@ -63,7 +63,7 @@ class OrdenPagoModelos
                  SET Estado = 'EXTRAVIADO', MotivoExtraviado = :motivo, FechaExtraviado = NOW(),
                      ResponsableExtraviado = :responsable
                  WHERE IdOrdenPago = :id AND Estado = 'PENDIENTE'
-                 AND Observaciones IN ('CUOTA PROGRAMA', 'CLINICA')"
+                 AND Observaciones IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')"
             );
             $stmt->execute([':motivo' => $motivo, ':responsable' => $responsable, ':id' => (int)$idOrdenPago]);
             return $stmt->rowCount() === 1;
@@ -92,14 +92,14 @@ class OrdenPagoModelos
                 "SELECT IdOrdenPago, NumeroOrden, Observaciones, MontoFinal, EstudianteID
                  FROM ordenpago
                  WHERE IdOrdenPago = :id AND Estado = 'PENDIENTE'
-                 AND Observaciones IN ('CUOTA PROGRAMA', 'CLINICA')
+                 AND Observaciones IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')
                  FOR UPDATE"
             );
             $stmt->execute([':id' => (int)$idOrdenPago]);
             $orden = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$orden) {
                 $pdo->rollBack();
-                return ['status' => 'error', 'mensaje' => 'La orden ya no está pendiente (fue validada, anulada o eliminada) o no es de cuota ni de clínica'];
+                return ['status' => 'error', 'mensaje' => 'La orden ya no está pendiente (fue validada, anulada o eliminada) o no es de cuota, clínica ni certificado'];
             }
 
             // Seguridad: si por algún motivo ya tiene un pago registrado, no se borra
@@ -194,6 +194,11 @@ class OrdenPagoModelos
             if ($orden['Observaciones'] === 'CLINICA') {
                 $pdo->rollBack();
                 return ['status' => 'error', 'mensaje' => 'Esta es una orden de clínica; su pago se registra en la pestaña Clínicas'];
+            }
+            // Ni una de certificado (su pago se registra en la pestaña Certificados)
+            if ($orden['Observaciones'] === 'CERTIFICADO') {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'Esta es una orden de certificado; su pago se registra en la pestaña Certificados'];
             }
 
             // Un estudiante no puede quedar inscrito dos veces (activo) en el mismo programa
@@ -755,7 +760,7 @@ class OrdenPagoModelos
                  WHERE EstudianteID = :estudianteID
                  AND ProgramaID = :programaID
                  AND Estado = 'PENDIENTE'
-                 AND COALESCE(Observaciones, '') NOT IN ('CLINICA', 'CUOTA PROGRAMA')"
+                 AND COALESCE(Observaciones, '') NOT IN ('CLINICA', 'CUOTA PROGRAMA', 'CERTIFICADO')"
             );
             $stmtCheckPendiente->bindParam(":estudianteID", $datos['EstudianteID'], PDO::PARAM_INT);
             $stmtCheckPendiente->bindParam(":programaID", $datos['ProgramaID'], PDO::PARAM_INT);
@@ -1158,7 +1163,7 @@ class OrdenPagoModelos
                  FROM ordenpago op
                  INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
                  WHERE op.IdOrdenPago = :idOrdenPago AND op.Estado = 'PENDIENTE'
-                 AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+                 AND COALESCE(op.Observaciones, '') NOT IN ('CLINICA', 'CERTIFICADO')
                  FOR UPDATE"
             );
             $stmtOrden->bindParam(":idOrdenPago", $datos['idOrdenPago'], PDO::PARAM_INT);
@@ -1282,7 +1287,7 @@ class OrdenPagoModelos
                  INNER JOIN estudiante e ON e.EstudianteID = op.EstudianteID
                  INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
                  WHERE op.Estado = 'PENDIENTE'
-                 AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+                 AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') NOT IN ('CLINICA', 'CERTIFICADO')
                  AND op.FechaVencimiento IS NOT NULL
                  AND op.FechaVencimiento < CURDATE()
                  ORDER BY op.FechaVencimiento ASC"
@@ -1315,7 +1320,7 @@ class OrdenPagoModelos
                  INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
                  WHERE op.Estado = 'PENDIENTE'
                  AND op.idinscripcion IS NOT NULL
-                 AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+                 AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') NOT IN ('CLINICA', 'CERTIFICADO')
                  ORDER BY op.FechaVencimiento IS NULL, op.FechaVencimiento ASC, e.Apaterno, e.Amaterno, e.Nombre"
             );
             $stmt->execute();
@@ -1396,6 +1401,9 @@ class OrdenPagoModelos
         }
         if (($orden['Observaciones'] ?? '') === 'CLINICA') {
             return 'CLINICA';
+        }
+        if (($orden['Observaciones'] ?? '') === 'CERTIFICADO') {
+            return 'CERTIFICADO';
         }
         return 'MATRICULA';
     }
@@ -1511,7 +1519,7 @@ class OrdenPagoModelos
                     INNER JOIN estudiante e ON e.EstudianteID = op.EstudianteID
                     INNER JOIN programa p ON p.ProgramaID = op.ProgramaID
                     WHERE op.Estado = 'PENDIENTE'
-                    AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') <> 'CLINICA'
+                    AND op.ListaModulos IS NULL AND COALESCE(op.Observaciones, '') NOT IN ('CLINICA', 'CERTIFICADO')
                     AND op.FechaVencimiento IS NOT NULL";
 
             $params = [];
