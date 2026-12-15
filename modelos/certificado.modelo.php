@@ -473,6 +473,36 @@ class CertificadoModelo
         return 'SD' . (int)$idCertificadoSD;
     }
 
+    /** Nombre para comparar: MAYÚSCULAS, sin espacios ni tildes (PRO BIBLIOTECA = PROBIBLIOTECA) */
+    public static function NombreComparable($nombre)
+    {
+        $nombre = mb_strtoupper((string)$nombre, 'UTF-8');
+        $nombre = strtr($nombre, ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U']);
+        return preg_replace('/[^A-Z0-9Ñ]/u', '', $nombre);
+    }
+
+    /**
+     * ¿El nombre ya lo usa otro valor del catálogo o un certificado que genera el sistema?
+     * Se compara con NombreComparable. Devuelve el nombre con que choca, o null.
+     */
+    public static function NombreSinDocumentoRepetido($pdo, $nombre, $idExcluir = 0)
+    {
+        $buscado = self::NombreComparable($nombre);
+        foreach (self::TiposDocumento() as $etiqueta) {
+            if (self::NombreComparable($etiqueta) === $buscado) {
+                return mb_strtoupper($etiqueta, 'UTF-8') . ' (certificado del sistema)';
+            }
+        }
+        $stmt = $pdo->prepare("SELECT IdCertificadoSD, Nombre FROM certificadosindocumento WHERE IdCertificadoSD <> :id");
+        $stmt->execute([':id' => (int)$idExcluir]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            if (self::NombreComparable($fila['Nombre']) === $buscado) {
+                return $fila['Nombre'];
+            }
+        }
+        return null;
+    }
+
     /**
      * Agrega o cambia un certificado del catálogo (nombre en MAYÚSCULAS, sin repetir).
      * El precio ya no se escribe aquí: se define por grado en el tarifario.
@@ -483,16 +513,14 @@ class CertificadoModelo
     {
         $nombre = mb_strtoupper(trim(preg_replace('/\s+/u', ' ', (string)$nombre)), 'UTF-8');
         if ($nombre === '' || mb_strlen($nombre) > 150) {
-            return ['success' => false, 'mensaje' => 'Escriba el nombre del certificado'];
+            return ['success' => false, 'mensaje' => 'Escriba el nombre del valor'];
         }
         if ($generaOrden !== null && !self::HayOrdenCertificado()) {
             return ['success' => false, 'mensaje' => 'Falta ejecutar la migración 49 (mantenimiento/certificado_orden_pago.sql) para cobrar certificados con orden de pago'];
         }
         $pdo = Conexion::Conectar();
-        $stmt = $pdo->prepare("SELECT 1 FROM certificadosindocumento WHERE Nombre = :nombre AND IdCertificadoSD <> :id");
-        $stmt->execute([':nombre' => $nombre, ':id' => (int)$id]);
-        if ($stmt->fetchColumn()) {
-            return ['success' => false, 'mensaje' => 'Ya existe un certificado con ese nombre'];
+        if (($repetido = self::NombreSinDocumentoRepetido($pdo, $nombre, $id)) !== null) {
+            return ['success' => false, 'mensaje' => 'Ya existe "' . $repetido . '": no se puede repetir el nombre (se compara sin espacios ni tildes)'];
         }
         if ($id && ($requisito = self::RequisitoLigado($pdo, $id)) !== null) {
             return ['success' => false, 'mensaje' => 'Es el cobro del requisito "' . $requisito . '": su nombre, cobro y estado se cambian en Catálogo de requisitos.'];

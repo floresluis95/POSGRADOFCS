@@ -110,7 +110,7 @@ try {
         $stmtCert = $pdo->prepare("SELECT NombreCertificado FROM ordenpagocertificado WHERE IdOrdenPago = :id");
         $stmtCert->execute([':id' => $orden['IdOrdenPago']]);
         $nombreCertificado = $stmtCert->fetchColumn();
-        $programaTexto = $orden['NombrePrograma'] . "\n" . ($nombreCertificado ? 'Certificado: ' . $nombreCertificado : 'Pago de certificado');
+        $programaTexto = $orden['NombrePrograma'] . "\n" . ($nombreCertificado ? 'Valor: ' . $nombreCertificado : 'Pago de valor');
         $version = !empty($orden['Version']) ? $orden['Version'] : 'V-1';
     } elseif ($esClinica) {
         $programaTexto = $orden['NombrePrograma'] . "\nPago de clínica";

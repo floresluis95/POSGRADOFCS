@@ -1661,7 +1661,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                     <!-- Solo si hay certificados "Con orden de pago" en Costos de certificados (ordenpagocertificado.js) -->
                     <li class="nav-item" id="tab-certificado-item" style="display:none;">
                         <a class="nav-link" id="tab-certificado-link" data-toggle="tab" href="#tab-certificado" role="tab">
-                            <i class="fa fa-certificate"></i> Certificados
+                            <i class="fa fa-certificate"></i> Valores
                         </a>
                     </li>
                 </ul>
@@ -1792,7 +1792,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
 
                         <div class="gp-section gp-section-flush">
                             <div class="gp-section-title d-flex justify-content-between">
-                                <span>Historial de certificados</span>
+                                <span>Historial de valores</span>
                                 <span id="certificadoTotalPagado"></span>
                             </div>
                             <div class="table-responsive">
@@ -1800,7 +1800,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
                                     <thead>
                                         <tr>
                                             <th>N° orden</th>
-                                            <th>Certificado</th>
+                                            <th>Valor</th>
                                             <th class="text-right">Monto</th>
                                             <th class="text-center" title="Fecha en que se generó la orden de pago">F. orden</th>
                                             <th class="text-center">F. pago</th>

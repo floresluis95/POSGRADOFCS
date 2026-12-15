@@ -92,11 +92,11 @@ $(document).ready(function() {
         ceOrdenPendiente = null;
         ceOrdenExtraviada = false;
         if (!ceCertificados.length) {
-            $('#certificadoContenido').html('<div class="gp-vacio mb-3">No hay certificados activos que se cobren con orden de pago.</div>');
+            $('#certificadoContenido').html('<div class="gp-vacio mb-3">No hay valores activos que se cobren con orden de pago.</div>');
             return;
         }
         const hoy = fechaHoyMas(0);
-        let opciones = ceCertificados.length > 1 ? '<option value="">-- Elija el certificado --</option>' : '';
+        let opciones = ceCertificados.length > 1 ? '<option value="">-- Elija el valor --</option>' : '';
         ceCertificados.forEach(function(c) {
             opciones += '<option value="' + c.IdCertificadoSD + '" data-precio="' + (c.Precio === null ? '' : c.Precio) + '">' + escapar(c.Nombre) + '</option>';
         });
@@ -104,13 +104,13 @@ $(document).ready(function() {
         const html =
             '<div class="op-form mb-3">' +
                 '<div class="op-cab">' +
-                    '<div class="op-cab-titulo">Nueva orden de certificado</div>' +
+                    '<div class="op-cab-titulo">Nueva orden de valor</div>' +
                 '</div>' +
                 '<div class="op-cuerpo">' +
                     '<div class="cl-paso">' +
-                        '<div class="cl-paso-titulo"><span class="cl-paso-num">1</span> Certificado, monto y cuenta</div>' +
+                        '<div class="cl-paso-titulo"><span class="cl-paso-num">1</span> Valor, monto y cuenta</div>' +
                         '<div class="form-group">' +
-                            '<label class="gp-label" for="ceCertificado">Certificado <span class="gp-req">*</span></label>' +
+                            '<label class="gp-label" for="ceCertificado">Valor <span class="gp-req">*</span></label>' +
                             '<select class="form-control" id="ceCertificado">' + opciones + '</select>' +
                         '</div>' +
                         '<div class="row">' +
@@ -173,7 +173,7 @@ $(document).ready(function() {
                 '</div>' +
 
                 '<div class="op-pie">' +
-                    '<button type="button" class="btn btn-primary" id="ceBtnGenerarOrden">Generar orden de certificado</button>' +
+                    '<button type="button" class="btn btn-primary" id="ceBtnGenerarOrden">Generar orden de valor</button>' +
                 '</div>' +
             '</div>';
 
@@ -188,7 +188,7 @@ $(document).ready(function() {
         const conPrecio = precio !== undefined && precio !== '' && parseFloat(precio) > 0;
         $('#ceMonto').val(conPrecio ? parseFloat(precio).toFixed(2) : '');
         $('#ceAyudaMonto').html(!$(this).val()
-            ? 'Elija el certificado: el monto llega con el precio del grado del programa'
+            ? 'Elija el valor: el monto llega con el precio del grado del programa'
             : (conPrecio
                 ? 'Precio del grado del programa (Costos de certificados); se puede ajustar'
                 : '<span style="color:#b7791f;">Sin precio para este grado en Costos de certificados: escríbalo</span>'));
@@ -258,7 +258,7 @@ $(document).ready(function() {
 
         ceHistorial = historial;
         if (!historial.length) {
-            $('#tablaCertificadosBody').html('<tr><td colspan="8" class="gp-vacio">Sin certificados con orden de pago</td></tr>');
+            $('#tablaCertificadosBody').html('<tr><td colspan="8" class="gp-vacio">Sin valores con orden de pago</td></tr>');
             return;
         }
 
@@ -373,7 +373,7 @@ $(document).ready(function() {
         const firma = $('#ceFirma').val() || '';
         const fechaOrden = $('#ceFechaOrden').val() || '';
         const faltan = [];
-        if (!idCertificado) faltan.push('el certificado');
+        if (!idCertificado) faltan.push('el valor');
         if (!monto || monto <= 0) faltan.push('el monto');
         if (!$('#ceCuentaPago').val()) faltan.push('la cuenta de depósito');
         if (!firma) faltan.push('el responsable de la firma');
@@ -402,11 +402,11 @@ $(document).ready(function() {
 
         Swal.fire({
             type: 'question',
-            title: 'Verifique la orden del certificado',
+            title: 'Verifique la orden del valor',
             customClass: { popup: 'vc-confirmar' },
             html:
                 '<table class="vc-confirmar-tabla">' +
-                    filaResumen('Certificado', '<strong>' + escapar($('#ceCertificado option:selected').text()) + '</strong>') +
+                    filaResumen('Valor', '<strong>' + escapar($('#ceCertificado option:selected').text()) + '</strong>') +
                     filaResumen('Monto', '<strong style="font-size:18px;color:#1e3c72;">' + window.formatoBs(monto) + '</strong>') +
                     filaResumen('Programa', escapar(ceContexto.programaNombre)) +
                     filaResumen('Cuenta', escapar($('#ceCuentaPago option:selected').text().trim())) +
@@ -443,12 +443,12 @@ $(document).ready(function() {
                         });
                 } else {
                     Swal.fire({ type: 'error', title: 'Error', text: resp.mensaje || 'No se pudo generar la orden' });
-                    $btn.prop('disabled', false).html('Generar orden de certificado');
+                    $btn.prop('disabled', false).html('Generar orden de valor');
                 }
             },
             error: function() {
                 Swal.fire({ type: 'error', title: 'Error', text: 'No se pudo generar la orden' });
-                $btn.prop('disabled', false).html('Generar orden de certificado');
+                $btn.prop('disabled', false).html('Generar orden de valor');
             }
         });
     }
@@ -516,11 +516,11 @@ $(document).ready(function() {
         const hoy = fechaHoyMas(0);
         const $foto = $('#cePreviewFoto img');
         Swal.fire({
-            title: 'Confirmar pago del certificado',
+            title: 'Confirmar pago del valor',
             customClass: { popup: 'vc-confirmar' },
             html:
                 '<table class="vc-confirmar-tabla">' +
-                    filaResumen('Certificado', escapar(ceOrdenPendiente ? ceOrdenPendiente.NombreCertificado : '-')) +
+                    filaResumen('Valor', escapar(ceOrdenPendiente ? ceOrdenPendiente.NombreCertificado : '-')) +
                     filaResumen('Orden', escapar(ceOrdenPendiente ? ceOrdenPendiente.NumeroOrden : '-')) +
                     filaResumen('Monto', '<strong>' + window.formatoBs(ceOrdenPendiente ? ceOrdenPendiente.MontoTotal : 0) + '</strong>') +
                     filaResumen('N° de voucher', '<strong>' + escapar(numeroVoucher) + '</strong>') +

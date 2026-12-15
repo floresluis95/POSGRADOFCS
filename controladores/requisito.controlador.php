@@ -136,7 +136,7 @@ class RequisitoControlador
             return ['success' => false, 'mensaje' => 'Falta ejecutar las migraciones 49 y 50 (mantenimiento/certificado_orden_pago.sql y requisito_orden_pago.sql) para cobrar requisitos con orden de pago'];
         }
         if (RequisitoModelo::ChocaNombreCertificadoModelo($idRequisito, $nombre)) {
-            return ['success' => false, 'mensaje' => 'Ya hay otro certificado con ese nombre en Costos de certificados'];
+            return ['success' => false, 'mensaje' => 'Ya hay otro valor con ese nombre en Costos de certificados (se compara sin espacios ni tildes)'];
         }
         // Uno que se cobra se marca al validar su voucher, no el de matrícula
         $automatico = ($entrada['automatico'] ?? '0') === '1' && !$conOrden;

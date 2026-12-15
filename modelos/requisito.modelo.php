@@ -369,9 +369,8 @@ class RequisitoModelo
 
         if (!$idCertificadoSD) {
             // Ya había un "otro certificado" con ese nombre (ej. Pro Biblioteca): se liga ese
-            $stmt = $pdo->prepare("SELECT IdCertificadoSD FROM certificadosindocumento WHERE Nombre = :nombre");
-            $stmt->execute([':nombre' => $nombreCert]);
-            $idCertificadoSD = (int)$stmt->fetchColumn() ?: null;
+            // (sin importar espacios ni tildes: PROBIBLIOTECA = PRO BIBLIOTECA)
+            $idCertificadoSD = self::CertificadoConNombre($pdo, $nombreCert);
             if (!$idCertificadoSD) {
                 $pdo->prepare("INSERT INTO certificadosindocumento (Nombre, Monto, GeneraOrden, Activo) VALUES (:nombre, 0, 1, 1)")
                     ->execute([':nombre' => $nombreCert]);
@@ -400,13 +399,36 @@ class RequisitoModelo
         if (!self::HayOrdenRequisito() || (int)$idRequisito <= 0) {
             return false;
         }
-        $stmt = Conexion::Conectar()->prepare(
-            "SELECT 1 FROM certificadosindocumento c
-             INNER JOIN requisito r ON r.IdRequisito = :id AND r.IdCertificadoSD IS NOT NULL
-             WHERE c.Nombre = :nombre AND c.IdCertificadoSD <> r.IdCertificadoSD"
-        );
-        $stmt->execute([':id' => (int)$idRequisito, ':nombre' => self::NombreCertificado($nombre)]);
-        return (bool)$stmt->fetchColumn();
+        $pdo = Conexion::Conectar();
+        $stmt = $pdo->prepare("SELECT IdCertificadoSD FROM requisito WHERE IdRequisito = :id");
+        $stmt->execute([':id' => (int)$idRequisito]);
+        $propio = (int)$stmt->fetchColumn();
+        if (!$propio) {
+            return false;
+        }
+        $otro = self::CertificadoConNombre($pdo, self::NombreCertificado($nombre), $propio);
+        return $otro !== null;
+    }
+
+    /** Nombre para comparar: MAYÚSCULAS, sin espacios ni tildes (igual que CertificadoModelo) */
+    private static function NombreComparable($nombre)
+    {
+        $nombre = strtr(mb_strtoupper((string)$nombre, 'UTF-8'), ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U']);
+        return preg_replace('/[^A-Z0-9Ñ]/u', '', $nombre);
+    }
+
+    /** Id del valor (certificadosindocumento) con ese nombre, sin importar espacios ni tildes */
+    private static function CertificadoConNombre($pdo, $nombre, $idExcluir = 0)
+    {
+        $buscado = self::NombreComparable($nombre);
+        $stmt = $pdo->prepare("SELECT IdCertificadoSD, Nombre FROM certificadosindocumento WHERE IdCertificadoSD <> :id ORDER BY IdCertificadoSD");
+        $stmt->execute([':id' => (int)$idExcluir]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            if (self::NombreComparable($fila['Nombre']) === $buscado) {
+                return (int)$fila['IdCertificadoSD'];
+            }
+        }
+        return null;
     }
 
     /**

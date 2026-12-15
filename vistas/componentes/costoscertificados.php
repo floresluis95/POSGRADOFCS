@@ -218,7 +218,7 @@
     <div class="cc-card cc-otros" id="cardOtrosCertificados">
       <div class="cc-cab">
         <div>
-          <h3><i class="fas fa-tags"></i> Otros certificados (sin documento)</h3>
+          <h3><i class="fas fa-tags"></i> Valores (sin documento)</h3>
           <p>Al crearlo se pregunta si se cobra con orden de pago; su precio por grado se define arriba, en el tarifario.</p>
         </div>
         <div class="cc-resumen" id="resumenOtros"></div>
@@ -226,7 +226,7 @@
       <div class="cc-otros-form">
         <input type="hidden" id="sdc-id" value="">
         <div class="cc-otros-nombre">
-          <label for="sdc-nombre">Nombre del certificado</label>
+          <label for="sdc-nombre">Nombre del valor</label>
           <input type="text" class="form-control" id="sdc-nombre" maxlength="150" placeholder="Ej: PRO BIBLIOTECA">
         </div>
         <!-- Solo al editar: al crear se pregunta con una ventana -->
@@ -247,12 +247,12 @@
       </div>
       <div class="table-responsive">
         <table class="table cc-tabla" id="tabla-sd-catalogo">
-          <thead><tr><th>Certificado</th><th>Cobro</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>Valor</th><th>Cobro</th><th>Estado</th><th></th></tr></thead>
           <tbody><tr><td colspan="4" class="text-center text-muted py-4"><i class="fa fa-spinner fa-spin"></i> Cargando...</td></tr></tbody>
         </table>
       </div>
       <div class="cc-pie">
-        <div class="cc-pie-info"><i class="fas fa-info-circle"></i> <strong>Con orden de pago:</strong> se cobra en Matriculados &gt; Gestión de pagos &gt; Certificados (orden, voucher y validación, como cuotas y clínicas). <strong>Solo registrar el pago:</strong> en Registro de documentos. Uno inactivo ya no se ofrece, pero lo registrado se conserva.</div>
+        <div class="cc-pie-info"><i class="fas fa-info-circle"></i> <strong>Con orden de pago:</strong> se cobra en Matriculados &gt; Gestión de pagos &gt; Valores (orden, voucher y validación, como cuotas y clínicas). <strong>Solo registrar el pago:</strong> en Registro de documentos. Uno inactivo ya no se ofrece, pero lo registrado se conserva.</div>
       </div>
     </div>
   </div>
@@ -473,7 +473,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // Otros certificados (sin documento): cada uno con su precio por grado
             var otrosCat = resp.otros || [];
             if (otrosCat.length) {
-                $cuerpo.append('<tr class="cc-separador"><td colspan="' + (1 + Object.keys(grados).length) + '"><i class="fas fa-tags"></i> Otros certificados (sin documento)</td></tr>');
+                $cuerpo.append('<tr class="cc-separador"><td colspan="' + (1 + Object.keys(grados).length) + '"><i class="fas fa-tags"></i> Valores (sin documento)</td></tr>');
             }
             otrosCat.forEach(function (c) {
                 var tipo = 'SD' + c.IdCertificadoSD;
@@ -607,7 +607,7 @@ document.addEventListener('DOMContentLoaded', function () {
             (sinPrecio ? '<span class="cc-chip is-falta"><i class="fas fa-exclamation-circle"></i> Falta precio en algún grado</span>' : ''));
         var $cuerpo = $('#tabla-sd-catalogo tbody').empty();
         if (!otros.length) {
-            $cuerpo.html('<tr><td colspan="4" class="text-center text-muted py-4">Todavía no hay otros certificados.</td></tr>');
+            $cuerpo.html('<tr><td colspan="4" class="text-center text-muted py-4">Todavía no hay valores.</td></tr>');
         }
         otros.forEach(function (c) {
             var conOrden = Number(c.GeneraOrden) === 1;
@@ -744,7 +744,7 @@ document.addEventListener('DOMContentLoaded', function () {
             title: '¿Se generará orden de pago?',
             html: '<div style="text-align:left;font-size:14px;">' +
                 '<p style="margin:0 0 8px;"><strong>' + esc(nombre.toUpperCase()) + '</strong></p>' +
-                '<p style="margin:0 0 6px;"><strong>Sí:</strong> se cobra con orden de pago en Matriculados &gt; Gestión de pagos &gt; Certificados: se genera la orden, se imprime, y al registrar el voucher queda pagado (igual que cuotas y clínicas).</p>' +
+                '<p style="margin:0 0 6px;"><strong>Sí:</strong> se cobra con orden de pago en Matriculados &gt; Gestión de pagos &gt; Valores: se genera la orden, se imprime, y al registrar el voucher queda pagado (igual que cuotas y clínicas).</p>' +
                 '<p style="margin:0;"><strong>No:</strong> solo se registra el pago con su voucher en Registro de documentos.</p>' +
                 '</div>',
             showCancelButton: true,
