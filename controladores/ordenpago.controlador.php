@@ -52,10 +52,10 @@ class OrdenPagoControladores
             $campo = function ($k) { return isset($_POST[$k]) ? trim((string)$_POST[$k]) : ''; };
             $estudianteID = (int)$_POST['idcliente'];
 
-            // El estudiante debe tener registrada su universidad y fecha de egreso
-            // (un estudiante ya existente las completa en el módulo Estudiantes)
+            // El estudiante debe existir. Su universidad, fecha de egreso y profesión pueden
+            // estar "por registrar" (no trajo su título): se completan luego en Estudiantes.
             $stmtEgreso = Conexion::Conectar()->prepare(
-                "SELECT IdUniversidad IS NOT NULL AND FechaEgreso IS NOT NULL FROM estudiante WHERE EstudianteID = :id"
+                "SELECT 1 FROM estudiante WHERE EstudianteID = :id"
             );
             $stmtEgreso->bindParam(':id', $estudianteID, PDO::PARAM_INT);
             $stmtEgreso->execute();
@@ -63,7 +63,7 @@ class OrdenPagoControladores
                 echo '
                 <script>
                 window.addEventListener("load", function() {
-                    swal("ERROR!", "El estudiante no tiene registrada su universidad o fecha de egreso. Complételos en el módulo Estudiantes", "error")
+                    swal("ERROR!", "No se encontró al estudiante. Búsquelo otra vez por su C.I.", "error")
                     .then(function () {
                         location.href="' . $paginaRedirect . '";
                     });

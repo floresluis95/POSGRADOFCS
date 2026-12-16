@@ -399,7 +399,9 @@ kt-aside--fixed kt-page--loading">
                             </div>
 
                             <!-- Universidad y fecha de egreso: obligatorias; la fecha no puede ser
-                                 posterior a hoy (el servidor también lo valida). -->
+                                 posterior a hoy (el servidor también lo valida). Si no trae su título,
+                                 "Registrar después" en la universidad (deja también la fecha de egreso
+                                 pendiente) y/o en la profesión; se completan luego en Estudiantes. -->
                             <div class="ficha-seccion">
                               <div class="ficha-seccion-titulo">Formación y trabajo</div>
                               <div class="row">
@@ -408,6 +410,7 @@ kt-aside--fixed kt-page--loading">
                                   <div class="input-group input-group-sm">
                                     <select class="form-control form-control-sm" id="IdUniversidad" name="IdUniversidad" form="formPreregistro" required>
                                       <option value="">Seleccione una universidad...</option>
+                                      <option value="PENDIENTE">⏳ REGISTRAR DESPUÉS (aún no trae su título)</option>
                                       <?php foreach ($listaUniversidadesInicial as $univ): ?>
                                         <option value="<?php echo (int)$univ['IdUniversidad']; ?>" data-tipo="<?php echo htmlspecialchars($univ['TipoUniversidad']); ?>"><?php echo htmlspecialchars($univ['NombreUniversidad']); ?></option>
                                       <?php endforeach; ?>
@@ -432,6 +435,7 @@ kt-aside--fixed kt-page--loading">
                                   <div class="input-group input-group-sm">
                                     <select class="form-control form-control-sm" id="IdProfesion" name="IdProfesion" form="formPreregistro" required>
                                       <option value="">Seleccione una profesión...</option>
+                                      <option value="PENDIENTE">⏳ REGISTRAR DESPUÉS (aún no trae su título)</option>
                                       <?php foreach ($listaProfesionesInicial as $prof): ?>
                                         <option value="<?php echo (int)$prof['IdProfesion']; ?>"><?php echo htmlspecialchars($prof['NombreProfesion']); ?></option>
                                       <?php endforeach; ?>
@@ -1048,10 +1052,11 @@ function iniciarPreregistro() {
         $('#emailInput').val(est.Correo || '');
         $('#inputTelefono').val(est.Telefono || '');
         $('#inputCelular').val(est.Celular || '');
-        $('#IdProfesion').val(est.IdProfesion || '').trigger('change.select2');
+        // Sin profesión o universidad registradas = "Registrar después"
+        $('#IdProfesion').val(est.IdProfesion || 'PENDIENTE').trigger('change.select2');
         $('#Trabajo').val(est.Trabajo || '');
         $('#direccionInput').val(est.Direccion || '');
-        $('#IdUniversidad').val(est.IdUniversidad || '').trigger('change.select2');
+        $('#IdUniversidad').val(est.IdUniversidad || 'PENDIENTE').trigger('change.select2');
         actualizarTipoUniversidad();
         $('#FechaEgreso').val(est.FechaEgreso ? est.FechaEgreso.substring(0, 10) : '');
         validarFechaEgreso();
@@ -1116,9 +1121,13 @@ function iniciarPreregistro() {
                     habilitarCamposEstudiante(false);
                     $('#selectedEstudianteID').val(resp.estudiante.EstudianteID);
                     $('#estadoBusquedaEstudiante').html('<span class="badge badge-success"><i class="fa fa-check"></i> Estudiante encontrado, datos autocompletados</span>');
-                    // Sus datos aquí son de solo lectura: si le falta el egreso, se completa en Estudiantes
-                    if (!resp.estudiante.IdUniversidad || !resp.estudiante.FechaEgreso) {
-                        swal("Faltan datos", "Este estudiante no tiene registrada su universidad o su fecha de egreso. Complételos en el módulo Estudiantes antes de generar el pre-registro.", "warning");
+                    // Sus datos aquí son de solo lectura: lo pendiente se completa en Estudiantes
+                    // (solo se avisa; no impide el pre-registro)
+                    const faltan = [];
+                    if (!resp.estudiante.IdProfesion) faltan.push('profesión');
+                    if (!resp.estudiante.IdUniversidad || !resp.estudiante.FechaEgreso) faltan.push('universidad y fecha de egreso');
+                    if (faltan.length) {
+                        swal("Datos por registrar", "Este estudiante tiene pendiente: " + faltan.join(' y ') + ". Puede seguir con el pre-registro; complételo cuando traiga su título en Estudiantes > Editar.", "info");
                     }
                 } else {
                     limpiarCamposEstudiante(ci);
@@ -1205,11 +1214,12 @@ function iniciarPreregistro() {
     function seleccionarSiYaExiste(selector, nombre, etiqueta, modal, esLaMisma) {
         esLaMisma = esLaMisma || function(a, b) { return nombreComparable(a) === nombreComparable(b); };
         const opcion = $(selector).find('option').filter(function() {
-            return this.value !== '' && esLaMisma(nombre, $(this).text());
+            return this.value !== '' && this.value !== 'PENDIENTE' && esLaMisma(nombre, $(this).text());
         }).first();
         if (!opcion.length) return false;
 
         $(selector).val(opcion.val()).trigger('change.select2');
+        if (selector === '#IdUniversidad') actualizarTipoUniversidad(); // tipo + fecha de egreso
         $(modal).modal('hide');
         swal('Ya está registrada', 'La ' + etiqueta + ' "' + opcion.text() + '" ya existe en la lista: se seleccionó, no se registra de nuevo.', 'warning');
         return true;
@@ -1285,6 +1295,19 @@ function iniciarPreregistro() {
         const tipo = $('#IdUniversidad').find('option:selected').data('tipo');
         $('#IdUniversidadTipo').text(tipo ? ('TIPO: ' + (etiquetasTipoUniversidad[tipo] || tipo)) : '');
         actualizarEditabilidadMatricula(tipo);
+        aplicarEgresoPendiente();
+    }
+
+    // "Registrar después" en la universidad: la fecha de egreso también queda pendiente
+    // (vacía, bloqueada y sin ser obligatoria). Con una universidad elegida vuelve a pedirse.
+    function aplicarEgresoPendiente() {
+        const pendiente = $('#IdUniversidad').val() === 'PENDIENTE';
+        const $egreso = $('#FechaEgreso');
+        if (pendiente) $egreso.val('');
+        $egreso.prop('required', !pendiente)
+            .attr('placeholder', pendiente ? 'Por registrar' : '');
+        // si todo el formulario está bloqueado (estudiante ya registrado), no se habilita aquí
+        if (!$('#IdUniversidad').prop('disabled')) $egreso.prop('disabled', pendiente);
     }
 
     $('#IdUniversidad').on('change', actualizarTipoUniversidad);

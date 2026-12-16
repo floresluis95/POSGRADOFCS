@@ -1,6 +1,21 @@
 <?php
 class EstudiantesControladores
 { 
+    /**
+     * Celda "Profesión" de la lista: la profesión, o el aviso de lo que quedó para
+     * registrar después (profesión y/o universidad con fecha de egreso).
+     */
+    private static function CeldaFormacion(array $e)
+    {
+        $html = !empty($e['NombreProfesion'])
+            ? htmlspecialchars($e['NombreProfesion'])
+            : '<span class="badge badge-warning" title="Se eligió &quot;Registrar después&quot;: complételo con Editar">⏳ Profesión por registrar</span>';
+        if (empty($e['IdUniversidad']) || empty($e['FechaEgreso'])) {
+            $html .= '<br><span class="badge badge-warning" title="Falta la universidad o la fecha de egreso: complételo con Editar">⏳ Universidad / egreso por registrar</span>';
+        }
+        return $html;
+    }
+
     public function ListaEstudianteControladores()
     {
         $Listae = EstudiantesModelos::ListaEstudianteActivoModelo();
@@ -98,7 +113,7 @@ class EstudiantesControladores
                     <td class="text-center">' . $contador . '</td>
                     <td class="text-center"><strong>' . $ciCompleto . '</strong></td>
                     <td>' . $nombreCompleto . '</td>
-                    <td>' . $Estudiante['NombreProfesion'] . '</td>
+                    <td>' . self::CeldaFormacion($Estudiante) . '</td>
                     <td>' . ($Estudiante['Correo'] ? $Estudiante['Correo'] : '<span class="text-muted">No registrado</span>') . '</td>
                     <td class="text-center">' . $Estudiante['Celular'] . '</td>
                     <td class="text-center">' . $estadoUsuarioBadge . '</td>
@@ -181,15 +196,10 @@ class EstudiantesControladores
   {
     if (isset($_POST["Ci"])) {
 
-        // Validaciones mínimas
-        if (empty($_POST["IdProfesion"]) || !is_numeric($_POST["IdProfesion"])) {
-            self::AvisoErrorNuevoEstudiante('Seleccione una profesión válida');
-            return;
-        }
-
-        $errorEgreso = EstudiantesModelos::ValidarDatosEgresoModelo($_POST['IdUniversidad'] ?? '', $_POST['FechaEgreso'] ?? '', $_POST['FechaNacimiento'] ?? '');
-        if ($errorEgreso !== null) {
-            self::AvisoErrorNuevoEstudiante($errorEgreso);
+        // Profesión, universidad y egreso (admiten "Registrar después")
+        $formacion = EstudiantesModelos::DatosFormacionModelo($_POST);
+        if ($formacion['error'] !== null) {
+            self::AvisoErrorNuevoEstudiante($formacion['error']);
             return;
         }
 
@@ -204,27 +214,20 @@ class EstudiantesControladores
             "Edad"            => (int)htmlspecialchars(trim($_POST['Edad'])),
             "Lugarn"          => mb_strtoupper(htmlspecialchars(trim($_POST['Lugarn'])), 'UTF-8'),
             "Correo"          => strtolower(htmlspecialchars(trim($_POST['Correo']))), // Correo en minúsculas
-            "IdProfesion"     => (int)$_POST["IdProfesion"],
+            "IdProfesion"     => $formacion['IdProfesion'],
             "Trabajo"         => mb_strtoupper(htmlspecialchars(trim($_POST['Trabajo'])), 'UTF-8'),
             "Direccion"       => mb_strtoupper(htmlspecialchars(trim($_POST['Direccion'])), 'UTF-8'),
             "Telefono"        => htmlspecialchars(trim($_POST['Telefono'])),
             "Celular"         => htmlspecialchars(trim($_POST['Celular'])),
-            "IdUniversidad"   => (!empty($_POST['IdUniversidad']) && is_numeric($_POST['IdUniversidad'])) ? (int)$_POST['IdUniversidad'] : null,
-            "FechaEgreso"     => !empty($_POST['FechaEgreso']) ? htmlspecialchars(trim($_POST['FechaEgreso'])) : null,
+            "IdUniversidad"   => $formacion['IdUniversidad'],
+            "FechaEgreso"     => $formacion['FechaEgreso'],
         );
 
-            $ciestudiante = $DatosEstudiante['Ci']; 
+            $ciestudiante = $DatosEstudiante['Ci'];
         $existe = EstudiantesModelos::BuscarEstudianteModelo($ciestudiante);
 
         if ($existe) {
             self::AvisoErrorNuevoEstudiante(EstudiantesModelos::MotivoDatoRepetidoModelo($ciestudiante, null) ?? 'El estudiante ya está registrado en el sistema');
-            return;
-        }
-
-        // Verificar que la profesión existe en la tabla profesion (previene FK fail)
-        $existeProf = ProfesionModelos::ObtenerPorId($DatosEstudiante['IdProfesion']);
-        if (!$existeProf) {
-            self::AvisoErrorNuevoEstudiante('Profesión no válida (no existe)');
             return;
         }
 

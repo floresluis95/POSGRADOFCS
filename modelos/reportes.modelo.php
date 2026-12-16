@@ -12,7 +12,7 @@ class ReportesModelos
         $stmt = Conexion::Conectar()->prepare("
             SELECT e.*, p.NombreProfesion
             FROM estudiante e
-            INNER JOIN profesion p ON e.IdProfesion = p.IdProfesion
+            LEFT JOIN profesion p ON e.IdProfesion = p.IdProfesion
             WHERE e.Estado = 1
             ORDER BY e.Apaterno, e.Amaterno, e.Nombre
         ");
@@ -40,7 +40,7 @@ class ReportesModelos
             FROM estudianteprograma ep
             INNER JOIN estudiante e ON ep.EstudianteID = e.EstudianteID
             INNER JOIN programa pr ON ep.ProgramaID = pr.ProgramaID
-            INNER JOIN profesion p ON e.IdProfesion = p.IdProfesion
+            LEFT JOIN profesion p ON e.IdProfesion = p.IdProfesion
             WHERE " . implode(' AND ', $condiciones) . "
             ORDER BY pr.Sede, pr.NombrePrograma, e.Apaterno, e.Amaterno, e.Nombre
         ";

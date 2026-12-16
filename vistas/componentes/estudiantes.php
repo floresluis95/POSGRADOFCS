@@ -315,6 +315,7 @@ $csrf_token = bin2hex(random_bytes(32));
                                 <div class="input-group">
                                     <select class="form-control" id="IdProfesion" name="IdProfesion" required>
                                         <option value="">Seleccione una profesión...</option>
+                                        <option value="PENDIENTE">⏳ REGISTRAR DESPUÉS (aún no trae su título)</option>
                                         <?php
                                             $ListaProfesion = new ProfesionControlador();
                                             $ListaProfesion->ListaProfesionControlador();
@@ -377,6 +378,7 @@ $csrf_token = bin2hex(random_bytes(32));
                                 <div class="input-group">
                                     <select class="form-control" id="IdUniversidad" name="IdUniversidad" required>
                                         <option value="">Seleccione una universidad...</option>
+                                        <option value="PENDIENTE">⏳ REGISTRAR DESPUÉS (aún no trae su título)</option>
                                         <?php
                                             $ListaUniversidad = new UniversidadControlador();
                                             $ListaUniversidad->ListaUniversidadControlador();
@@ -582,6 +584,7 @@ $csrf_token = bin2hex(random_bytes(32));
                                 <div class="input-group">
                                     <select class="form-control" id="IdProfesionEditar" name="IdProfesion" required>
                                         <option value="">Seleccione una profesión...</option>
+                                        <option value="PENDIENTE">⏳ REGISTRAR DESPUÉS (aún no trae su título)</option>
                                         <?php
                                             $ListaProfesionEditar = new ProfesionControlador();
                                             $ListaProfesionEditar->ListaProfesionControlador();
@@ -639,6 +642,7 @@ $csrf_token = bin2hex(random_bytes(32));
                                 <div class="input-group">
                                     <select class="form-control" id="IdUniversidadEditar" name="IdUniversidad" required>
                                         <option value="">Seleccione una universidad...</option>
+                                        <option value="PENDIENTE">⏳ REGISTRAR DESPUÉS (aún no trae su título)</option>
                                         <?php
                                             $ListaUniversidadEditar = new UniversidadControlador();
                                             $ListaUniversidadEditar->ListaUniversidadControlador();
@@ -1239,6 +1243,16 @@ window.addEventListener('load', function() {
     function actualizarTipoUniversidad($select, $badge) {
         const tipo = $select.find('option:selected').data('tipo');
         $badge.text(tipo ? ('TIPO: ' + (etiquetasTipoUniversidad[tipo] || tipo)) : '');
+
+        // "Registrar después": la fecha de egreso también queda pendiente (vacía, bloqueada
+        // y sin ser obligatoria). #IdUniversidad → #FechaEgreso, #IdUniversidadEditar → #FechaEgresoEditar
+        const pendiente = $select.val() === 'PENDIENTE';
+        const $egreso = jQuery('#' + $select.attr('id').replace('IdUniversidad', 'FechaEgreso'));
+        if (pendiente) {
+            $egreso.val('');
+            if ($egreso[0]) $egreso[0].setCustomValidity('');
+        }
+        $egreso.prop('required', !pendiente).prop('disabled', pendiente);
     }
 
     // Fecha de egreso: como mínimo a los 15 años de edad (nacimiento + 15 años) y como
@@ -1360,14 +1374,15 @@ window.addEventListener('load', function() {
                 jQuery('#EdadEditar').val(est.Edad || '');
                 jQuery('#LugarnEditar').val(est.Lugarn || '');
                 jQuery('#emailInputEditar').val(est.Correo || '');
-                jQuery('#IdProfesionEditar').val(est.IdProfesion || '');
+                // Sin profesión o universidad registradas = "Registrar después"
+                jQuery('#IdProfesionEditar').val(est.IdProfesion || 'PENDIENTE');
                 jQuery('#TrabajoEditar').val(est.Trabajo || '');
                 jQuery('#direccionInputEditar').val(est.Direccion || '');
                 jQuery('#inputTelefonoEditar').val(est.Telefono || '');
                 jQuery('#inputCelularEditar').val(est.Celular || '');
-                jQuery('#IdUniversidadEditar').val(est.IdUniversidad || '');
-                actualizarTipoUniversidad(jQuery('#IdUniversidadEditar'), jQuery('#IdUniversidadTipoEditar'));
+                jQuery('#IdUniversidadEditar').val(est.IdUniversidad || 'PENDIENTE');
                 jQuery('#FechaEgresoEditar').val(est.FechaEgreso ? est.FechaEgreso.substring(0, 10) : '');
+                actualizarTipoUniversidad(jQuery('#IdUniversidadEditar'), jQuery('#IdUniversidadTipoEditar'));
                 validarFechaEgreso(jQuery('#fechaNacimientoEditar'), jQuery('#FechaEgresoEditar'), jQuery('#FechaEgresoEditarMensaje'));
                 jQuery('#selectExpedidoEditar, #LugarnEditar, #IdProfesionEditar, #IdUniversidadEditar').trigger('change.select2');
 

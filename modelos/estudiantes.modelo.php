@@ -8,6 +8,44 @@ require_once __DIR__ . '/universidad.modelo.php';
 
 class EstudiantesModelos
 {
+    // Valor de la opción "Registrar después" en los selects de Profesión y Universidad:
+    // el estudiante aún no trajo su título; el dato se guarda vacío (NULL) y se completa
+    // luego en Estudiantes > Editar.
+    const PENDIENTE = 'PENDIENTE';
+
+    /**
+     * Profesión, universidad y fecha de egreso del formulario (Pre-Registro y Estudiantes).
+     * "Registrar después" en la profesión la deja en NULL; en la universidad deja en NULL
+     * también la fecha de egreso. Lo demás se valida como siempre.
+     * @return array ['error' => string|null, 'IdProfesion' => int|null, 'IdUniversidad' => int|null, 'FechaEgreso' => string|null]
+     */
+    public static function DatosFormacionModelo(array $post)
+    {
+        $profesion = trim((string)($post['IdProfesion'] ?? ''));
+        if ($profesion === self::PENDIENTE) {
+            $idProfesion = null;
+        } elseif (ctype_digit($profesion) && ProfesionModelos::ObtenerPorId((int)$profesion)) {
+            $idProfesion = (int)$profesion;
+        } else {
+            return ['error' => 'Seleccione una profesión válida (o "Registrar después")'];
+        }
+
+        $universidad = trim((string)($post['IdUniversidad'] ?? ''));
+        if ($universidad === self::PENDIENTE) {
+            $idUniversidad = null;
+            $fechaEgreso = null;
+        } else {
+            $error = self::ValidarDatosEgresoModelo($universidad, $post['FechaEgreso'] ?? '', $post['FechaNacimiento'] ?? '');
+            if ($error !== null) {
+                return ['error' => $error];
+            }
+            $idUniversidad = (int)$universidad;
+            $fechaEgreso = trim((string)$post['FechaEgreso']);
+        }
+
+        return ['error' => null, 'IdProfesion' => $idProfesion, 'IdUniversidad' => $idUniversidad, 'FechaEgreso' => $fechaEgreso];
+    }
+
     /**
      * Universidad y fecha de egreso del estudiante: ambas obligatorias, la universidad
      * debe existir y la fecha no puede ser posterior a hoy ni anterior a los 15 años de
@@ -58,7 +96,7 @@ class EstudiantesModelos
         $stmt = Conexion::Conectar()->prepare("SELECT e.*, p.NombreProfesion,
                                                 u.Usuario, u.Estado as EstadoUsuario
                                                 FROM estudiante e
-                                                INNER JOIN profesion p ON e.IdProfesion = p.IdProfesion
+                                                LEFT JOIN profesion p ON e.IdProfesion = p.IdProfesion
                                                 LEFT JOIN usuario u ON e.EstudianteID = u.EstudianteID
                                                 WHERE e.Estado = 1
                                                 ORDER BY e.Apaterno, e.Amaterno, e.Nombre");
@@ -176,8 +214,9 @@ class EstudiantesModelos
     $stmt->bindParam(":Lugarn", $DatosEstudiante['Lugarn'], PDO::PARAM_STR);
     $stmt->bindParam(":Correo", $DatosEstudiante['Correo'], PDO::PARAM_STR);
 
-    // 👉 Este es el ID de la tabla PROFESION
-    $stmt->bindParam(":IdProfesion", $DatosEstudiante['IdProfesion'], PDO::PARAM_INT);
+    // ID de la tabla PROFESION; NULL = "Registrar después" (migración 52)
+    $idProfesion = $DatosEstudiante['IdProfesion'] ?? null;
+    $stmt->bindValue(":IdProfesion", $idProfesion, $idProfesion === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
 
     $stmt->bindParam(":Trabajo", $DatosEstudiante['Trabajo'], PDO::PARAM_STR);
     $stmt->bindParam(":Direccion", $DatosEstudiante['Direccion'], PDO::PARAM_STR);
@@ -270,7 +309,8 @@ class EstudiantesModelos
         $stmt->bindParam(":Edad", $DatosEstudiante['Edad'], PDO::PARAM_INT);
         $stmt->bindParam(":Lugarn", $DatosEstudiante['Lugarn'], PDO::PARAM_STR);
         $stmt->bindParam(":Correo", $DatosEstudiante['Correo'], PDO::PARAM_STR);
-        $stmt->bindParam(":IdProfesion", $DatosEstudiante['IdProfesion'], PDO::PARAM_INT);
+        $idProfesion = $DatosEstudiante['IdProfesion'] ?? null; // NULL = "Registrar después"
+        $stmt->bindValue(":IdProfesion", $idProfesion, $idProfesion === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
         $stmt->bindParam(":Trabajo", $DatosEstudiante['Trabajo'], PDO::PARAM_STR);
         $stmt->bindParam(":Direccion", $DatosEstudiante['Direccion'], PDO::PARAM_STR);
         $stmt->bindParam(":Telefono", $DatosEstudiante['Telefono'], PDO::PARAM_STR);

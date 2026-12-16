@@ -433,17 +433,10 @@ function registrarEstudianteRapido()
         }
     }
 
-    if (!is_numeric($_POST['IdProfesion'])) {
-        echo json_encode([
-            'success' => false,
-            'mensaje' => 'Seleccione una profesión válida'
-        ]);
-        return;
-    }
-
-    $errorEgreso = EstudiantesModelos::ValidarDatosEgresoModelo($_POST['IdUniversidad'] ?? '', $_POST['FechaEgreso'] ?? '', $_POST['FechaNacimiento']);
-    if ($errorEgreso !== null) {
-        echo json_encode(['success' => false, 'mensaje' => $errorEgreso]);
+    // Profesión, universidad y egreso (admiten "Registrar después")
+    $formacion = EstudiantesModelos::DatosFormacionModelo($_POST);
+    if ($formacion['error'] !== null) {
+        echo json_encode(['success' => false, 'mensaje' => $formacion['error']]);
         return;
     }
 
@@ -459,14 +452,14 @@ function registrarEstudianteRapido()
             "Edad"            => (int)$_POST['Edad'],
             "Lugarn"          => mb_strtoupper(htmlspecialchars(trim($_POST['Lugarn'])), 'UTF-8'),
             "Correo"          => strtolower(htmlspecialchars(trim($_POST['Correo']))),
-            "IdProfesion"     => (int)$_POST['IdProfesion'],
+            "IdProfesion"     => $formacion['IdProfesion'],
             "Trabajo"         => mb_strtoupper(htmlspecialchars(trim($_POST['Trabajo'] ?? '')), 'UTF-8'),
             "Direccion"       => mb_strtoupper(htmlspecialchars(trim($_POST['Direccion'] ?? '')), 'UTF-8'),
             "Telefono"        => htmlspecialchars(trim($_POST['Telefono'] ?? '')),
             "Celular"         => htmlspecialchars(trim($_POST['Celular'])),
-            // Universidad y fecha de egreso: obligatorias (ya validadas arriba)
-            "IdUniversidad"   => (int)$_POST['IdUniversidad'],
-            "FechaEgreso"     => trim($_POST['FechaEgreso']),
+            // Universidad y fecha de egreso: NULL si se eligió "Registrar después"
+            "IdUniversidad"   => $formacion['IdUniversidad'],
+            "FechaEgreso"     => $formacion['FechaEgreso'],
         );
 
         $existe = EstudiantesModelos::BuscarEstudianteModelo($DatosEstudiante['Ci']);
@@ -479,14 +472,7 @@ function registrarEstudianteRapido()
             return;
         }
 
-        $existeProf = ProfesionModelos::ObtenerPorId($DatosEstudiante['IdProfesion']);
-        if (!$existeProf) {
-            echo json_encode([
-                'success' => false,
-                'mensaje' => 'Profesión no válida (no existe)'
-            ]);
-            return;
-        }
+        // La profesión ya se comprobó en DatosFormacionModelo (existe, o NULL = "Registrar después")
 
         // Si el C.I. o el correo ya los tiene otro estudiante, el modelo devuelve el motivo
         $resultado = EstudiantesModelos::RegistrarEstudianteModelo($DatosEstudiante);
@@ -533,26 +519,16 @@ function actualizarEstudiante()
         }
     }
 
-    if (!is_numeric($_POST['IdProfesion'])) {
-        echo json_encode(['success' => false, 'mensaje' => 'Seleccione una profesión válida']);
-        return;
-    }
-
-    $errorEgreso = EstudiantesModelos::ValidarDatosEgresoModelo($_POST['IdUniversidad'] ?? '', $_POST['FechaEgreso'] ?? '', $_POST['FechaNacimiento']);
-    if ($errorEgreso !== null) {
-        echo json_encode(['success' => false, 'mensaje' => $errorEgreso]);
+    // Profesión, universidad y egreso (admiten "Registrar después")
+    $formacion = EstudiantesModelos::DatosFormacionModelo($_POST);
+    if ($formacion['error'] !== null) {
+        echo json_encode(['success' => false, 'mensaje' => $formacion['error']]);
         return;
     }
 
     $EstudianteID = (int)$_POST['EstudianteID'];
 
     try {
-        $existeProf = ProfesionModelos::ObtenerPorId((int)$_POST['IdProfesion']);
-        if (!$existeProf) {
-            echo json_encode(['success' => false, 'mensaje' => 'Profesión no válida (no existe)']);
-            return;
-        }
-
         $DatosEstudiante = array(
             "Complemento"     => mb_strtoupper(htmlspecialchars(trim($_POST['Complemento'] ?? '')), 'UTF-8'),
             "Exp"             => mb_strtoupper(htmlspecialchars(trim($_POST['Exp'])), 'UTF-8'),
@@ -563,14 +539,14 @@ function actualizarEstudiante()
             "Edad"            => (int)$_POST['Edad'],
             "Lugarn"          => mb_strtoupper(htmlspecialchars(trim($_POST['Lugarn'])), 'UTF-8'),
             "Correo"          => strtolower(htmlspecialchars(trim($_POST['Correo']))),
-            "IdProfesion"     => (int)$_POST['IdProfesion'],
+            "IdProfesion"     => $formacion['IdProfesion'],
             "Trabajo"         => mb_strtoupper(htmlspecialchars(trim($_POST['Trabajo'] ?? '')), 'UTF-8'),
             "Direccion"       => mb_strtoupper(htmlspecialchars(trim($_POST['Direccion'] ?? '')), 'UTF-8'),
             "Telefono"        => htmlspecialchars(trim($_POST['Telefono'] ?? '')),
             "Celular"         => htmlspecialchars(trim($_POST['Celular'])),
-            // Universidad y fecha de egreso: obligatorias (ya validadas arriba)
-            "IdUniversidad"   => (int)$_POST['IdUniversidad'],
-            "FechaEgreso"     => trim($_POST['FechaEgreso']),
+            // Universidad y fecha de egreso: NULL si se eligió "Registrar después"
+            "IdUniversidad"   => $formacion['IdUniversidad'],
+            "FechaEgreso"     => $formacion['FechaEgreso'],
         );
 
         $resultado = EstudiantesModelos::ActualizarEstudianteModelo($EstudianteID, $DatosEstudiante);
