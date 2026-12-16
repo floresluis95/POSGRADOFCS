@@ -25,6 +25,7 @@
 require_once __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/voucher.modelo.php';
 require_once __DIR__ . '/ordenpagoprincipal.modelo.php'; // OrdenPagoModelos::NumeroOrdenLibre (órdenes de clínica)
+require_once __DIR__ . '/modulopagos_core.php';       // PagoModuloModelo::SqlCuotasDeOrden (N° de cuota)
 
 class PagosRapidosModelo
 {
@@ -383,7 +384,12 @@ class PagosRapidosModelo
             }
 
             // Número de la cuota nueva: después de la última registrada
-            $ultimo = (int) $db->query("SELECT COALESCE(MAX(NumeroCuota), 0) FROM pagomodulo WHERE idinscripcion = " . (int) $idInscripcion)->fetchColumn();
+            // (un pago de una orden que cubre varias cuotas ocupa hasta su última: 3-4 → sigue la 5)
+            $ultimo = (int) $db->query(
+                "SELECT COALESCE(MAX(pm.NumeroCuota + CASE WHEN op.IdOrdenPago IS NULL THEN 1 ELSE " . PagoModuloModelo::SqlCuotasDeOrden('op') . " END - 1), 0)
+                 FROM pagomodulo pm LEFT JOIN ordenpago op ON op.IdOrdenPago = pm.IdOrdenPago
+                 WHERE pm.idinscripcion = " . (int) $idInscripcion
+            )->fetchColumn();
             foreach ($cuotas as $c) {
                 if ($c['id']) {
                     $sql = "UPDATE pagomodulo SET montocuota = ?, fechapago = ?, nvaucher = ?" . ($c['foto'] !== null ? ", fmodulo = ?" : '')
