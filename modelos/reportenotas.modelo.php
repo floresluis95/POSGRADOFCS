@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/configuracion.modelo.php'; // nota mínima de aprobación
+require_once __DIR__ . '/matricula.modelo.php'; // SqlCursaModulo: regla de abandono por módulo
 
 class ReporteNotasModelo
 {
@@ -56,6 +57,10 @@ class ReporteNotasModelo
         try {
             $conexion = Conexion::Conectar();
             $fechaAprobacion = self::HayFechaAprobacionNotas() ? 'm.FechaAprobacionNotas' : 'NULL';
+            // Por módulo, con la misma regla que la planilla: activos = los que cursan el
+            // módulo (incluye abandonos posteriores o con nota en él); abandonos = los que
+            // ya lo habían dejado al llegar a este módulo.
+            $cursa = MatriculaModelos::SqlCursaModulo('epm', 'm.Idmodulo');
 
             $stmt = $conexion->prepare("
                 SELECT
@@ -75,7 +80,11 @@ class ReporteNotasModelo
                     p.GradoAcademico,
                     p.Sigla,
                     COUNT(DISTINCT c.EstudianteID) as TotalCalificados,
-                    COUNT(DISTINCT ep.EstudianteID) as TotalInscritos
+                    COUNT(DISTINCT ep.EstudianteID) as TotalInscritos,
+                    (SELECT COUNT(DISTINCT epm.EstudianteID) FROM estudianteprograma epm
+                     WHERE epm.ProgramaID = m.ProgramaId AND $cursa) AS TotalActivos,
+                    (SELECT COUNT(DISTINCT epm.EstudianteID) FROM estudianteprograma epm
+                     WHERE epm.ProgramaID = m.ProgramaId AND epm.Estado = 'ABANDONO' AND NOT $cursa) AS TotalAbandonos
                 FROM modulos m
                 LEFT JOIN programa p ON m.ProgramaId = p.ProgramaID
                 LEFT JOIN docente d ON m.DocenteID = d.DocenteID

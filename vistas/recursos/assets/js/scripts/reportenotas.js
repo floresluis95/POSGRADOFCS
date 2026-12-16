@@ -158,7 +158,7 @@ $(document).ready(function() {
                 $('#loadingModulos').hide();
 
                 if (response.status === 'success' && response.data.length > 0) {
-                    let html = '<div class="table-responsive"><table class="table table-striped table-bordered">';
+                    let html = '<div class="table-responsive"><table class="table table-sm table-striped table-bordered rnt-tabla-modulos">';
                     html += '<thead class="thead-light">';
                     html += '<tr>';
                     html += '<th class="text-center" style="width: 5%;">Nº</th>';
@@ -166,7 +166,9 @@ $(document).ready(function() {
                     html += '<th>Módulo</th>';
                     html += '<th>Docente</th>';
                     html += '<th class="text-center">Inscritos</th>';
+                    html += '<th class="text-center" title="Cursan el módulo: activos y abandonos que aún lo llevaron o tienen nota en él">Activos</th>';
                     html += '<th class="text-center">Calificados</th>';
+                    html += '<th class="text-center" title="Ya habían abandonado el programa al llegar a este módulo">Abandonos</th>';
                     html += '<th class="text-center">Estado</th>';
                     html += '<th class="text-center" title="La que sale en Fecha de Aprob. del Historial Académico">Fecha de aprobación</th>';
                     html += '<th class="text-center">Acciones</th>';
@@ -178,15 +180,20 @@ $(document).ready(function() {
                         contador++;
                         const inscritos = parseInt(modulo.TotalInscritos) || 0;
                         const calificados = parseInt(modulo.TotalCalificados) || 0;
-                        const porcentaje = inscritos > 0 ? Math.round((calificados / inscritos) * 100) : 0;
+                        // Activos / abandonos del módulo (misma regla que la planilla:
+                        // MatriculaModelos::SqlCursaModulo). El avance de notas se mide
+                        // contra los activos: un abandono no se califica.
+                        const activos = parseInt(modulo.TotalActivos) || 0;
+                        const abandonos = parseInt(modulo.TotalAbandonos) || 0;
+                        const porcentaje = activos > 0 ? Math.min(100, Math.round((calificados / activos) * 100)) : 0;
 
                         let estadoBadge = '';
                         if (calificados === 0) {
-                            estadoBadge = '<span class="badge badge-secondary">Sin calificar</span>';
-                        } else if (calificados < inscritos) {
-                            estadoBadge = '<span class="badge badge-warning">Parcial (' + porcentaje + '%)</span>';
+                            estadoBadge = '<span class="badge badge-secondary rnt-estado">Sin calificar</span>';
+                        } else if (calificados < activos) {
+                            estadoBadge = '<span class="badge badge-warning rnt-estado">Parcial ' + porcentaje + '%</span>';
                         } else {
-                            estadoBadge = '<span class="badge badge-success">Completo (100%)</span>';
+                            estadoBadge = '<span class="badge badge-success rnt-estado">Completo</span>';
                         }
 
                         html += '<tr>';
@@ -195,7 +202,11 @@ $(document).ready(function() {
                         html += '<td>' + escAttr(modulo.nombremodulo) + '</td>';
                         html += '<td>' + (modulo.NombreDocente ? escAttr(modulo.NombreDocente) : '<span class="text-muted">Sin docente</span>') + '</td>';
                         html += '<td class="text-center"><span class="badge badge-info">' + inscritos + '</span></td>';
+                        html += '<td class="text-center"><span class="badge badge-success">' + activos + '</span></td>';
                         html += '<td class="text-center"><span class="badge badge-primary">' + calificados + '</span></td>';
+                        html += '<td class="text-center">' + (abandonos > 0
+                            ? '<span class="badge badge-danger">' + abandonos + '</span>'
+                            : '<span class="text-muted">0</span>') + '</td>';
                         html += '<td class="text-center">' + estadoBadge + '</td>';
                         html += '<td class="text-center rnt-fecha-aprob">' + celdaFechaAprobacion(modulo, programaID, calificados) + '</td>';
                         html += '<td class="text-center">';
@@ -208,8 +219,9 @@ $(document).ready(function() {
                                    '<i class="fas fa-clipboard-list"></i> Asistencia' +
                                    '</a>';
 
+                        // Acciones en cuadrícula de 2 x 2 (Resetear, solo ADM, ocupa la fila de abajo)
                         if (calificados > 0) {
-                            html += '<div class="btn-group" role="group">';
+                            html += '<div class="rnt-acciones">';
                             html += btnAsistencia;
                             html += '<button type="button" class="btn btn-danger btn-sm btnGenerarPDF" ' +
                                    'data-modulo-id="' + modulo.Idmodulo + '" ' +
@@ -255,7 +267,7 @@ $(document).ready(function() {
                             }
                             html += '</div>';
                         } else {
-                            html += '<div class="btn-group" role="group">';
+                            html += '<div class="rnt-acciones">';
                             html += btnAsistencia;
                             html += '<button type="button" class="btn btn-secondary btn-sm" disabled>' +
                                    '<i class="fas fa-ban"></i> Sin notas' +
@@ -290,11 +302,11 @@ $(document).ready(function() {
     // "Reporte de Calificaciones" del docente.
     //
     // El formulario se muestra en un modal de SweetAlert2 EN ESTA MISMA
-    // pantalla (no en una pestaña aparte). Al confirmar, se navega ESTA
-    // MISMA pestaña al PDF (en vez de abrir una nueva con window.open):
-    // abrir una ventana nueva después de que se resuelve una Promesa
-    // (el .then() del SweetAlert) queda bloqueado sin aviso en algunos
-    // navegadores, mientras que navegar la pestaña actual nunca se bloquea.
+    // pantalla. Al confirmar, el PDF se abre en OTRA pestaña (para imprimir
+    // sin perder Reporte de Notas). Como abrir una ventana después de la
+    // Promesa del SweetAlert puede quedar bloqueado en algunos navegadores,
+    // si window.open falla se muestra un enlace "Abrir planilla" (clic
+    // directo del usuario, que nunca se bloquea).
     $(document).on('click', '.btnGenerarPDF', function() {
         const moduloID = $(this).data('modulo-id');
         const programaID = $(this).data('programa-id');
@@ -393,9 +405,28 @@ $(document).ready(function() {
                     '&fechaGeneracion=' + encodeURIComponent(fechaImpresion) +
                     '&sigla=' + encodeURIComponent(sigla || '');
 
-                // Se muestra en ESTA MISMA pantalla (navega la pestaña actual
-                // al PDF) en vez de abrir una pestaña nueva.
-                window.location.href = url;
+                // El PDF se abre en OTRA pestaña para imprimirlo sin salir
+                // de Reporte de Notas. Si el navegador bloquea la ventana
+                // (se abre después de la Promesa del cuadro), se ofrece un
+                // enlace: un clic directo del usuario nunca se bloquea.
+                const ventana = window.open(url, '_blank');
+                if (ventana) {
+                    $modalModulos.modal('show');
+                    return;
+                }
+                Swal.fire({
+                    type: 'info',
+                    title: 'Planilla lista',
+                    html: '<a href="' + escAttr(url) + '" target="_blank" rel="noopener" id="lnkAbrirPlanillaPDF" ' +
+                          'class="btn btn-primary"><i class="fas fa-file-pdf"></i> Abrir planilla para imprimir</a>',
+                    showConfirmButton: false,
+                    showCloseButton: true,
+                    onOpen: function() {
+                        $('#lnkAbrirPlanillaPDF').on('click', function() { Swal.close(); });
+                    }
+                }).then(function() {
+                    $modalModulos.modal('show');
+                });
             });
         });
 

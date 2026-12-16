@@ -173,6 +173,28 @@ $csrf_token = bin2hex(random_bytes(32));
 .rnt-modal .modal-body { padding: 22px 24px; }
 .rnt-cargando { text-align: center; padding: 30px 0; color: #64748b; }
 #contenedorModulos .table td:nth-child(2) { white-space: nowrap; } /* código del módulo en un renglón */
+#contenedorModulos .badge-danger { background: #fdecec !important; color: #c53030 !important; }
+
+/* Módulos del programa: tabla compacta, estado pequeño y acciones en 2 x 2 */
+#contenedorModulos .rnt-tabla-modulos { font-size: 12px; }
+#contenedorModulos .rnt-tabla-modulos th,
+#contenedorModulos .rnt-tabla-modulos td { padding: 5px 6px; }
+#contenedorModulos .rnt-tabla-modulos thead th { font-size: 10px; letter-spacing: .2px; }
+#contenedorModulos .badge.rnt-estado { padding: 2px 7px; font-size: 10px; white-space: nowrap; }
+.rnt-acciones {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    min-width: 190px;
+}
+.rnt-acciones .btn {
+    padding: 3px 6px;
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: nowrap;
+    border-radius: 6px;
+}
+.rnt-acciones .btn:nth-child(5) { grid-column: 1 / -1; } /* Resetear (ADM): fila completa */
 
 /* Resumen de auditoría (lo arma reportenotas.js) */
 .rnt-resumen {

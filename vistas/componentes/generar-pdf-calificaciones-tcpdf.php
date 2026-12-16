@@ -331,7 +331,11 @@ $yPie = $pdf->getPageHeight() - 12 - $alturaPie + 4;
 // Escala en recuadro, con la nota mínima de Configuración (nunca 75/76 a mano)
 $pdf->SetXY($margen, $yPie);
 $pdf->SetFont('times', '', 8.5);
-$pdf->Cell(36, 11, 'ESCALA DE CALIFICACIÓN', 0, 0, 'L');
+// Ancho según el texto (+ relleno de la celda) para que el recuadro quede
+// siempre a su derecha y no encima (con 36 mm fijos, el texto de 38 mm se metía en él)
+$textoEscala = 'ESCALA DE CALIFICACIÓN';
+$anchoEscala = $pdf->GetStringWidth($textoEscala) + $pdf->getCellPaddings()['L'] + $pdf->getCellPaddings()['R'] + 3;
+$pdf->Cell($anchoEscala, 11, $textoEscala, 0, 0, 'L');
 $xCaja = $pdf->GetX();
 $pdf->SetDrawColor(0, 0, 0);
 $pdf->Rect($xCaja, $yPie, 46, 11);
