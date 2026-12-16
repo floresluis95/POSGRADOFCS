@@ -7,8 +7,16 @@ $(document).ready(function() {
     // Select2 en Sede y Grado (Programa tiene el suyo, con el código en la lista)
     $('.select2-uniforme').select2({ width: '100%' });
 
+    // Distribución de DataTables (Bootstrap 4) con la tabla dentro de una caja con
+    // scroll propio (.rnt-scroll): los títulos quedan fijos al bajar, y el buscador
+    // y la paginación quedan fuera de la caja, siempre a la vista.
+    const DOM_TITULOS_FIJOS = "<'row'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>>" +
+        "<'row'<'col-sm-12'<'rnt-scroll'tr>>>" +
+        "<'row'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>";
+
     // Inicializar DataTables
     const tablaProgramas = $('#tablaProgramas').DataTable({
+        dom: DOM_TITULOS_FIJOS,
         language: {
             search: "Buscar:",
             lengthMenu: "Mostrar _MENU_ registros",
@@ -710,6 +718,7 @@ $(document).ready(function() {
 
                         // Inicializar DataTable
                         $('#tablaAuditoria').DataTable({
+                            dom: DOM_TITULOS_FIJOS, // títulos fijos al bajar
                             language: {
                                 search: "Buscar:",
                                 lengthMenu: "Mostrar _MENU_ registros",

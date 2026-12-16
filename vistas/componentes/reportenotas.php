@@ -197,6 +197,24 @@ $csrf_token = bin2hex(random_bytes(32));
     background: #f8fafc;
     box-shadow: inset 0 -1px 0 #e3e7ef; /* línea inferior que no se pierde al desplazar */
 }
+/* Mismo efecto en las tablas con DataTables (Programas y Auditoría): la tabla va en
+   una caja .rnt-scroll (la arma DOM_TITULOS_FIJOS en reportenotas.js) */
+.rnt-scroll {
+    max-height: 65vh;
+    overflow: auto;
+    border: 1px solid #e3e7ef;
+    border-radius: 10px;
+}
+.rnt-scroll .rnt-tabla,
+#contenedorAuditoria .rnt-scroll .table { overflow: visible; border: 0; border-radius: 0; margin: 0 !important; }
+.rnt-scroll thead th,
+#contenedorAuditoria .rnt-scroll .table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f8fafc;
+    box-shadow: inset 0 -1px 0 #e3e7ef;
+}
 #contenedorModulos .badge.rnt-estado { padding: 2px 7px; font-size: 10px; white-space: nowrap; }
 .rnt-acciones {
     display: grid;
