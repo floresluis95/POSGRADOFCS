@@ -231,6 +231,21 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
     #modalInscribirModulo .op-modulo.is-cubierto { background: #f6f7f9; color: #6b7280; cursor: default; }
     @media (max-width: 575.98px) { #modalInscribirModulo .op-modulos-cuota { grid-template-columns: 1fr; } }
 
+    /* Cuotas por pagar (ordenpagomodulos.js): las que siguen, para marcar las que paga la orden */
+    #modalInscribirModulo .op-cuotas-lista { display: flex; flex-wrap: wrap; gap: 4px; max-height: 96px; overflow-y: auto; }
+    #modalInscribirModulo .op-cuota-item { display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 2px 8px; border: 1px solid var(--gp-borde); border-radius: 999px; background: #fff; cursor: pointer; font-size: 11.5px; line-height: 1.6; }
+    #modalInscribirModulo .op-cuota-item input { width: 12px; height: 12px; margin: 0; accent-color: #0f6674; flex-shrink: 0; }
+    #modalInscribirModulo .op-cuota-num { font-weight: 600; color: #2f3e4d; }
+    #modalInscribirModulo .op-cuota-num small { font-weight: 400; color: #6b7280; }
+    #modalInscribirModulo .op-cuota-monto { color: #6b7280; white-space: nowrap; }
+    #modalInscribirModulo .op-cuota-item.is-marcada { background: #e8f4f6; border-color: #0f6674; }
+    #modalInscribirModulo .op-cuota-item.is-marcada .op-cuota-num,
+    #modalInscribirModulo .op-cuota-item.is-marcada .op-cuota-monto { color: #0f6674; }
+    /* Hover uniforme del sistema (la primera cuota va siempre: sin hover) */
+    #modalInscribirModulo .op-cuota-item:not(:has(input:disabled)):hover { background: #0f6674; border-color: #0f6674; }
+    #modalInscribirModulo .op-cuota-item:not(:has(input:disabled)):hover :is(.op-cuota-num, .op-cuota-num small, .op-cuota-monto) { color: #fff; }
+    #modalInscribirModulo .op-cuota-item:has(input:disabled) { cursor: default; }
+
     /* Validar voucher de cuota (pestaña Cuotas del programa): franja con la cuota
        (#cuotaPendienteInfo) y debajo el formulario en una sola fila */
     #modalInscribirModulo .vc-orden { background: #fff; border: 1px solid var(--gp-borde); border-bottom: 0; border-radius: 6px 6px 0 0; }

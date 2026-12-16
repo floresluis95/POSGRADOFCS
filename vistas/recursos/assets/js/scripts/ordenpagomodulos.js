@@ -176,8 +176,11 @@ $(document).ready(function() {
         const montoCuotaPlan = parseFloat(r.montoCuotaPlan) || 0;
         // Monto de pagar N cuotas juntas en una sola orden: cada una con el monto de la
         // cuota (la última del plan, todo lo que falta). Con N = 1 es la cuota sugerida.
-        opContexto.montoDeCuotas = function(n) {
-            let queda = saldoPendiente, total = 0;
+        // Monto de cada cuota que falta, en orden (la última del plan, todo lo que queda)
+        const montosCuotas = [];
+        (function() {
+            let queda = saldoPendiente;
+            const n = Math.max(1, cuotasRestantes);
             for (let i = 0; i < n && queda > 0.004; i++) {
                 const restantes = cuotasRestantes - i;
                 const monto = restantes <= 1
@@ -185,10 +188,13 @@ $(document).ready(function() {
                     : (montoCuotaPlan > 0
                         ? Math.min(montoCuotaPlan, queda)
                         : Math.min(Math.round((saldoPendiente / cuotasRestantes) * 100) / 100, queda));
-                total += monto;
+                montosCuotas.push(Math.round(monto * 100) / 100);
                 queda = Math.round((queda - monto) * 100) / 100;
             }
-            return Math.round(total * 100) / 100;
+        })();
+        // Pagar N cuotas juntas en una sola orden = la suma de las N siguientes
+        opContexto.montoDeCuotas = function(n) {
+            return Math.round(montosCuotas.slice(0, n).reduce(function(a, b) { return a + b; }, 0) * 100) / 100;
         };
         const montoSugerido = opContexto.montoDeCuotas(1);
         opContexto.saldoPendiente = saldoPendiente;
@@ -196,22 +202,28 @@ $(document).ready(function() {
         opContexto.cuotasRestantes = cuotasRestantes;
 
         const textoCuota = '<span id="opTextoCuota">Cuota ' + opContexto.numeroCuotaActual + (cuotasPlan ? ' de ' + cuotasPlan : '') + '</span>';
-        // Varias cuotas en una sola orden: solo con N° de cuotas en el plan y si falta más de una
-        let opcionesCuotas = '';
-        for (let n = 1; n <= cuotasRestantes; n++) {
-            opcionesCuotas += '<option value="' + n + '">' + (n === 1 ? '1 cuota' : n + ' cuotas') + '</option>';
-        }
-        const selectorCuotas = cuotasRestantes > 1
-            ? '<div class="col-md-6 form-group">' +
-                  '<label class="gp-label" for="opCantidadCuotas">Cuotas a pagar</label>' +
-                  '<select class="form-control" id="opCantidadCuotas">' + opcionesCuotas + '</select>' +
-                  '<small class="form-text text-muted" id="opCantidadCuotasAyuda">Una sola orden por el total de las cuotas</small>' +
+        // Cuotas por pagar: las que siguen, una por línea (Cuota 3, Cuota 4...) con su monto.
+        // Se marcan las que se pagan en esta orden; van siempre seguidas desde la siguiente.
+        // Solo con N° de cuotas en el plan y si falta más de una.
+        let filasCuotas = '';
+        montosCuotas.forEach(function(monto, i) {
+            const numero = opContexto.numeroCuotaActual + i;
+            filasCuotas += '<label class="op-cuota-item' + (i === 0 ? ' is-marcada' : '') + '">' +
+                '<input type="checkbox" class="op-chk-cuota" value="' + (i + 1) + '"' + (i === 0 ? ' checked disabled' : '') + '>' +
+                '<span class="op-cuota-num">Cuota ' + numero + '</span>' +
+                '<span class="op-cuota-monto">' + bs(monto) + '</span>' +
+            '</label>';
+        });
+        const selectorCuotas = montosCuotas.length > 1
+            ? '<div class="col-12 form-group">' +
+                  '<label class="gp-label mb-1">Cuotas por pagar <small class="text-muted font-weight-normal">· marque las que paga</small></label>' +
+                  '<div class="op-cuotas-lista" id="opCuotasLista">' + filasCuotas + '</div>' +
               '</div>'
             : '';
         // Atajos de monto: solo si la cuota sugerida no es ya todo el saldo
         const atajos = montoSugerido < saldoPendiente
             ? '<button type="button" class="op-atajo" data-monto="' + montoSugerido.toFixed(2) + '" data-cuotas="1">Cuota ' + bs(montoSugerido) + '</button>' +
-              '<button type="button" class="op-atajo" data-monto="' + saldoPendiente.toFixed(2) + '" data-cuotas="' + Math.max(1, cuotasRestantes) + '">Todo el saldo</button>'
+              '<button type="button" class="op-atajo" data-monto="' + saldoPendiente.toFixed(2) + '" data-cuotas="' + Math.max(1, montosCuotas.length) + '">Todo el saldo</button>'
             : '';
 
         // Línea con el valor actual y "Cambiar" para abrir los campos (ya vienen llenos)
@@ -322,25 +334,32 @@ $(document).ready(function() {
 
     // ---- Interacción del formulario nuevo ----
 
-    // "Cuotas a pagar": varias cuotas del plan en una sola orden. El monto sube solo
-    // (suma de las cuotas) y se proponen la fecha y los módulos del calendario.
-    $(document).on('change', '#opCantidadCuotas', function() {
-        const n = Math.max(1, parseInt($(this).val(), 10) || 1);
+    // "Cuotas por pagar": se marcan las cuotas que paga esta orden. Van seguidas desde la
+    // siguiente: marcar la Cuota 5 marca también la 4; desmarcar la 4 quita la 5. El monto
+    // sube solo (suma de las marcadas) y se proponen la fecha y los módulos del calendario.
+    function elegirCantidadCuotas(n) {
+        const $chks = $('#opCuotasLista .op-chk-cuota');
+        n = Math.min(Math.max(1, n), Math.max(1, $chks.length));
+        $chks.each(function(i) {
+            const marcada = i < n;
+            $(this).prop('checked', marcada).closest('.op-cuota-item').toggleClass('is-marcada', marcada);
+        });
+        const cambio = opContexto.cuotasCubiertas !== n;
         opContexto.cuotasCubiertas = n;
-        $('#opTextoCuota').text(n > 1
-            ? textoCuotas(opContexto.numeroCuotaActual, n, opContexto.numeroCuotasPlan)
-            : 'Cuota ' + opContexto.numeroCuotaActual + (opContexto.numeroCuotasPlan ? ' de ' + opContexto.numeroCuotasPlan : ''));
+        $('#opTextoCuota').text(textoCuotas(opContexto.numeroCuotaActual, n, opContexto.numeroCuotasPlan));
         $('#opMontoCuota').val(opContexto.montoDeCuotas(n).toFixed(2)).trigger('input');
-        cargarModulosCuota();
+        if (cambio) cargarModulosCuota();
+    }
+    $(document).on('change', '#opCuotasLista .op-chk-cuota', function() {
+        const posicion = parseInt($(this).val(), 10) || 1;
+        elegirCantidadCuotas(this.checked ? posicion : posicion - 1);
     });
 
     // Atajos de monto (cuota sugerida / todo el saldo)
     $(document).on('click', '#ordenPagoContenido .op-atajo', function() {
-        // "Cuota" = 1 cuota; "Todo el saldo" = todas las que faltan (el selector las sigue)
-        const $cantidad = $('#opCantidadCuotas');
-        const cuotas = parseInt($(this).data('cuotas'), 10) || 1;
-        if ($cantidad.length && parseInt($cantidad.val(), 10) !== cuotas && $cantidad.find('option[value="' + cuotas + '"]').length) {
-            $cantidad.val(cuotas).trigger('change');
+        // "Cuota" = solo la siguiente; "Todo el saldo" = todas las que faltan (la lista las marca)
+        if ($('#opCuotasLista').length) {
+            elegirCantidadCuotas(parseInt($(this).data('cuotas'), 10) || 1);
         }
         $('#opMontoCuota').val($(this).data('monto')).trigger('input');
     });
