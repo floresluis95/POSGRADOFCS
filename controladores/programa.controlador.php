@@ -108,11 +108,11 @@ class ProgramasControladores
         return $resumen;
     }
 
-    public function ListaProgramaControlador($grado = null, $fechaInicio = null, $fechaFin = null, $sede = null, $nombre = null)
+    public function ListaProgramaControlador($grado = null, $fechaInicio = null, $fechaFin = null, $sede = null, $nombre = null, $programaId = null)
     {
         // Con filtros: búsqueda filtrada; sin filtros: todos los programas vigentes
-        if ($grado !== null || $fechaInicio !== null || $fechaFin !== null || $sede !== null || $nombre !== null) {
-            $listaprogramas = ProgramasModelos::BuscarProgramasConFiltros($grado, $fechaInicio, $fechaFin, $sede, false, $nombre);
+        if ($grado !== null || $fechaInicio !== null || $fechaFin !== null || $sede !== null || $nombre !== null || $programaId !== null) {
+            $listaprogramas = ProgramasModelos::BuscarProgramasConFiltros($grado, $fechaInicio, $fechaFin, $sede, false, $nombre, $programaId);
         } else {
             $listaprogramas = ProgramasModelos::ListaProgramaModelo();
         }

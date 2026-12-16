@@ -11,12 +11,12 @@ class ProgramasModelos
         $stmt =null;
     }
 
-    // Nombres de programas activos con su grado y sede (filtro "Programa" de la lista)
+    // Programas activos, una fila por versión, con su grado y sede (filtro "Programa" de la lista)
     public static function ListarNombresProgramaModelo()
     {
         $stmt = Conexion::Conectar()->prepare(
-            "SELECT DISTINCT NombrePrograma, GradoAcademico, Sede FROM programa
-             WHERE Estado = 1 ORDER BY NombrePrograma ASC"
+            "SELECT ProgramaID, NombrePrograma, Version, GradoAcademico, Sede, Estado FROM programa
+             WHERE Estado = 1 ORDER BY NombrePrograma ASC, Version ASC, Sede ASC"
         );
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -35,10 +35,16 @@ class ProgramasModelos
      * @param bool $ultimosPrimero true: el último programa registrado primero (Pre-Registro);
      *                             false: por fecha de inicio (lista de Programas)
      */
-    public static function BuscarProgramasConFiltros($grado = null, $fechaInicio = null, $fechaFin = null, $sede = null, $ultimosPrimero = false, $nombre = null)
+    public static function BuscarProgramasConFiltros($grado = null, $fechaInicio = null, $fechaFin = null, $sede = null, $ultimosPrimero = false, $nombre = null, $programaId = null)
     {
         $sql = "SELECT * FROM programa WHERE Estado = 1";
         $params = array();
+
+        // Filtro por una versión concreta del programa
+        if ($programaId !== null && (int)$programaId > 0) {
+            $sql .= " AND ProgramaID = :programaId";
+            $params[':programaId'] = (int)$programaId;
+        }
 
         // Filtro por nombre del programa (todas sus versiones)
         if ($nombre !== null && $nombre !== '') {

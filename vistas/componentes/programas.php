@@ -788,8 +788,9 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
               $fechaInicio = !empty($_GET['fechaInicio']) ? $_GET['fechaInicio'] : null;
               $fechaFin = !empty($_GET['fechaFin']) ? $_GET['fechaFin'] : null;
               $sede = !empty($_GET['sede']) ? $_GET['sede'] : null;
-              $nombreFiltro = !empty($_GET['programa']) ? $_GET['programa'] : null;
-              $hayFiltros = $grado || $fechaInicio || $fechaFin || $sede || $nombreFiltro;
+              $nombreFiltro = !empty($_GET['programa']) ? $_GET['programa'] : null; // enlaces antiguos: todas las versiones
+              $programaIdFiltro = (!empty($_GET['programaId']) && (int)$_GET['programaId'] > 0) ? (int)$_GET['programaId'] : null;
+              $hayFiltros = $grado || $fechaInicio || $fechaFin || $sede || $nombreFiltro || $programaIdFiltro;
               $resumenProgramas = ProgramasControladores::ResumenEstadosProgramasControlador();
             ?>
             <div class="kt-container pg">
@@ -850,7 +851,7 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
                   <!-- Programa: se llena según el grado y la sede elegidos (ver script de filtros) -->
                   <div class="pg-filtro pg-filtro-programa">
                     <label for="filtroPrograma">Programa</label>
-                    <select class="form-control select2-uniforme" id="filtroPrograma" name="programa"
+                    <select class="form-control select2-uniforme" id="filtroPrograma" name="programaId"
                             data-programas="<?php echo htmlspecialchars(json_encode(ProgramasModelos::ListarNombresProgramaModelo(), JSON_UNESCAPED_UNICODE), ENT_QUOTES); ?>">
                       <option value="">Todos los programas</option>
                     </select>
@@ -894,7 +895,7 @@ kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left
                     <tbody id="tablaProgramasBody">
                       <?php
                         $listaprogramas = new ProgramasControladores();
-                        $listaprogramas->ListaProgramaControlador($grado, $fechaInicio, $fechaFin, $sede, $nombreFiltro);
+                        $listaprogramas->ListaProgramaControlador($grado, $fechaInicio, $fechaFin, $sede, $nombreFiltro, $programaIdFiltro);
                       ?>
                     </tbody>
                   </table>
@@ -1524,7 +1525,7 @@ $(document).ready(function() {
         var params = [];
 
         if (programa) {
-            params.push('programa=' + encodeURIComponent(programa));
+            params.push('programaId=' + encodeURIComponent(programa));
         }
         if (grado && grado !== '') {
             params.push('grado=' + encodeURIComponent(grado));
@@ -1573,20 +1574,23 @@ $(document).ready(function() {
         window.location.href = 'index.php?action=programas';
     });
 
-    // Select "Programa": solo los nombres del grado y la sede elegidos (cada nombre
-    // una vez; al filtrar se ven todas sus versiones). Al elegirlo se filtra directo.
+    // Select "Programa": cada versión del grado y la sede elegidos, con el mismo texto que
+    // en todo el sistema (🟢 NOMBRE · V-2, y la sede si se repite). Al elegirlo se filtra directo.
     var listaNombresProgramas = $('#filtroPrograma').data('programas') || [];
     function llenarFiltroPrograma(seleccionar) {
         var grado = $('#filtroGrado').val() || '';
         var sede = $('#filtroSede').val() || '';
-        var vistos = {};
-        var $sel = $('#filtroPrograma').empty().append($('<option>').val('').text('Todos los programas'));
-        listaNombresProgramas.forEach(function (p) {
-            if ((grado && p.GradoAcademico !== grado) || (sede && p.Sede !== sede) || vistos[p.NombrePrograma]) return;
-            vistos[p.NombrePrograma] = true;
-            $sel.append($('<option>').val(p.NombrePrograma).text(p.NombrePrograma));
+        var visibles = listaNombresProgramas.filter(function (p) {
+            return !((grado && p.GradoAcademico !== grado) || (sede && p.Sede !== sede));
         });
-        $sel.val(vistos[seleccionar] ? seleccionar : '').trigger('change.select2');
+        var ids = {};
+        var $sel = $('#filtroPrograma').empty().append($('<option>').val('').text('Todos los programas'));
+        visibles.forEach(function (p) {
+            ids[String(p.ProgramaID)] = true;
+            $sel.append($('<option>').val(p.ProgramaID).text(etiquetaPrograma(p, visibles)));
+        });
+        seleccionar = String(seleccionar || '');
+        $sel.val(ids[seleccionar] ? seleccionar : '').trigger('change.select2');
     }
     $('#filtroGrado, #filtroSede').on('change', function () {
         llenarFiltroPrograma($('#filtroPrograma').val());
@@ -1610,7 +1614,7 @@ $(document).ready(function() {
     if (urlParams.has('fechaFin')) {
         $('#filtroFechaFin').val(urlParams.get('fechaFin'));
     }
-    llenarFiltroPrograma(urlParams.get('programa') || '');
+    llenarFiltroPrograma(urlParams.get('programaId') || '');
 
     // Si la página se recargó después de una acción dentro de un modal (ej: registrar/dar de baja
     // una cuenta), reabrir ese mismo modal en vez de dejar al usuario en la lista principal
