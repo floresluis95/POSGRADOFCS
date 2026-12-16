@@ -69,6 +69,7 @@ try {
     $cuotasPendientes = array_map(function($o) {
         return [
             'NumeroCuota' => $o['NumeroCuota'],
+            'CuotasCubiertas' => $o['CuotasCubiertas'] ?? 1,
             'montocuota' => $o['MontoTotal'],
             'FechaSolicitud' => $o['FechaGeneracion'],
             'fechapago' => null,
@@ -110,10 +111,13 @@ function MarcaPendienteRecibo($fila)
 
 function TextoCuotaRecibo($c, $resumenPrograma)
 {
+    // Una orden que pagó varias cuotas juntas: "3-4 de 12"
+    $cantidad = max(1, (int)($c['CuotasCubiertas'] ?? 1));
+    $numero = $c['NumeroCuota'] && $cantidad > 1 ? $c['NumeroCuota'] . '-' . ((int)$c['NumeroCuota'] + $cantidad - 1) : $c['NumeroCuota'];
     if ($resumenPrograma['numeroCuotasPlan'] && $c['NumeroCuota']) {
-        return $c['NumeroCuota'] . ' de ' . $resumenPrograma['numeroCuotasPlan'];
+        return $numero . ' de ' . $resumenPrograma['numeroCuotasPlan'];
     }
-    return $c['NumeroCuota'] ?: '-';
+    return $numero ?: '-';
 }
 ?>
 <!DOCTYPE html><html lang="es"><head>

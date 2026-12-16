@@ -467,13 +467,25 @@ class PlanPagosModelo
     public static function MontosFijos($idInscripcion, $cantidad)
     {
         if ((int)$cantidad <= 0) return [];
+        // Un pago de una orden que cubre varias cuotas (migración 53) se reparte en partes
+        // iguales entre ellas (la última lleva los centavos que sobren)
         $stmt = Conexion::Conectar()->prepare(
-            "SELECT montocuota FROM pagomodulo
-             WHERE idinscripcion = :id AND Estado = 'PAGADO'
-             ORDER BY NumeroCuota, Idpagomodulo LIMIT " . (int)$cantidad
+            "SELECT pm.montocuota, CASE WHEN op.IdOrdenPago IS NULL THEN 1 ELSE " . PagoModuloModelo::SqlCuotasDeOrden('op') . " END AS cuotas
+             FROM pagomodulo pm LEFT JOIN ordenpago op ON op.IdOrdenPago = pm.IdOrdenPago
+             WHERE pm.idinscripcion = :id AND pm.Estado = 'PAGADO'
+             ORDER BY pm.NumeroCuota, pm.Idpagomodulo"
         );
         $stmt->execute([':id' => (int)$idInscripcion]);
-        return array_map('floatval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        $montos = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $f) {
+            $n = max(1, (int)$f['cuotas']);
+            $parte = floor((float)$f['montocuota'] / $n * 100) / 100;
+            for ($k = 1; $k <= $n; $k++) {
+                $montos[] = $k < $n ? $parte : round((float)$f['montocuota'] - $parte * ($n - 1), 2);
+            }
+            if (count($montos) >= (int)$cantidad) break;
+        }
+        return array_slice($montos, 0, (int)$cantidad);
     }
 
     /**
@@ -668,7 +680,12 @@ class PlanPagosModelo
             }
         }
         // Cuotas ya pagadas (quedan fijas): por los pagos registrados, no por las órdenes
-        $stmt = Conexion::Conectar()->prepare("SELECT COUNT(*) FROM pagomodulo WHERE idinscripcion = :id AND Estado = 'PAGADO'");
+        // (un pago de una orden que cubre varias cuotas cuenta como todas ellas)
+        $stmt = Conexion::Conectar()->prepare(
+            "SELECT COALESCE(SUM(CASE WHEN op.IdOrdenPago IS NULL THEN 1 ELSE " . PagoModuloModelo::SqlCuotasDeOrden('op') . " END), 0)
+             FROM pagomodulo pm LEFT JOIN ordenpago op ON op.IdOrdenPago = pm.IdOrdenPago
+             WHERE pm.idinscripcion = :id AND pm.Estado = 'PAGADO'"
+        );
         $stmt->execute([':id' => (int)$detalle['inscripcion']['idInscripcion']]);
         $generadas = (int)$stmt->fetchColumn();
         $saldo = round((float)$r['saldoPendiente'], 2);

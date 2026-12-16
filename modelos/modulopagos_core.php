@@ -13,6 +13,43 @@ require_once __DIR__ . '/pagoclinica.modelo.php';
 class PagoModuloModelo
 {
     /**
+     * ¿Ya se ejecutó la migración 53 (ordenpago.CuotasCubiertas)? Con ella una orden de
+     * cuota puede cubrir 2 o más cuotas del plan (se pagan juntas con un solo depósito).
+     */
+    public static function TieneCuotasCubiertas()
+    {
+        static $tiene = null;
+        if ($tiene === null) {
+            try {
+                $tiene = (bool)Conexion::Conectar()->query("SHOW COLUMNS FROM ordenpago LIKE 'CuotasCubiertas'")->fetch();
+            } catch (Exception $e) {
+                $tiene = false;
+            }
+        }
+        return $tiene;
+    }
+
+    /**
+     * Expresión SQL con las cuotas que cubre una orden (1 sin la migración 53).
+     * @param string $alias alias de ordenpago en la consulta
+     */
+    public static function SqlCuotasDeOrden($alias)
+    {
+        return self::TieneCuotasCubiertas() ? "COALESCE($alias.CuotasCubiertas, 1)" : '1';
+    }
+
+    /**
+     * Cuotas del plan que cubre una orden (1 si es de una sola cuota).
+     */
+    public static function CuotasDeOrdenModelo($pdo, $idOrdenPago)
+    {
+        if (!self::TieneCuotasCubiertas()) return 1;
+        $stmt = $pdo->prepare("SELECT CuotasCubiertas FROM ordenpago WHERE IdOrdenPago = :id");
+        $stmt->execute([':id' => (int)$idOrdenPago]);
+        return max(1, (int)$stmt->fetchColumn());
+    }
+
+    /**
      * Porcentaje de descuento del Plan de Pago del Programa activo de una inscripción
      * (0 si no tiene plan o el plan no tiene descuento).
      * @param int $idinscripcion
@@ -86,9 +123,13 @@ class PagoModuloModelo
                 ? round(floatval($plan['MontoTotalPagar']), 2)
                 : round($costoBase, 2);
 
+            // cantidad = cuotas pagadas (un pago de una orden que cubre 2 cuotas cuenta 2)
             $stmtPagado = Conexion::Conectar()->prepare(
-                "SELECT COALESCE(SUM(montocuota), 0) as total, COUNT(*) as cantidad FROM pagomodulo
-                 WHERE idinscripcion = :idinscripcion AND Estado = 'PAGADO'"
+                "SELECT COALESCE(SUM(pm.montocuota), 0) as total,
+                        COALESCE(SUM(CASE WHEN op.IdOrdenPago IS NULL THEN 1 ELSE " . self::SqlCuotasDeOrden('op') . " END), 0) as cantidad
+                 FROM pagomodulo pm
+                 LEFT JOIN ordenpago op ON op.IdOrdenPago = pm.IdOrdenPago
+                 WHERE pm.idinscripcion = :idinscripcion AND pm.Estado = 'PAGADO'"
             );
             $stmtPagado->bindParam(":idinscripcion", $idinscripcion, PDO::PARAM_INT);
             $stmtPagado->execute();
@@ -105,7 +146,9 @@ class PagoModuloModelo
             // voucher no cuentan como cobrado; sí se descuentan de lo que se puede pedir
             // en la orden siguiente (no se cobra dos veces lo mismo)
             $stmtEspera = Conexion::Conectar()->prepare(
-                "SELECT COALESCE(SUM(MontoTotal), 0) AS monto, COUNT(*) AS cantidad FROM ordenpago
+                "SELECT COALESCE(SUM(MontoTotal), 0) AS monto, COUNT(*) AS ordenes,
+                        COALESCE(SUM(" . self::SqlCuotasDeOrden('ordenpago') . "), 0) AS cantidad
+                 FROM ordenpago
                  WHERE idinscripcion = :idinscripcion AND Estado = 'EXTRAVIADO' AND Observaciones = 'CUOTA PROGRAMA'"
             );
             $stmtEspera->execute([':idinscripcion' => $idinscripcion]);
@@ -131,6 +174,7 @@ class PagoModuloModelo
                 // ese monto (tope de la orden siguiente)
                 'montoEnEspera' => $montoEnEspera,
                 'cuotasEnEspera' => (int)$filaEspera['cantidad'],
+                'ordenesEnEspera' => (int)$filaEspera['ordenes'],
                 'disponibleOrden' => $disponibleOrden
             ];
         } catch (PDOException $e) {
@@ -139,7 +183,7 @@ class PagoModuloModelo
                 'tienePlan' => false, 'tipoPlan' => null, 'costoTotal' => 0,
                 'totalPagado' => 0, 'saldoPendiente' => 0, 'completado' => false,
                 'numeroCuotasPlan' => null, 'montoCuotaPlan' => null, 'cuotasPagadasCount' => 0,
-                'montoEnEspera' => 0, 'cuotasEnEspera' => 0, 'disponibleOrden' => 0
+                'montoEnEspera' => 0, 'cuotasEnEspera' => 0, 'ordenesEnEspera' => 0, 'disponibleOrden' => 0
             ];
         }
     }
@@ -156,6 +200,7 @@ class PagoModuloModelo
                 "SELECT pm.Idpagomodulo, pm.idinscripcion, pm.NumeroCuota, pm.montocuota, pm.fechapago,
                         pm.nvaucher, pm.Estado, pm.MotivoRechazo, pm.FechaRegistro,
                         op.FechaGeneracion AS FechaSolicitud,
+                        CASE WHEN op.IdOrdenPago IS NULL THEN 1 ELSE " . self::SqlCuotasDeOrden('op') . " END AS CuotasCubiertas,
                         CASE WHEN pm.fmodulo IS NOT NULL THEN 'SI' ELSE 'NO' END as TieneImagen
                  FROM pagomodulo pm
                  LEFT JOIN ordenpago op ON op.IdOrdenPago = pm.IdOrdenPago
@@ -199,6 +244,8 @@ class PagoModuloModelo
      * (sin las anuladas). Así una orden con voucher extraviado conserva su número aunque
      * la siguiente se pague antes (con "pagadas + 1" las dos dirían la misma cuota).
      * Para las cuotas ya registradas da el mismo número que tenían.
+     * Una orden que cubre varias cuotas (migración 53) da el N° de la primera: las
+     * órdenes anteriores suman las cuotas que cubre cada una.
      * @param PDO $pdo
      * @param int $idOrdenPago
      * @return int
@@ -206,7 +253,8 @@ class PagoModuloModelo
     public static function NumeroCuotaDeOrdenModelo($pdo, $idOrdenPago)
     {
         $stmt = $pdo->prepare(
-            "SELECT COUNT(*) + " . self::SqlCuotasSinOrden('o1.idinscripcion') . " FROM ordenpago o2
+            "SELECT COALESCE(SUM(CASE WHEN o2.IdOrdenPago < o1.IdOrdenPago THEN " . self::SqlCuotasDeOrden('o2') . " ELSE 0 END), 0) + 1
+                    + " . self::SqlCuotasSinOrden('o1.idinscripcion') . " FROM ordenpago o2
              INNER JOIN ordenpago o1 ON o1.IdOrdenPago = :id
              WHERE o2.idinscripcion = o1.idinscripcion AND o2.Observaciones = 'CUOTA PROGRAMA'
              AND o2.Estado <> 'ANULADO' AND o2.IdOrdenPago <= o1.IdOrdenPago"
@@ -234,7 +282,8 @@ class PagoModuloModelo
     public static function CuotasNumeradasModelo($pdo, $idinscripcion)
     {
         $stmt = $pdo->prepare(
-            "SELECT (SELECT COUNT(*) FROM ordenpago WHERE idinscripcion = :id AND Observaciones = 'CUOTA PROGRAMA' AND Estado <> 'ANULADO')
+            "SELECT (SELECT COALESCE(SUM(" . self::SqlCuotasDeOrden('ordenpago') . "), 0) FROM ordenpago
+                     WHERE idinscripcion = :id AND Observaciones = 'CUOTA PROGRAMA' AND Estado <> 'ANULADO')
                   + " . self::SqlCuotasSinOrden(':id2')
         );
         $stmt->execute([':id' => (int)$idinscripcion, ':id2' => (int)$idinscripcion]);
@@ -269,7 +318,8 @@ class PagoModuloModelo
             $marcadores = implode(',', array_fill(0, count($estados), '?'));
             $stmt = $pdo->prepare(
                 "SELECT IdOrdenPago, NumeroOrden, MontoTotal, FechaGeneracion, FechaVencimiento, Estado,
-                        MotivoExtraviado, FechaExtraviado, ResponsableExtraviado
+                        MotivoExtraviado, FechaExtraviado, ResponsableExtraviado,
+                        " . self::SqlCuotasDeOrden('ordenpago') . " AS CuotasCubiertas
                  FROM ordenpago
                  WHERE idinscripcion = ? AND Estado IN ($marcadores) AND Observaciones = 'CUOTA PROGRAMA'
                  ORDER BY IdOrdenPago ASC"

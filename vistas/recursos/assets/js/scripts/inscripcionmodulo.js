@@ -285,7 +285,12 @@ $(document).ready(function() {
      * Con extraviada = true es una orden con voucher extraviado (se envía su id).
      */
     function mostrarOrdenAValidar(orden, numeroCuota, numeroCuotasPlan, extraviada) {
-        const textoCuota = 'Cuota ' + numeroCuota + (numeroCuotasPlan ? ' de ' + numeroCuotasPlan : '');
+        // Orden que paga varias cuotas juntas: "Cuotas 3 y 4 de 12"
+        const cubiertas = parseInt(orden.CuotasCubiertas, 10) || 1;
+        const textoCuota = (cubiertas > 1
+                ? 'Cuotas ' + numeroCuota + (cubiertas === 2 ? ' y ' : ' a ') + (parseInt(numeroCuota, 10) + cubiertas - 1)
+                : 'Cuota ' + numeroCuota)
+            + (numeroCuotasPlan ? ' de ' + numeroCuotasPlan : '');
         const meta = ['Orden ' + escHtml(orden.NumeroOrden)];
         if (orden.NumeroCuentaDeposito) meta.push('Cuenta ' + escHtml(orden.NumeroCuentaDeposito));
         if (orden.FechaVencimiento) meta.push('Vence ' + fechaCorta(orden.FechaVencimiento));
@@ -383,10 +388,15 @@ $(document).ready(function() {
         // Pagadas y pendientes juntas, en orden correlativo por N° de cuota (1, 2, 3...)
         const filas = [];
         const numero = function(n) { return parseInt(n, 10) || 9999; };
+        // N° de cuota; una orden que pagó varias juntas: "3-4 de 12"
+        const textoNumero = function(n, cubiertas) {
+            const c = parseInt(cubiertas, 10) || 1;
+            if (!n) return '-';
+            const t = c > 1 ? n + '-' + (parseInt(n, 10) + c - 1) : n;
+            return numeroCuotasPlan ? t + ' de ' + numeroCuotasPlan : t;
+        };
         cuotas.forEach(function(c) {
-            const etiquetaCuota = (c.NumeroCuota && numeroCuotasPlan)
-                ? (c.NumeroCuota + ' de ' + numeroCuotasPlan)
-                : (c.NumeroCuota || '-');
+            const etiquetaCuota = textoNumero(c.NumeroCuota, c.CuotasCubiertas);
 
             const tieneImagen = c.TieneImagen === 'SI';
             const btnFoto = tieneImagen
@@ -404,7 +414,7 @@ $(document).ready(function() {
         });
         // Cuotas con orden pero sin voucher validado: Pendiente (o voucher extraviado)
         porPagar.forEach(function(o) {
-            const etiquetaCuota = (o.NumeroCuota && numeroCuotasPlan) ? (o.NumeroCuota + ' de ' + numeroCuotasPlan) : (o.NumeroCuota || '-');
+            const etiquetaCuota = textoNumero(o.NumeroCuota, o.CuotasCubiertas);
             filas.push({ n: numero(o.NumeroCuota), html: '<tr class="gp-fila-pendiente">' +
                 '<td class="text-center"><strong>' + escHtml(etiquetaCuota) + '</strong></td>' +
                 '<td class="text-right">' + formatoBs(o.MontoTotal) + '</td>' +

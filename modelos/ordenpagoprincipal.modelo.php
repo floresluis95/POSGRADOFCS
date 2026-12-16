@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../core/conexion.modelo.php';
 require_once 'planpago.modelo.php';
 require_once __DIR__ . '/voucher.modelo.php';
+require_once __DIR__ . '/modulopagos_core.php'; // PagoModuloModelo::SqlCuotasDeOrden (N° de cuota)
 
 /**
  * Modelo de Orden de Pago (Preregistro)
@@ -1359,11 +1360,13 @@ class OrdenPagoModelos
                     op.MontoDescuento, op.MontoFinal, op.PagoCompleto, op.CostoMatricula, op.FechaGeneracion,
                     op.FechaVencimiento, op.FechaConfirmacion, op.Estado, op.Observaciones,
                     -- N° de cuota y total del plan (igual que en la lista del personal)
+                    -- (una orden que cubre varias cuotas da el N° de la primera)
                     CASE WHEN op.Observaciones = 'CUOTA PROGRAMA' AND op.Estado <> 'ANULADO' THEN
-                        (SELECT COUNT(*) FROM ordenpago o2
+                        (SELECT COALESCE(SUM(" . PagoModuloModelo::SqlCuotasDeOrden('o2') . "), 0) + 1 FROM ordenpago o2
                          WHERE o2.idinscripcion = op.idinscripcion AND o2.Observaciones = 'CUOTA PROGRAMA'
-                         AND o2.Estado <> 'ANULADO' AND o2.IdOrdenPago <= op.IdOrdenPago)
+                         AND o2.Estado <> 'ANULADO' AND o2.IdOrdenPago < op.IdOrdenPago)
                     END AS NumeroCuota,
+                    " . PagoModuloModelo::SqlCuotasDeOrden('op') . " AS CuotasCubiertas,
                     (SELECT pp.NumeroCuotas FROM pagoprograma pp
                      WHERE pp.idInscripcion = op.idinscripcion AND pp.Estado <> 'ANULADO'
                      ORDER BY pp.IdPagoPrograma DESC LIMIT 1) AS CuotasPlan,
@@ -1427,14 +1430,16 @@ class OrdenPagoModelos
                         op.MotivoAnulacion, op.FechaAnulacion, op.ResponsableAnulacion,
                         -- N° de cuota: posición entre las órdenes de cuota no anuladas de la
                         -- inscripción (PagoModuloModelo::NumeroCuotaDeOrdenModelo) y total del plan
+                        -- (una orden que cubre varias cuotas da el N° de la primera)
                         CASE WHEN op.Observaciones = 'CUOTA PROGRAMA' AND op.Estado <> 'ANULADO' THEN
-                            (SELECT COUNT(*) FROM ordenpago o2
+                            (SELECT COALESCE(SUM(" . PagoModuloModelo::SqlCuotasDeOrden('o2') . "), 0) + 1 FROM ordenpago o2
                              WHERE o2.idinscripcion = op.idinscripcion AND o2.Observaciones = 'CUOTA PROGRAMA'
-                             AND o2.Estado <> 'ANULADO' AND o2.IdOrdenPago <= op.IdOrdenPago)
+                             AND o2.Estado <> 'ANULADO' AND o2.IdOrdenPago < op.IdOrdenPago)
                             -- más las cuotas pagadas sin orden (Carga rápida de pagos), que van antes
                             + (SELECT COUNT(*) FROM pagomodulo pso WHERE pso.idinscripcion = op.idinscripcion
                                AND pso.IdOrdenPago IS NULL AND pso.Estado = 'PAGADO')
                         END AS NumeroCuota,
+                        " . PagoModuloModelo::SqlCuotasDeOrden('op') . " AS CuotasCubiertas,
                         (SELECT pp.NumeroCuotas FROM pagoprograma pp
                          WHERE pp.idInscripcion = op.idinscripcion AND pp.Estado <> 'ANULADO'
                          ORDER BY pp.IdPagoPrograma DESC LIMIT 1) AS CuotasPlan,

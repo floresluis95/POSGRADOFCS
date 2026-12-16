@@ -122,6 +122,7 @@ try {
         // extraviado y la siguiente no salen con el mismo número.
         $numeroCuota = 1;
         $totalCuotas = null;
+        $cuotasCubiertas = 1; // una orden puede pagar varias cuotas juntas (migración 53)
         if (!empty($orden['idinscripcion'])) {
             // Total de cuotas del plan (para "1/12"), si se definió
             $stmtPlan = $pdo->prepare(
@@ -134,9 +135,10 @@ try {
             $totalCuotas = $stmtPlan->fetchColumn() ?: null;
 
             $numeroCuota = PagoModuloModelo::NumeroCuotaDeOrdenModelo($pdo, $orden['IdOrdenPago']);
+            $cuotasCubiertas = PagoModuloModelo::CuotasDeOrdenModelo($pdo, $orden['IdOrdenPago']);
         }
 
-        $programaTexto = $orden['NombrePrograma'] . "\n" . etiquetaCuotaOrdenPago($numeroCuota, $totalCuotas);
+        $programaTexto = $orden['NombrePrograma'] . "\n" . etiquetaCuotaOrdenPago($numeroCuota, $totalCuotas, $cuotasCubiertas);
         $version = !empty($orden['Version']) ? $orden['Version'] : 'V-1';
     } else {
         $programaTexto = textoProgramaOrdenPago($orden['GradoAcademico'], $orden['NombrePrograma'], $orden['Version'], (int)$orden['PagoCompleto'] === 1,

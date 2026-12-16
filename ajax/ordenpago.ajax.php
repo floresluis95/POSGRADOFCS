@@ -971,6 +971,8 @@ function obtenerOrdenPendienteCuotaPrograma()
 
         foreach ($pendientes as &$p) {
             $p['NumeroCuota'] = PagoModuloModelo::NumeroCuotaDeOrdenModelo($conexion, $p['IdOrdenPago']);
+            // cuántas cuotas del plan paga esta orden (2 o más = se pagan juntas)
+            $p['CuotasCubiertas'] = PagoModuloModelo::CuotasDeOrdenModelo($conexion, $p['IdOrdenPago']);
         }
         unset($p);
 
@@ -978,7 +980,7 @@ function obtenerOrdenPendienteCuotaPrograma()
             'success' => true,
             'orden' => $pendientes[0] ?? null,
             'siguientes' => array_map(function ($p) {
-                return ['NumeroOrden' => $p['NumeroOrden'], 'NumeroCuota' => $p['NumeroCuota'], 'ModulosCubiertos' => $p['ModulosCubiertos']];
+                return ['NumeroOrden' => $p['NumeroOrden'], 'NumeroCuota' => $p['NumeroCuota'], 'CuotasCubiertas' => $p['CuotasCubiertas'], 'ModulosCubiertos' => $p['ModulosCubiertos']];
             }, array_slice($pendientes, 1)),
         ]);
     } catch (Exception $e) {
@@ -1021,10 +1023,19 @@ function modulosParaCuota()
             // Órdenes de cuota + cuotas pagadas sin orden (Carga rápida de pagos)
             $numeroCuota = PagoModuloModelo::CuotasNumeradasModelo(Conexion::Conectar(), $idinscripcion) + 1;
         }
+        // Varias cuotas en una sola orden: la fecha límite es la de la primera y los
+        // módulos, los de todas ellas
+        $cantidad = min(60, max(1, (int)($_POST['cantidad'] ?? 1)));
+        $segunPlan = PlanPagosModelo::CuotaParaOrden($idinscripcion, $numeroCuota);
+        for ($k = 1; $segunPlan && $k < $cantidad; $k++) {
+            $otra = PlanPagosModelo::CuotaParaOrden($idinscripcion, $numeroCuota + $k);
+            if (!$otra) break;
+            $segunPlan['modulos'] = array_values(array_unique(array_merge($segunPlan['modulos'], $otra['modulos'])));
+        }
         echo json_encode([
             'success' => true,
             'modulos' => $stmt->fetchAll(PDO::FETCH_ASSOC),
-            'segunPlan' => PlanPagosModelo::CuotaParaOrden($idinscripcion, $numeroCuota),
+            'segunPlan' => $segunPlan,
         ]);
     } catch (Exception $e) {
         error_log("Error en modulosParaCuota: " . $e->getMessage());
@@ -1066,6 +1077,9 @@ function registrarOrdenPagoCuotaPrograma()
         // Fecha de la orden: hoy, salvo que se marque "Modificar fecha" (nunca futura)
         $fechaGeneracion = OrdenPagoModelos::FechaGeneracionDesdeFormulario($_POST['fechaGeneracion'] ?? '');
 
+        // Cuotas del plan que paga esta orden (2 o más = se pagan juntas en un solo depósito)
+        $cuotasCubiertas = max(1, (int)($_POST['cuotasCubiertas'] ?? 1));
+
         if ($montoTotal <= 0) {
             echo json_encode(['success' => false, 'mensaje' => 'El monto de la cuota debe ser mayor a 0']);
             return;
@@ -1079,6 +1093,21 @@ function registrarOrdenPagoCuotaPrograma()
         // muestra Gestión de Pagos: costo con el descuento del plan menos lo PAGADO)
         // Lo que está en órdenes con voucher extraviado ya se pagó: no se vuelve a pedir
         $resumen = PagoModuloModelo::ObtenerResumenPagoProgramaModelo($idinscripcion, $programaID);
+        if ($cuotasCubiertas > 1) {
+            if (!PagoModuloModelo::TieneCuotasCubiertas()) {
+                echo json_encode(['success' => false, 'mensaje' => 'Para cobrar varias cuotas en una orden falta ejecutar la migración 53 (ordenpago_cuotas_cubiertas.sql)']);
+                return;
+            }
+            // No más cuotas que las que faltan del plan
+            $totalCuotasPlan = (int)($resumen['numeroCuotasPlan'] ?? 0);
+            $faltan = $totalCuotasPlan - PagoModuloModelo::CuotasNumeradasModelo($conexion, $idinscripcion);
+            if ($totalCuotasPlan <= 0 || $cuotasCubiertas > $faltan) {
+                echo json_encode(['success' => false, 'mensaje' => $totalCuotasPlan <= 0
+                    ? 'El plan de este estudiante no tiene N° de cuotas: genere una cuota por orden'
+                    : 'Solo faltan ' . max(0, $faltan) . ' cuota(s) del plan']);
+                return;
+            }
+        }
         if ($montoTotal - $resumen['disponibleOrden'] > 0.01) {
             echo json_encode(['success' => false, 'mensaje' => $resumen['montoEnEspera'] > 0
                 ? sprintf(
@@ -1195,6 +1224,10 @@ function registrarOrdenPagoCuotaPrograma()
         $conexion->beginTransaction();
         if ($stmt->execute()) {
             $idOrdenPago = (int)$conexion->lastInsertId();
+            if ($cuotasCubiertas > 1) {
+                $conexion->prepare("UPDATE ordenpago SET CuotasCubiertas = :n WHERE IdOrdenPago = :id")
+                    ->execute([':n' => $cuotasCubiertas, ':id' => $idOrdenPago]);
+            }
             if ($modulosCuota) {
                 $stmtOpm = $conexion->prepare("INSERT INTO ordenpagomodulo (IdOrdenPago, IdModulo) VALUES (:orden, :modulo)");
                 foreach ($modulosCuota as $idModulo) {

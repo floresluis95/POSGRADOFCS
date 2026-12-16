@@ -486,12 +486,23 @@ function numeroALetrasOrdenPagoOficial($numero)
  * igual que la que arma el administrador al generar la orden de la cuota. El "(1/12)"
  * solo va si el plan tiene definido su número de cuotas.
  */
-function etiquetaCuotaOrdenPago($numeroCuota, $totalCuotas = null)
+function etiquetaCuotaOrdenPago($numeroCuota, $totalCuotas = null, $cantidad = 1)
 {
     $ordinales = ['', 'Primera', 'Segunda', 'Tercera', 'Cuarta', 'Quinta',
         'Sexta', 'Séptima', 'Octava', 'Novena', 'Décima'];
     $n = (int)$numeroCuota ?: 1;
     $total = (int)$totalCuotas;
+    $cantidad = max(1, (int)$cantidad);
+
+    // Una orden que paga varias cuotas juntas: "Tercera y cuarta cuota del programa (3-4/12)",
+    // "Cuotas 3 a 5 del programa (3-5/12)"
+    if ($cantidad > 1) {
+        $ultima = $n + $cantidad - 1;
+        $texto = ($cantidad === 2 && $ultima < count($ordinales))
+            ? $ordinales[$n] . ' y ' . mb_strtolower($ordinales[$ultima], 'UTF-8') . ' cuota del programa'
+            : 'Cuotas ' . $n . ($cantidad === 2 ? ' y ' : ' a ') . $ultima . ' del programa';
+        return $texto . ($total > 0 ? ' (' . $n . '-' . $ultima . '/' . $total . ')' : '');
+    }
 
     return (($n > 0 && $n < count($ordinales))
             ? ($ordinales[$n] . ' cuota del programa')

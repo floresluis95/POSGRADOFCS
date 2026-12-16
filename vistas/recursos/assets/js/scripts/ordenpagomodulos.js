@@ -89,7 +89,8 @@ $(document).ready(function() {
         const montoEnEspera = parseFloat(r.montoEnEspera) || 0;
         const notaEspera = montoEnEspera > 0
             ? '<div class="gp-nota is-neutra mb-2"><i class="fa fa-search-dollar"></i><span>' +
-                  (parseInt(r.cuotasEnEspera, 10) === 1 ? '1 orden' : r.cuotasEnEspera + ' órdenes') +
+                  (parseInt(r.ordenesEnEspera != null ? r.ordenesEnEspera : r.cuotasEnEspera, 10) === 1
+                      ? '1 orden' : (r.ordenesEnEspera != null ? r.ordenesEnEspera : r.cuotasEnEspera) + ' órdenes') +
                   ' con voucher por validar (' + window.formatoBs(montoEnEspera) + '). ' +
                   '<a href="#" class="btn-ir-cuotas-programa">Registrar voucher</a></span></div>'
             : '';
@@ -121,6 +122,10 @@ $(document).ready(function() {
             if (orden.NumeroCuentaDeposito) metaOrden.push('Cuenta ' + esc(orden.NumeroCuentaDeposito));
             if (orden.ModulosCubiertos) metaOrden.push(esc(orden.ModulosCubiertos));
 
+            // Orden que paga varias cuotas juntas: se dice cuáles
+            if ((parseInt(orden.CuotasCubiertas, 10) || 1) > 1) {
+                metaOrden.unshift(esc(textoCuotas(orden.NumeroCuota, orden.CuotasCubiertas, opContexto.numeroCuotasPlan)));
+            }
             $('#ordenPagoContenido').html(
                 '<div class="op-form">' +
                     '<div class="op-cab is-pendiente">' +
@@ -139,6 +144,8 @@ $(document).ready(function() {
                             'data-id="' + orden.IdOrdenPago + '" data-monto="' + orden.MontoTotal + '" ' +
                             'data-nombre-factura="' + esc(orden.NombreFactura || '') + '" data-nit-ci="' + esc(orden.NitCiFactura || '') + '" ' +
                             'data-numero-cuenta="' + esc(orden.NumeroCuentaDeposito || '') + '" data-firma="' + esc(orden.Firma || '') + '" ' +
+                            'data-numero-cuota="' + (parseInt(orden.NumeroCuota, 10) || opContexto.numeroCuotaActual) + '" ' +
+                            'data-cuotas="' + (parseInt(orden.CuotasCubiertas, 10) || 1) + '" ' +
                             'data-numero-orden="' + esc(orden.NumeroOrden || '') + '">' +
                             '<i class="fa fa-print"></i> Reimprimir' +
                         '</button>' +
@@ -167,18 +174,44 @@ $(document).ready(function() {
         const cuotasPlan = parseInt(r.numeroCuotasPlan, 10) || 0;
         const cuotasRestantes = cuotasPlan > 0 ? cuotasPlan - (opContexto.numeroCuotaActual - 1) : 0;
         const montoCuotaPlan = parseFloat(r.montoCuotaPlan) || 0;
-        const montoSugerido = cuotasRestantes <= 1
-            ? saldoPendiente
-            : (montoCuotaPlan > 0
-                ? Math.min(montoCuotaPlan, saldoPendiente)
-                : Math.round((saldoPendiente / cuotasRestantes) * 100) / 100);
+        // Monto de pagar N cuotas juntas en una sola orden: cada una con el monto de la
+        // cuota (la última del plan, todo lo que falta). Con N = 1 es la cuota sugerida.
+        opContexto.montoDeCuotas = function(n) {
+            let queda = saldoPendiente, total = 0;
+            for (let i = 0; i < n && queda > 0.004; i++) {
+                const restantes = cuotasRestantes - i;
+                const monto = restantes <= 1
+                    ? queda
+                    : (montoCuotaPlan > 0
+                        ? Math.min(montoCuotaPlan, queda)
+                        : Math.min(Math.round((saldoPendiente / cuotasRestantes) * 100) / 100, queda));
+                total += monto;
+                queda = Math.round((queda - monto) * 100) / 100;
+            }
+            return Math.round(total * 100) / 100;
+        };
+        const montoSugerido = opContexto.montoDeCuotas(1);
         opContexto.saldoPendiente = saldoPendiente;
+        opContexto.cuotasCubiertas = 1;
+        opContexto.cuotasRestantes = cuotasRestantes;
 
-        const textoCuota = 'Cuota ' + opContexto.numeroCuotaActual + (cuotasPlan ? ' de ' + cuotasPlan : '');
+        const textoCuota = '<span id="opTextoCuota">Cuota ' + opContexto.numeroCuotaActual + (cuotasPlan ? ' de ' + cuotasPlan : '') + '</span>';
+        // Varias cuotas en una sola orden: solo con N° de cuotas en el plan y si falta más de una
+        let opcionesCuotas = '';
+        for (let n = 1; n <= cuotasRestantes; n++) {
+            opcionesCuotas += '<option value="' + n + '">' + (n === 1 ? '1 cuota' : n + ' cuotas') + '</option>';
+        }
+        const selectorCuotas = cuotasRestantes > 1
+            ? '<div class="col-md-6 form-group">' +
+                  '<label class="gp-label" for="opCantidadCuotas">Cuotas a pagar</label>' +
+                  '<select class="form-control" id="opCantidadCuotas">' + opcionesCuotas + '</select>' +
+                  '<small class="form-text text-muted" id="opCantidadCuotasAyuda">Una sola orden por el total de las cuotas</small>' +
+              '</div>'
+            : '';
         // Atajos de monto: solo si la cuota sugerida no es ya todo el saldo
         const atajos = montoSugerido < saldoPendiente
-            ? '<button type="button" class="op-atajo" data-monto="' + montoSugerido.toFixed(2) + '">Cuota ' + bs(montoSugerido) + '</button>' +
-              '<button type="button" class="op-atajo" data-monto="' + saldoPendiente.toFixed(2) + '">Todo el saldo</button>'
+            ? '<button type="button" class="op-atajo" data-monto="' + montoSugerido.toFixed(2) + '" data-cuotas="1">Cuota ' + bs(montoSugerido) + '</button>' +
+              '<button type="button" class="op-atajo" data-monto="' + saldoPendiente.toFixed(2) + '" data-cuotas="' + Math.max(1, cuotasRestantes) + '">Todo el saldo</button>'
             : '';
 
         // Línea con el valor actual y "Cambiar" para abrir los campos (ya vienen llenos)
@@ -202,6 +235,7 @@ $(document).ready(function() {
 
                 '<div class="op-cuerpo">' +
                     '<div class="row">' +
+                        selectorCuotas +
                         '<div class="col-md-6 form-group">' +
                             '<label class="gp-label" for="opMontoCuota">Monto</label>' +
                             '<div class="gp-monto-input">' +
@@ -288,8 +322,26 @@ $(document).ready(function() {
 
     // ---- Interacción del formulario nuevo ----
 
+    // "Cuotas a pagar": varias cuotas del plan en una sola orden. El monto sube solo
+    // (suma de las cuotas) y se proponen la fecha y los módulos del calendario.
+    $(document).on('change', '#opCantidadCuotas', function() {
+        const n = Math.max(1, parseInt($(this).val(), 10) || 1);
+        opContexto.cuotasCubiertas = n;
+        $('#opTextoCuota').text(n > 1
+            ? textoCuotas(opContexto.numeroCuotaActual, n, opContexto.numeroCuotasPlan)
+            : 'Cuota ' + opContexto.numeroCuotaActual + (opContexto.numeroCuotasPlan ? ' de ' + opContexto.numeroCuotasPlan : ''));
+        $('#opMontoCuota').val(opContexto.montoDeCuotas(n).toFixed(2)).trigger('input');
+        cargarModulosCuota();
+    });
+
     // Atajos de monto (cuota sugerida / todo el saldo)
     $(document).on('click', '#ordenPagoContenido .op-atajo', function() {
+        // "Cuota" = 1 cuota; "Todo el saldo" = todas las que faltan (el selector las sigue)
+        const $cantidad = $('#opCantidadCuotas');
+        const cuotas = parseInt($(this).data('cuotas'), 10) || 1;
+        if ($cantidad.length && parseInt($cantidad.val(), 10) !== cuotas && $cantidad.find('option[value="' + cuotas + '"]').length) {
+            $cantidad.val(cuotas).trigger('change');
+        }
         $('#opMontoCuota').val($(this).data('monto')).trigger('input');
     });
 
@@ -341,7 +393,7 @@ $(document).ready(function() {
             url: 'ajax/ordenpago.ajax.php',
             method: 'POST',
             dataType: 'json',
-            data: { accion: 'modulosParaCuota', idinscripcion: opContexto.idInscripcion, programaID: opContexto.programaID, numeroCuota: opContexto.numeroCuotaActual },
+            data: { accion: 'modulosParaCuota', idinscripcion: opContexto.idInscripcion, programaID: opContexto.programaID, numeroCuota: opContexto.numeroCuotaActual, cantidad: opContexto.cuotasCubiertas || 1 },
             success: function(resp) {
                 const $cont = $('#opModulosCuota');
                 if (!resp || !resp.success || !resp.modulos.length) {
@@ -359,7 +411,8 @@ $(document).ready(function() {
                         $('#opFechaVencimiento').after('<small id="opAvisoCalendario" class="form-text text-muted">Según el calendario de pagos del programa</small>');
                     }
                 }
-                let sugeridoUno = !!segunPlan;
+                // Sin calendario: se sugiere un módulo libre por cada cuota que paga la orden
+                let porSugerir = segunPlan ? 0 : (opContexto.cuotasCubiertas || 1);
                 let html = '';
                 const vistos = {};
                 resp.modulos.forEach(function(m) {
@@ -368,9 +421,9 @@ $(document).ready(function() {
                     vistos[m.Idmodulo] = true;
                     const cubierto = !!m.NumeroOrden;
                     let marcar = cubierto || (segunPlan && segunPlan.modulos.indexOf(parseInt(m.Idmodulo, 10)) >= 0);
-                    if (!cubierto && !sugeridoUno) {
+                    if (!cubierto && porSugerir > 0) {
                         marcar = true;
-                        sugeridoUno = true;
+                        porSugerir--;
                     }
                     const estado = !cubierto ? ''
                         : ' <small class="' + (m.EstadoOrden === 'CONFIRMADO' ? 'text-success' : 'text-warning') + '">(' +
@@ -568,7 +621,9 @@ $(document).ready(function() {
         };
         const resumen = '<table style="width:100%;text-align:left;font-size:14px;border-collapse:collapse;">' +
             fila('Monto', '<strong style="font-size:20px;color:#1e3c72;">' + window.formatoBs(monto) + '</strong>') +
-            fila('Cuota', '<strong>' + esc(etiquetaCuota(opContexto.numeroCuotaActual, opContexto.numeroCuotasPlan)) + '</strong> (N° ' + opContexto.numeroCuotaActual + ')') +
+            fila((opContexto.cuotasCubiertas || 1) > 1 ? 'Cuotas' : 'Cuota',
+                '<strong>' + esc(etiquetaCuota(opContexto.numeroCuotaActual, opContexto.numeroCuotasPlan, opContexto.cuotasCubiertas)) + '</strong>' +
+                ((opContexto.cuotasCubiertas || 1) > 1 ? '' : ' (N° ' + opContexto.numeroCuotaActual + ')')) +
             fila('Fecha', esc(fechaOrden.split('-').reverse().join('/'))) +
             fila('Programa', esc(programaTexto)) +
             fila('Cuenta', cuentaTexto
@@ -611,6 +666,8 @@ $(document).ready(function() {
                 nitCiFactura: nitCiFactura,
                 fechaVencimiento: fechaVencimiento,
                 fechaGeneracion: fechaOrden,
+                // Cuotas del plan que paga esta orden (2 o más = juntas en un solo depósito)
+                cuotasCubiertas: opContexto.cuotasCubiertas || 1,
                 // Solo los módulos elegidos ahora (los bloqueados ya tienen su cuota)
                 modulos: $('#opModulosCuota .op-chk-modulo:checked:not(:disabled)').map(function() { return this.value; }).get()
             },
@@ -630,6 +687,7 @@ $(document).ready(function() {
                                 numeroCuentaDeposito: numeroCuentaDeposito,
                                 numeroCuota: opContexto.numeroCuotaActual,
                                 totalCuotas: opContexto.numeroCuotasPlan,
+                                cuotasCubiertas: opContexto.cuotasCubiertas || 1,
                                 firma: firma,
                                 numeroOrden: resp.numeroOrden
                             });
@@ -662,8 +720,9 @@ $(document).ready(function() {
             nombreFactura: $this.data('nombre-factura'),
             nitCiFactura: $this.data('nit-ci'),
             numeroCuentaDeposito: $this.data('numero-cuenta'),
-            numeroCuota: opContexto.numeroCuotaActual,
+            numeroCuota: parseInt($this.data('numero-cuota'), 10) || opContexto.numeroCuotaActual,
             totalCuotas: opContexto.numeroCuotasPlan,
+            cuotasCubiertas: parseInt($this.data('cuotas'), 10) || 1,
             firma: $this.data('firma'),
             numeroOrden: $this.data('numero-orden')
         });
@@ -879,11 +938,32 @@ $(document).ready(function() {
      * @param {number} numeroCuota
      * @param {number} [totalCuotas]
      */
-    function etiquetaCuota(numeroCuota, totalCuotas) {
+    /**
+     * Texto corto de una orden que paga varias cuotas: "Cuotas 3 y 4 de 12", "Cuotas 3 a 5".
+     */
+    function textoCuotas(numeroCuota, cantidad, totalCuotas) {
+        const n = parseInt(numeroCuota, 10) || 1;
+        const c = Math.max(1, parseInt(cantidad, 10) || 1);
+        const total = parseInt(totalCuotas, 10) || 0;
+        if (c === 1) return 'Cuota ' + n + (total ? ' de ' + total : '');
+        return 'Cuotas ' + n + (c === 2 ? ' y ' : ' a ') + (n + c - 1) + (total ? ' de ' + total : '');
+    }
+
+    function etiquetaCuota(numeroCuota, totalCuotas, cantidad) {
         const ordinales = ['', 'Primera', 'Segunda', 'Tercera', 'Cuarta', 'Quinta',
             'Sexta', 'Séptima', 'Octava', 'Novena', 'Décima'];
         const n = parseInt(numeroCuota, 10) || 1;
         const total = parseInt(totalCuotas, 10) || 0;
+        const c = Math.max(1, parseInt(cantidad, 10) || 1);
+        // Varias cuotas juntas (igual que etiquetaCuotaOrdenPago en el PDF):
+        // "Tercera y cuarta cuota del programa (3-4/12)", "Cuotas 3 a 5 del programa (3-5/12)"
+        if (c > 1) {
+            const ultima = n + c - 1;
+            const texto = (c === 2 && ultima < ordinales.length)
+                ? ordinales[n] + ' y ' + ordinales[ultima].toLowerCase() + ' cuota del programa'
+                : 'Cuotas ' + n + (c === 2 ? ' y ' : ' a ') + ultima + ' del programa';
+            return texto + (total > 0 ? ' (' + n + '-' + ultima + '/' + total + ')' : '');
+        }
         return ((n > 0 && n < ordinales.length)
             ? (ordinales[n] + ' cuota del programa')
             : ('Cuota ' + n + ' del programa'))
@@ -919,7 +999,7 @@ $(document).ready(function() {
                     correo: est.Correo || '',
                     ci: ciCompleto,
                     celular: est.Celular || '',
-                    programa: (params.programaNombre || '') + '\n' + etiquetaCuota(params.numeroCuota, params.totalCuotas),
+                    programa: (params.programaNombre || '') + '\n' + etiquetaCuota(params.numeroCuota, params.totalCuotas, params.cuotasCubiertas),
                     montoNumeral: 'Bs. ' + montoTotal.toFixed(2),
                     montoLiteral: numeroALetras(montoTotal),
                     version: params.version || 'V-1',
