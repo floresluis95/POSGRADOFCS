@@ -574,6 +574,13 @@ kt-aside--fixed kt-page--loading">
                             <!-- 1. Plan de pago: tres tarjetas grandes. Al elegir una aparecen solo sus campos,
                                  con los montos por defecto del programa (todos editables). -->
                             <div class="orden-subseccion">
+                              <!-- Universidad privada, extranjera o de convenio: se avisa ANTES de elegir el plan
+                                   que la matrícula puede subir (se llena en actualizarEditabilidadMatricula) -->
+                              <div class="alert alert-warning py-2 px-3 mb-2" id="avisoUniversidadPrivadaPlan" role="alert" style="display:none;">
+                                <i class="fa fa-university"></i>
+                                <strong>Posible incremento en la matrícula.</strong>
+                                <span id="avisoUniversidadPrivadaPlanTexto"></span>
+                              </div>
                               <div class="orden-subseccion-titulo"><span class="orden-paso-num">1</span> Elija el plan de pago</div>
                               <input type="hidden" id="tipoPagoCodigo" name="tipoPagoCodigo" form="formPreregistro" value="">
                               <div class="planes-pago" role="radiogroup" aria-label="Plan de pago">
@@ -1319,6 +1326,16 @@ function iniciarPreregistro() {
     function actualizarEditabilidadMatricula(tipoUniversidad) {
         universidadConAumento = tiposUniversidadMatriculaEditable.includes(tipoUniversidad);
         $('#avisoUniversidadPrivada').toggle(universidadConAumento && !!$('#tipoPagoCodigo').val());
+        // Aviso arriba de las tarjetas del plan: se ve antes de elegirlo
+        if (universidadConAumento) {
+            const nombreUniversidad = $.trim($('#IdUniversidad').find('option:selected').text());
+            $('#avisoUniversidadPrivadaPlanTexto').text(
+                'El estudiante egresó de una universidad ' + (etiquetasTipoUniversidad[tipoUniversidad] || tipoUniversidad) +
+                (nombreUniversidad ? ' (' + nombreUniversidad + ')' : '') +
+                ': la matrícula puede ser mayor que el costo del programa. Confirme el monto al elegir el plan.'
+            );
+        }
+        $('#avisoUniversidadPrivadaPlan').toggle(universidadConAumento);
     }
 
     // Si el estudiante ya está seleccionado (autocompletado) al cargar la pestaña de pago
