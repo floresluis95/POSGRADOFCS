@@ -155,7 +155,8 @@ try {
     $stmt = $conexion->prepare("
         SELECT m.nombremodulo, m.codigomodulo, m.FechaInicio, m.FechaFinal,
                p.NombrePrograma, p.GradoAcademico,
-               TRIM(CONCAT_WS(' ', d.Nombre, d.Apaterno, d.Amaterno)) AS NombreDocente
+               -- Menciones adelante (Esp. Lic. NOMBRE APELLIDOS), igual que en la planilla de calificaciones
+               TRIM(CONCAT_WS(' ', NULLIF(TRIM(d.Menciones), ''), d.Nombre, d.Apaterno, d.Amaterno)) AS NombreDocente
         FROM modulos m
         LEFT JOIN programa p ON p.ProgramaID = m.ProgramaId
         LEFT JOIN docente d ON d.DocenteID = m.DocenteID
