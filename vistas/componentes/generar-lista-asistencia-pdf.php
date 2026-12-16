@@ -94,6 +94,7 @@ try {
     require_once file_exists(__DIR__ . '/../../modelos/conexion.modelo.php') ? __DIR__ . '/../../modelos/conexion.modelo.php' : __DIR__ . '/../../core/conexion.modelo.php';
     require_once __DIR__ . '/../../modelos/matricula.modelo.php'; // quién cursa el módulo (abandonos)
     require_once __DIR__ . '/../../modelos/institucion.modelo.php'; // datos y logos de la institución (encabezado)
+    require_once __DIR__ . '/../../modelos/autoridad.modelo.php'; // nombre del coordinador (firma)
 } catch (Exception $e) {
     ob_end_clean();
     die('Error al cargar librerías: ' . $e->getMessage());
@@ -393,8 +394,14 @@ $pdf->SetXY($x1, $yFirma + 0.8);
 $pdf->Cell($anchoFirma, 3.5, $docenteNombre !== '' ? $docenteNombre : ' ', 0, 2, 'C', false, '', 1);
 $pdf->SetFont('times', 'B', 8);
 $pdf->Cell($anchoFirma, 3.5, 'DOCENTE', 0, 0, 'C');
-$pdf->SetXY($x2, $yFirma + 4.3);
-$pdf->Cell($anchoFirma, 3.5, 'DIRECTOR', 0, 0, 'C');
+// Segundo firmante: el coordinador, igual que en la planilla de calificaciones
+// (nombre de Autoridades y cargo de Configuración; nunca escrito a mano)
+$coordinadorNombre = AutoridadModelo::NombreParaDocumento(AutoridadModelo::ListarModelo(), 'COORDINADOR');
+$pdf->SetFont('times', '', 8);
+$pdf->SetXY($x2, $yFirma + 0.8);
+$pdf->Cell($anchoFirma, 3.5, $coordinadorNombre, 0, 2, 'C', false, '', 1);
+$pdf->SetFont('times', 'B', 8);
+$pdf->Cell($anchoFirma, 3.5, InstitucionModelo::CargoFirma(), 0, 0, 'C', false, '', 1);
 
 // ---------- Salida ----------
 try {
