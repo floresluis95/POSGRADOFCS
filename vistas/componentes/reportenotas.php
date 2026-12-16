@@ -180,6 +180,23 @@ $csrf_token = bin2hex(random_bytes(32));
 #contenedorModulos .rnt-tabla-modulos th,
 #contenedorModulos .rnt-tabla-modulos td { padding: 5px 6px; }
 #contenedorModulos .rnt-tabla-modulos thead th { font-size: 10px; letter-spacing: .2px; }
+/* Títulos fijos al bajar: la tabla se desplaza dentro de su caja (máx. 65% de la
+   pantalla) y el encabezado queda pegado arriba. La tabla no puede llevar
+   overflow:hidden (rompe el sticky): el borde redondeado lo pone la caja. */
+#contenedorModulos .table-responsive {
+    max-height: 65vh;
+    overflow: auto;
+    border: 1px solid #e3e7ef;
+    border-radius: 10px;
+}
+#contenedorModulos .rnt-tabla-modulos { overflow: visible; border: 0; border-radius: 0; }
+#contenedorModulos .rnt-tabla-modulos thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f8fafc;
+    box-shadow: inset 0 -1px 0 #e3e7ef; /* línea inferior que no se pierde al desplazar */
+}
 #contenedorModulos .badge.rnt-estado { padding: 2px 7px; font-size: 10px; white-space: nowrap; }
 .rnt-acciones {
     display: grid;
