@@ -576,9 +576,8 @@ kt-aside--fixed kt-page--loading">
                             <div class="orden-subseccion">
                               <!-- Universidad privada, extranjera o de convenio: se avisa ANTES de elegir el plan
                                    que la matrícula puede subir (se llena en actualizarEditabilidadMatricula) -->
-                              <div class="alert alert-warning py-2 px-3 mb-2" id="avisoUniversidadPrivadaPlan" role="alert" style="display:none;">
-                                <i class="fa fa-university"></i>
-                                <strong>Posible incremento en la matrícula.</strong>
+                              <div class="aviso-matricula-universidad" id="avisoUniversidadPrivadaPlan" role="note" style="display:none;">
+                                <i class="fa fa-info-circle"></i>
                                 <span id="avisoUniversidadPrivadaPlanTexto"></span>
                               </div>
                               <div class="orden-subseccion-titulo"><span class="orden-paso-num">1</span> Elija el plan de pago</div>
@@ -1328,11 +1327,9 @@ function iniciarPreregistro() {
         $('#avisoUniversidadPrivada').toggle(universidadConAumento && !!$('#tipoPagoCodigo').val());
         // Aviso arriba de las tarjetas del plan: se ve antes de elegirlo
         if (universidadConAumento) {
-            const nombreUniversidad = $.trim($('#IdUniversidad').find('option:selected').text());
             $('#avisoUniversidadPrivadaPlanTexto').text(
-                'El estudiante egresó de una universidad ' + (etiquetasTipoUniversidad[tipoUniversidad] || tipoUniversidad) +
-                (nombreUniversidad ? ' (' + nombreUniversidad + ')' : '') +
-                ': la matrícula puede ser mayor que el costo del programa. Confirme el monto al elegir el plan.'
+                'Universidad ' + (etiquetasTipoUniversidad[tipoUniversidad] || tipoUniversidad).toLowerCase() +
+                ': el costo de la matrícula puede variar.'
             );
         }
         $('#avisoUniversidadPrivadaPlan').toggle(universidadConAumento);
@@ -2669,6 +2666,10 @@ if (document.readyState === 'loading') {
     padding: 14px 10px 12px; border: 2px solid #d6dde3; border-radius: 12px; background: #fff; color: #2f3e4d; cursor: pointer;
     transition: background .15s, border-color .15s, box-shadow .15s; }
 .plan-tarjeta-icono { font-size: 1.6rem; color: #0f6674; margin-bottom: 2px; }
+/* Aviso de matrícula por universidad privada/extranjera/de convenio (arriba de los planes) */
+.aviso-matricula-universidad { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 7px 12px;
+    background: #e8f4f6; border-left: 4px solid #0f6674; border-radius: 4px; color: #0f6674; font-size: .9rem; font-weight: 500; }
+.aviso-matricula-universidad .fa { font-size: 1.05rem; }
 .plan-tarjeta-titulo { font-weight: 700; font-size: 1rem; }
 .plan-tarjeta-texto { font-size: .78rem; color: #6c757d; line-height: 1.25; }
 .plan-tarjeta-marca { position: absolute; top: 6px; right: 9px; color: #0f6674; display: none; }
