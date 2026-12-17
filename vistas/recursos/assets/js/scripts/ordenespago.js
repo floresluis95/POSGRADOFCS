@@ -107,7 +107,12 @@
         } else if (o.estado === 'EXTRAVIADO' && cuotaOClinica) {
             // Cuando Tesoro da el código, se registra el voucher de esta misma orden
             validar = '<button type="button" class="op-validar op-btn-validar" data-id="' + o.idOrdenPago + '" title="Registrar el voucher recuperado">' +
-                '<i class="fa fa-check-circle"></i> Registrar voucher</button>';
+                '<i class="fa fa-check-circle"></i> Registrar voucher</button>' +
+                // Solo ADM: se marcó o se generó por error → eliminarla o volverla a pendiente
+                (window.esAdminOrdenes
+                    ? '<button type="button" class="op-eliminar op-btn-quitar" data-id="' + o.idOrdenPago + '" title="Eliminar la orden o volverla a pendiente">' +
+                      '<i class="fa fa-trash-alt"></i> Quitar</button>'
+                    : '');
         }
 
         // Cuota pagada sin orden (Carga rápida de pagos): no hay orden que imprimir ni validar
@@ -599,6 +604,11 @@
         $('#op_cuerpo').on('click', '.op-btn-validar', function () { abrirValidar($(this).data('id')); });
         $('#op_cuerpo').on('click', '.op-btn-extraviado', function () { marcarExtraviado($(this).data('id')); });
         $('#op_cuerpo').on('click', '.op-btn-eliminar', function () { eliminarOrden($(this).data('id')); });
+        $('#op_cuerpo').on('click', '.op-btn-quitar', function () {
+            var id = $(this).data('id');
+            var o = todas.filter(function (x) { return x.idOrdenPago === id; })[0];
+            window.quitarPorValidar(id, o ? (o.numeroOrden || '-') + ' · ' + textoTipo(o) + ' · ' + formatoMoneda(o.monto) + ' · ' + o.estudiante : '', cargar);
+        });
         $('#opv_archivo').on('change', mostrarVistaPrevia);
         $('#opv_numero').on('input', pintarNumeroVoucher);
         $('#op_form_validar').on('submit', guardarValidacion);

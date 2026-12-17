@@ -141,6 +141,10 @@ switch ($accion) {
         anularPreregistro();
         break;
 
+    case 'quitarPorValidar':
+        quitarPorValidar();
+        break;
+
     case 'eliminarOrdenPendiente':
         eliminarOrdenPendiente();
         break;
@@ -1497,6 +1501,25 @@ function anularPreregistro()
         'success' => $resultado['status'] === 'exitoso',
         'mensaje' => $resultado['mensaje']
     ]);
+}
+
+/**
+ * Quitar el "voucher por validar" de una orden: eliminarla (eliminar=1) o volverla a
+ * pendiente (eliminar=0). Solo ADM (2026-12-17).
+ */
+function quitarPorValidar()
+{
+    if (($_SESSION['Tipo'] ?? '') !== 'ADM') {
+        echo json_encode(['success' => false, 'mensaje' => 'Solo el administrador puede quitar un voucher por validar']);
+        return;
+    }
+    $id = (int)($_POST['idOrdenPago'] ?? 0);
+    if ($id <= 0) {
+        echo json_encode(['success' => false, 'mensaje' => 'Falta la orden']);
+        return;
+    }
+    $resultado = OrdenPagoModelos::QuitarPorValidarModelo($id, ($_POST['eliminar'] ?? '') === '1', OrdenPagoModelos::ResponsableSesion());
+    echo json_encode(['success' => $resultado['status'] === 'exitoso', 'mensaje' => $resultado['mensaje']]);
 }
 
 /**

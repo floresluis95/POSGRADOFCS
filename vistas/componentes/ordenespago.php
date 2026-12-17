@@ -346,5 +346,6 @@
 
     <!-- Solo el ADM ve el botón "Eliminar" de las cuotas/clínicas pendientes -->
     <script>window.esAdminOrdenes = <?php echo (($_SESSION['Tipo'] ?? '') === 'ADM') ? 'true' : 'false'; ?>;</script>
+    <script src="vistas/recursos/assets/js/scripts/quitar-por-validar.js?v=<?php echo time(); ?>"></script>
     <script src="vistas/recursos/assets/js/scripts/ordenespago.js?v=<?php echo time(); ?>"></script>
 </body>

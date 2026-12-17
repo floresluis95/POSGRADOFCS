@@ -180,7 +180,8 @@ $(document).ready(function() {
 
         // Pendiente: anular, voucher extraviado, reimprimir. Extraviada: solo cancelar
         const acciones = extraviada
-            ? '<button type="button" class="btn btn-link mr-auto px-0" id="clBtnCancelarExtraviada">Cancelar</button>'
+            ? '<button type="button" class="btn btn-link mr-auto px-0" id="clBtnCancelarExtraviada">Cancelar</button>' +
+              window.botonQuitarPorValidar(orden.IdOrdenPago, 'Clínica · Orden ' + orden.NumeroOrden + ' · ' + window.formatoBs(orden.MontoTotal), 'clCajaAnular')
             : '<button type="button" class="btn btn-link text-danger px-0 btn-abrir-anular" id="clBtnAnular" data-caja="#clCajaAnular">Anular orden</button>' +
               window.botonEliminarOrden('#clCajaEliminar') +
               '<button type="button" class="btn btn-link mr-auto btn-abrir-extraviado" data-caja="#clCajaExtraviado">Voucher por validar</button>' +

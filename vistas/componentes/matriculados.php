@@ -1932,6 +1932,7 @@ require_once 'controladores/inscripcionmodulo.controlador.php';
 <script src="vistas/recursos/assets/js/scripts/inscripcionmodulo.js?v=<?php echo time(); ?>"></script>
 <!-- Solo el ADM ve "Eliminar" en las órdenes de cuota/clínica pendientes -->
 <script>window.esAdminOrdenes = <?php echo (($_SESSION['Tipo'] ?? '') === 'ADM') ? 'true' : 'false'; ?>;</script>
+<script src="vistas/recursos/assets/js/scripts/quitar-por-validar.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/ordenpagomodulos.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/ordenpagoclinica.js?v=<?php echo time(); ?>"></script>
 <script src="vistas/recursos/assets/js/scripts/ordenpagocertificado.js?v=<?php echo time(); ?>"></script>

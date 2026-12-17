@@ -353,6 +353,10 @@ $(document).ready(function() {
                 '</div>' +
                 '<div class="vx-item-monto">' + formatoBs(o.MontoTotal) + '</div>' +
                 '<button type="button" class="btn btn-sm btn-outline-danger btn-registrar-extraviada" data-id="' + o.IdOrdenPago + '">Registrar voucher</button>' +
+                // Solo ADM: se marcó o se generó por error → eliminarla o volverla a pendiente
+                (typeof window.botonQuitarPorValidar === 'function'
+                    ? window.botonQuitarPorValidar(o.IdOrdenPago, 'Cuota ' + o.NumeroCuota + ' · Orden ' + o.NumeroOrden + ' · ' + formatoBs(o.MontoTotal), 'cajaAnularCuota')
+                    : '') +
             '</div>';
         }).join('');
         $('#cuotasExtraviadas').html(

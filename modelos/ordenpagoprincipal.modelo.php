@@ -75,6 +75,82 @@ class OrdenPagoModelos
     }
 
     /**
+     * Quitar el "voucher por validar" (EXTRAVIADO) de una orden de cuota, clínica o
+     * certificado sin pago registrado (solo ADM; 2026-12-17). Dos opciones:
+     *   $eliminar = true:  se borra la orden (se marcó o se generó por error).
+     *   $eliminar = false: vuelve a PENDIENTE (se cancela el "por validar"); no se deja si
+     *                      ya hay otra orden pendiente del mismo tipo para la inscripción.
+     * @return array ['status' => 'exitoso'|'error', 'mensaje' => string]
+     */
+    public static function QuitarPorValidarModelo($idOrdenPago, $eliminar, $responsable = null)
+    {
+        $pdo = Conexion::Conectar();
+        try {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare(
+                "SELECT IdOrdenPago, NumeroOrden, Observaciones, MontoFinal, EstudianteID, idinscripcion
+                 FROM ordenpago
+                 WHERE IdOrdenPago = :id AND Estado = 'EXTRAVIADO'
+                 AND Observaciones IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')
+                 FOR UPDATE"
+            );
+            $stmt->execute([':id' => (int)$idOrdenPago]);
+            $orden = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$orden) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'La orden ya no está como voucher por validar (fue validada, anulada o eliminada)'];
+            }
+            $stmt = $pdo->prepare(
+                "SELECT (SELECT COUNT(*) FROM pagomodulo WHERE IdOrdenPago = :id1)
+                      + (SELECT COUNT(*) FROM pagoclinica WHERE IdOrdenPago = :id2)"
+            );
+            $stmt->execute([':id1' => (int)$idOrdenPago, ':id2' => (int)$idOrdenPago]);
+            if ((int)$stmt->fetchColumn() > 0) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'La orden ya tiene un pago registrado: no se puede quitar'];
+            }
+
+            if ($eliminar) {
+                $pdo->prepare("DELETE FROM ordenpagomodulo WHERE IdOrdenPago = :id")->execute([':id' => (int)$idOrdenPago]);
+                $pdo->prepare("DELETE FROM ordenpago WHERE IdOrdenPago = :id AND Estado = 'EXTRAVIADO'")->execute([':id' => (int)$idOrdenPago]);
+                $mensaje = 'Orden eliminada';
+            } else {
+                // Dos órdenes pendientes de cuota (o de clínica) a la vez confunden el cobro
+                if ($orden['idinscripcion'] && in_array($orden['Observaciones'], ['CUOTA PROGRAMA', 'CLINICA'], true)) {
+                    $stmt = $pdo->prepare(
+                        "SELECT NumeroOrden FROM ordenpago
+                         WHERE idinscripcion = :i AND Observaciones = :o AND Estado = 'PENDIENTE' AND IdOrdenPago <> :id LIMIT 1"
+                    );
+                    $stmt->execute([':i' => (int)$orden['idinscripcion'], ':o' => $orden['Observaciones'], ':id' => (int)$idOrdenPago]);
+                    $otra = $stmt->fetchColumn();
+                    if ($otra) {
+                        $pdo->rollBack();
+                        return ['status' => 'error', 'mensaje' => 'Ya tiene otra orden pendiente (' . $otra . '). Elimine esa o elimine esta en vez de volverla a pendiente'];
+                    }
+                }
+                $pdo->prepare(
+                    "UPDATE ordenpago SET Estado = 'PENDIENTE', MotivoExtraviado = NULL, FechaExtraviado = NULL, ResponsableExtraviado = NULL
+                     WHERE IdOrdenPago = :id AND Estado = 'EXTRAVIADO'"
+                )->execute([':id' => (int)$idOrdenPago]);
+                $mensaje = 'La orden volvió a pendiente';
+            }
+            $pdo->commit();
+
+            error_log(sprintf(
+                'Orden de pago con voucher por validar %s: Id %d, N° %s, %s, Bs. %s, EstudianteID %s, por %s',
+                $eliminar ? 'ELIMINADA' : 'VUELTA A PENDIENTE',
+                $orden['IdOrdenPago'], $orden['NumeroOrden'], $orden['Observaciones'],
+                $orden['MontoFinal'], $orden['EstudianteID'], $responsable ?: '-'
+            ));
+            return ['status' => 'exitoso', 'mensaje' => $mensaje];
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('Error en QuitarPorValidarModelo: ' . $e->getMessage());
+            return ['status' => 'error', 'mensaje' => 'No se pudo quitar el voucher por validar'];
+        }
+    }
+
+    /**
      * Eliminar DE VERDAD (DELETE) una orden de cuota o de clínica que todavía no se
      * validó: solo PENDIENTE (incluye las vencidas, que siguen PENDIENTE con la fecha
      * pasada) y sin ningún pago ligado. No toca EXTRAVIADO (el estudiante ya pagó) ni

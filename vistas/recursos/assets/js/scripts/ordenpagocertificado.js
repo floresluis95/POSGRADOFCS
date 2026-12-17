@@ -204,7 +204,8 @@ $(document).ready(function() {
         if (orden.FechaVencimiento) meta.push('Vence ' + fechaCorta(orden.FechaVencimiento));
 
         const acciones = extraviada
-            ? '<button type="button" class="btn btn-link mr-auto px-0" id="ceBtnCancelarExtraviada">Cancelar</button>'
+            ? '<button type="button" class="btn btn-link mr-auto px-0" id="ceBtnCancelarExtraviada">Cancelar</button>' +
+              window.botonQuitarPorValidar(orden.IdOrdenPago, orden.NombreCertificado + ' · Orden ' + orden.NumeroOrden + ' · ' + window.formatoBs(orden.MontoTotal), 'ceCajaAnular')
             : '<button type="button" class="btn btn-link text-danger px-0 btn-abrir-anular" data-caja="#ceCajaAnular">Anular orden</button>' +
               window.botonEliminarOrden('#ceCajaEliminar') +
               '<button type="button" class="btn btn-link mr-auto btn-abrir-extraviado" data-caja="#ceCajaExtraviado">Voucher por validar</button>' +
