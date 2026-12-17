@@ -181,6 +181,85 @@ class HistorialPagosModelos
     }
 
     /**
+     * Todas las fotos de voucher de una inscripción, para el PDF "Vouchers de pago"
+     * (Historial de pagos, 2026-12-17): matrícula, cuotas, clínicas y certificados, en ese
+     * orden. Las anuladas o rechazadas no salen.
+     * @return array|null ['datos' => estudiante + programa, 'vouchers' => [[Tipo, Titulo,
+     *                    NumeroVoucher, FechaPago, Monto, Estado, Foto (binario)], ...]]
+     */
+    public static function VouchersDeInscripcionModelo($idInscripcion)
+    {
+        try {
+            $pdo = Conexion::Conectar();
+            $stmt = $pdo->prepare(
+                "SELECT ep.idInscripcion, ep.costomatricula, ep.nvauchermatricula, ep.FechaInscripcion, ep.foto,
+                        e.EstudianteID, e.Ci, e.Complemento, e.Nombre, e.Apaterno, e.Amaterno,
+                        p.NombrePrograma, p.Version, p.GradoAcademico, p.Codigo, p.Sede
+                 FROM estudianteprograma ep
+                 INNER JOIN estudiante e ON e.EstudianteID = ep.EstudianteID
+                 INNER JOIN programa p ON p.ProgramaID = ep.ProgramaID
+                 WHERE ep.idInscripcion = :id"
+            );
+            $stmt->execute([':id' => (int)$idInscripcion]);
+            $datos = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$datos) return null;
+
+            $vouchers = [];
+            if ($datos['foto'] !== null) {
+                $vouchers[] = ['Tipo' => 'MATRICULA', 'Titulo' => 'MATRÍCULA', 'NumeroVoucher' => $datos['nvauchermatricula'],
+                               'FechaPago' => $datos['FechaInscripcion'], 'Monto' => $datos['costomatricula'],
+                               'Estado' => 'PAGADO', 'Foto' => $datos['foto']];
+            }
+            unset($datos['foto']);
+
+            $stmt = $pdo->prepare(
+                "SELECT NumeroCuota, nvaucher, fechapago, montocuota, Estado, fmodulo
+                 FROM pagomodulo
+                 WHERE idinscripcion = :id AND fmodulo IS NOT NULL AND Estado NOT IN ('ANULADO', 'RECHAZADO')
+                 ORDER BY NumeroCuota IS NULL, NumeroCuota, fechapago, Idpagomodulo"
+            );
+            $stmt->execute([':id' => (int)$idInscripcion]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $c) {
+                $vouchers[] = ['Tipo' => 'CUOTA', 'Titulo' => 'CUOTA ' . ($c['NumeroCuota'] ?: '-'), 'NumeroVoucher' => $c['nvaucher'],
+                               'FechaPago' => $c['fechapago'], 'Monto' => $c['montocuota'], 'Estado' => $c['Estado'], 'Foto' => $c['fmodulo']];
+            }
+
+            $stmt = $pdo->prepare(
+                "SELECT op.NumeroOrden, pc.NumeroVoucher, pc.FechaPago, pc.Monto, pc.FotoVoucher
+                 FROM pagoclinica pc
+                 LEFT JOIN ordenpago op ON op.IdOrdenPago = pc.IdOrdenPago
+                 WHERE pc.idinscripcion = :id AND pc.FotoVoucher IS NOT NULL AND pc.Estado <> 'ANULADO'
+                 ORDER BY pc.FechaPago, pc.IdPagoClinica"
+            );
+            $stmt->execute([':id' => (int)$idInscripcion]);
+            $n = 0;
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $c) {
+                $vouchers[] = ['Tipo' => 'CLINICA', 'Titulo' => 'CLÍNICA ' . (++$n), 'NumeroVoucher' => $c['NumeroVoucher'],
+                               'FechaPago' => $c['FechaPago'], 'Monto' => $c['Monto'], 'Estado' => 'PAGADO', 'Foto' => $c['FotoVoucher']];
+            }
+
+            $stmt = $pdo->prepare(
+                "SELECT oc.NombreCertificado, oc.NumeroVoucher, oc.FechaPago, op.MontoFinal, oc.FotoVoucher
+                 FROM ordenpagocertificado oc
+                 INNER JOIN ordenpago op ON op.IdOrdenPago = oc.IdOrdenPago
+                 WHERE op.idinscripcion = :id AND op.Estado = 'CONFIRMADO' AND oc.FotoVoucher IS NOT NULL
+                 ORDER BY oc.FechaPago, oc.IdOrdenPago"
+            );
+            $stmt->execute([':id' => (int)$idInscripcion]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $c) {
+                $vouchers[] = ['Tipo' => 'CERTIFICADO', 'Titulo' => mb_strtoupper($c['NombreCertificado'] ?: 'CERTIFICADO', 'UTF-8'),
+                               'NumeroVoucher' => $c['NumeroVoucher'], 'FechaPago' => $c['FechaPago'], 'Monto' => $c['MontoFinal'],
+                               'Estado' => 'PAGADO', 'Foto' => $c['FotoVoucher']];
+            }
+
+            return ['datos' => $datos, 'vouchers' => $vouchers];
+        } catch (PDOException $e) {
+            error_log("Error en VouchersDeInscripcionModelo: " . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
      * ¿La inscripción es de ese estudiante? Para que un estudiante solo vea su
      * comprobante de matrícula y su recibo aunque cambie el id en la URL.
      * @return bool

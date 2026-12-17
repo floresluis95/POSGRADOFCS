@@ -171,6 +171,13 @@ date_default_timezone_set("America/La_Paz");
 .hp-programa-head h5 { margin: 0; font-size: 15px; font-weight: 700; color: var(--hp-texto); }
 .hp-programa-head h5 i { color: var(--hp-primario); margin-right: 6px; }
 .hp-programa-head small { display: block; margin-top: 3px; font-size: 12px; color: var(--hp-texto-2); }
+.hp-programa-acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.hp-btn-vouchers {
+    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+    border-radius: 6px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+    background: #fff; color: #1e3c72; border: 1px solid #1e3c72;
+}
+.hp-btn-vouchers:hover, .hp-btn-vouchers:focus { background: #0f6674; border-color: #0f6674; color: #fff; text-decoration: none; }
 
 .hp-resumen {
     display: grid;
@@ -705,7 +712,13 @@ function iniciarHistorialPagos() {
                     '<h5><i class="fa fa-graduation-cap"></i>' + escaparAtributo(programa.NombrePrograma) + '</h5>' +
                     '<small>' + escaparAtributo(programa.GradoAcademico || '') + '</small>' +
                 '</div>' +
-                tipoPlan +
+                '<div class="hp-programa-acciones">' +
+                    tipoPlan +
+                    // Todas las fotos de voucher del programa en un PDF (1 o 2 hojas)
+                    '<a class="btn hp-btn-vouchers" target="_blank" title="Todas las fotos de voucher de este programa en un PDF"' +
+                        ' href="vistas/componentes/vouchers-pagos-pdf.php?idInscripcion=' + encodeURIComponent(programa.idInscripcion) + '">' +
+                        '<i class="fa fa-images"></i> Vouchers PDF</a>' +
+                '</div>' +
             '</div>' +
 
             '<div class="hp-resumen">' +
