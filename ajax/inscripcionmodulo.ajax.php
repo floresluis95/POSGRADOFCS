@@ -93,6 +93,28 @@ if (isset($_POST["accion"]) && $_POST["accion"] == "modulosAbandono") {
     exit();
 }
 
+// Eliminar una inscripción registrada por error, para volver a inscribirlo (solo ADM, 2026-12-17)
+if (in_array($_POST['accion'] ?? '', ['revisarEliminarInscripcion', 'eliminarInscripcion'], true)) {
+    header('Content-Type: application/json; charset=utf-8');
+    if (($_SESSION['Tipo'] ?? '') !== 'ADM') {
+        echo json_encode(['success' => false, 'mensaje' => 'Solo el administrador elimina inscripciones']);
+        exit();
+    }
+    require_once __DIR__ . '/../modelos/inscripcioneliminar.modelo.php';
+    require_once __DIR__ . '/../modelos/ordenpagoprincipal.modelo.php'; // ResponsableSesion()
+    $idInscripcion = (int)($_POST['idinscripcion'] ?? 0);
+    if ($_POST['accion'] === 'revisarEliminarInscripcion') {
+        $rev = InscripcionEliminarModelo::Revisar($idInscripcion);
+        echo json_encode($rev
+            ? ['success' => true, 'migracion' => InscripcionEliminarModelo::TieneMigracion()] + $rev
+            : ['success' => false, 'mensaje' => 'La inscripción ya no existe']);
+    } else {
+        $r = InscripcionEliminarModelo::Eliminar($idInscripcion, $_POST['motivo'] ?? '', OrdenPagoModelos::ResponsableSesion());
+        echo json_encode(['success' => $r['ok'], 'mensaje' => $r['mensaje']]);
+    }
+    exit();
+}
+
 // Marcar/revertir el abandono de una inscripción
 if (isset($_POST["accion"]) && $_POST["accion"] == "actualizarEstadoInscripcion") {
     $controlador = new InscripcionModuloControladores();

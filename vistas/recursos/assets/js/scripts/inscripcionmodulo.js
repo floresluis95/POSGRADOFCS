@@ -751,6 +751,81 @@ $(document).ready(function() {
     });
 
     // ========================================
+    // ELIMINAR INSCRIPCIÓN (solo ADM, 2026-12-17): registrada por error, para volver a
+    // inscribirlo. Primero se muestra qué se borra (o qué lo impide) y se pide el motivo.
+    // ========================================
+    $(document).on('click', '.btn-eliminar-inscripcion', function(e) {
+        e.preventDefault();
+        const idinscripcion = $(this).data('idinscripcion');
+        const nombre = $(this).data('estudiante-nombre');
+        const ajaxEliminar = function(datos) {
+            return $.ajax({ url: 'ajax/inscripcionmodulo.ajax.php', type: 'POST', dataType: 'json',
+                            data: $.extend({ idinscripcion: idinscripcion }, datos) });
+        };
+        ajaxEliminar({ accion: 'revisarEliminarInscripcion' }).done(function(r) {
+            if (!r || !r.success) {
+                Swal.fire({ type: 'error', title: 'Error', text: (r && r.mensaje) || 'No se pudo revisar la inscripción' });
+                return;
+            }
+            const prog = escaparTexto(r.inscripcion.Programa || '');
+            if (!r.migracion) {
+                Swal.fire({ type: 'warning', title: 'Falta la migración 54', text: 'Ejecute mantenimiento/plan_montos_inscripcion_eliminada.sql para poder eliminar inscripciones.' });
+                return;
+            }
+            if (r.bloqueos && r.bloqueos.length) {
+                Swal.fire({ type: 'warning', title: 'No se puede eliminar',
+                    html: '<strong>' + escaparTexto(nombre) + '</strong> en ' + prog + ':<ul class="text-left mt-2 mb-2">'
+                        + r.bloqueos.map(function(b) { return '<li>' + escaparTexto(b) + '</li>'; }).join('') + '</ul>'
+                        + 'Si dejó el programa, use <strong>Marcar abandono</strong>.' });
+                return;
+            }
+            const c = r.cuenta || {};
+            const lista = [];
+            if (c.pagosCuotas) lista.push(c.pagosCuotas + ' pago(s) de cuotas');
+            if (c.pagosClinicas) lista.push(c.pagosClinicas + ' pago(s) de clínicas');
+            if (c.ordenes) lista.push(c.ordenes + ' orden(es) de cuota, clínica o certificado');
+            lista.push('su plan de pago, requisitos y observaciones');
+            Swal.fire({
+                type: 'warning',
+                title: '¿Eliminar inscripción?',
+                html: '<div class="text-left"><p><strong>' + escaparTexto(nombre) + '</strong><br>' + prog + '</p>'
+                    + '<p class="mb-1">Se borra la inscripción con:</p><ul>' + lista.map(function(t) { return '<li>' + t + '</li>'; }).join('') + '</ul>'
+                    + '<p class="mb-2">' + (c.ordenMatricula
+                        ? 'Su <strong>orden de matrícula</strong> vuelve a pendiente: después lo inscribe otra vez en <strong>Inscripción</strong> (o la corrige en Pre-Registro).'
+                        : 'No tiene orden de matrícula: para inscribirlo otra vez, hágale un nuevo Pre-Registro.') + '</p>'
+                    + '<p class="small text-muted mb-2">Se guarda una copia de todo lo borrado. No se puede deshacer desde el sistema.</p>'
+                    + '<input type="text" id="eliminarMotivo" class="form-control" maxlength="255" placeholder="Motivo (ej.: se registraron mal sus pagos)"></div>',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, eliminar',
+                confirmButtonColor: '#d33',
+                cancelButtonText: 'Cancelar',
+                preConfirm: function() {
+                    const motivo = $.trim($('#eliminarMotivo').val());
+                    if (motivo.length < 5) {
+                        Swal.showValidationMessage('Escriba el motivo (al menos 5 letras)');
+                        return false;
+                    }
+                    return { motivo: motivo };
+                }
+            }).then(function(res) {
+                if (!res.value) return; // SweetAlert2 v8: no tiene isConfirmed
+                ajaxEliminar({ accion: 'eliminarInscripcion', motivo: res.value.motivo }).done(function(r2) {
+                    if (r2 && r2.success) {
+                        Swal.fire({ type: 'success', title: 'Eliminada', text: r2.mensaje });
+                        if (typeof window.refrescarTablaMatriculados === 'function') window.refrescarTablaMatriculados();
+                    } else {
+                        Swal.fire({ type: 'error', title: 'No se eliminó', text: (r2 && r2.mensaje) || 'No se pudo eliminar la inscripción' });
+                    }
+                }).fail(function() {
+                    Swal.fire({ type: 'error', title: 'Error', text: 'No se pudo eliminar la inscripción' });
+                });
+            });
+        }).fail(function() {
+            Swal.fire({ type: 'error', title: 'Error', text: 'No se pudo revisar la inscripción' });
+        });
+    });
+
+    // ========================================
     // VER DETALLES DEL ESTUDIANTE MATRICULADO
     // ========================================
     $(document).on('click', '.btn-ver-detalles', function(e) {

@@ -280,6 +280,16 @@ class InscripcionModuloControladores
                                 </a>';
             }
 
+            // Solo ADM: borrar la inscripción registrada por error para volver a inscribirlo (2026-12-17)
+            if (($_SESSION['Tipo'] ?? '') === 'ADM') {
+                echo '
+                                <a class="dropdown-item text-danger btn-eliminar-inscripcion" href="#"
+                                   data-idinscripcion="' . $estudiante['idInscripcion'] . '"
+                                   data-estudiante-nombre="' . htmlspecialchars($nombreCompleto) . '">
+                                    <i class="fa fa-trash-alt"></i> Eliminar inscripción
+                                </a>';
+            }
+
             echo '
                             </div>
                         </div>
