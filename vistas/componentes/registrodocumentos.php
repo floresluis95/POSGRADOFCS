@@ -273,6 +273,16 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
     .rd-buscar .rd-btn-primario { flex: 1 1 100%; }
     .rd-ventana-cuerpo { grid-template-columns: 1fr; }
 }
+
+/* Permiso de Secretaría (solo lo ve el ADM, 2026-12-17): verde habilitada, rojo bloqueada */
+.rd-permiso {
+    display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
+    border: 1px solid; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.rd-permiso.habilitada { border-color: #86efac; background: #f0fdf4; color: #15803d; }
+.rd-permiso.bloqueada { border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
+.rd-permiso:hover { background: #0f6674; border-color: #0f6674; color: #fff; }
+.rd-permiso:disabled { opacity: .55; cursor: not-allowed; }
 </style>
 
 <body class="kt-page--loading-enabled kt-page--loading kt-quick-panel--right kt-demo-panel--right kt-offcanvas-panel--right kt-header--fixed kt-header--minimize-menu kt-header-mobile--fixed kt-subheader--enabled kt-subheader--transparent kt-aside--enabled kt-aside--left kt-aside--fixed kt-page--loading">
@@ -325,6 +335,17 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                                         <h4>BUSCAR ESTUDIANTE, EMITIR Y REIMPRIMIR</h4>
                                     </div>
                                 </div>
+<?php if (($_SESSION['Tipo'] ?? '') === 'ADM'): $rdSecHabilitada = EnlacesControladores::CertificadosSecretaria(); ?>
+                                <!-- Solo ADM: habilita o bloquea Certificados para Secretaría (2026-12-17) -->
+                                <div class="kt-subheader__toolbar"><div class="kt-subheader__wrapper">
+                                    <button type="button" id="rd-permiso-sec" class="rd-permiso <?php echo $rdSecHabilitada ? 'habilitada' : 'bloqueada'; ?>"
+                                            data-habilitada="<?php echo $rdSecHabilitada ? '1' : '0'; ?>"
+                                            title="Clic para <?php echo $rdSecHabilitada ? 'bloquear' : 'habilitar'; ?> Certificados a Secretaría">
+                                        <i class="fa <?php echo $rdSecHabilitada ? 'fa-lock-open' : 'fa-lock'; ?>"></i>
+                                        <span>Secretaría: <?php echo $rdSecHabilitada ? 'habilitada' : 'bloqueada'; ?></span>
+                                    </button>
+                                </div></div>
+<?php endif; ?>
                             </div>
                         </div>
 
@@ -677,6 +698,37 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
     $(document).ready(function() {
         var idTrabajoActual = null;
         var TIPOS = <?php echo json_encode(CertificadoModelo::TiposParaListado(), JSON_UNESCAPED_UNICODE); ?>;
+
+        // ---------- Permiso de Secretaría (botón solo para el ADM, 2026-12-17) ----------
+        function pintarPermiso(habilitada) {
+            $('#rd-permiso-sec')
+                .attr('data-habilitada', habilitada ? '1' : '0')
+                .toggleClass('habilitada', habilitada).toggleClass('bloqueada', !habilitada)
+                .attr('title', 'Clic para ' + (habilitada ? 'bloquear' : 'habilitar') + ' Certificados a Secretaría')
+                .find('i').attr('class', 'fa ' + (habilitada ? 'fa-lock-open' : 'fa-lock')).end()
+                .find('span').text('Secretaría: ' + (habilitada ? 'habilitada' : 'bloqueada'));
+        }
+        $('#rd-permiso-sec').on('click', function() {
+            var $b = $(this);
+            var habilitar = $b.attr('data-habilitada') !== '1';
+            Swal.fire({
+                type: 'question',
+                title: habilitar ? '¿Habilitar para Secretaría?' : '¿Bloquear para Secretaría?',
+                text: habilitar ? 'Secretaría verá Certificados en su menú y podrá emitir y reimprimir.' : 'Secretaría dejará de ver Certificados.',
+                showCancelButton: true, confirmButtonText: habilitar ? 'Habilitar' : 'Bloquear', cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#1e3c72'
+            }).then(function(res) {
+                if (!res.value) return;
+                $b.prop('disabled', true);
+                $.post('ajax/certificado.ajax.php', { accion: 'permisoSecretaria', habilitar: habilitar ? '1' : '0' }, function(r) {
+                    if (!r || !r.success) { Swal.fire({ type: 'error', title: (r && r.mensaje) || 'No se pudo guardar el permiso' }); return; }
+                    pintarPermiso(!!r.habilitada);
+                    Swal.fire({ type: 'success', title: r.habilitada ? 'Secretaría puede usar Certificados' : 'Certificados bloqueado para Secretaría', timer: 1600, showConfirmButton: false });
+                }, 'json')
+                .fail(function() { Swal.fire({ type: 'error', title: 'No se pudo guardar el permiso' }); })
+                .always(function() { $b.prop('disabled', false); });
+            });
+        });
 
         // Escapar texto que viene de la BD antes de insertarlo como HTML
         function esc(texto) {

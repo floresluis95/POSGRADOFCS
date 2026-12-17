@@ -7,8 +7,10 @@
  *  - Reporte:    ?desde=&hasta=&tipo=&programaID= certificados pagados con esos filtros
  */
 if (session_status() === PHP_SESSION_NONE) session_start();
-// Solo Administración (la única que ve Registro de documentos)
-if (!isset($_SESSION['Validar']) || $_SESSION['Validar'] !== true || ($_SESSION['Tipo'] ?? '') !== 'ADM') die('Acceso denegado');
+// Quien ve Registro de documentos: el ADM, y Secretaría si el ADM la habilitó (2026-12-17)
+require_once __DIR__ . '/../../controladores/enlaces.controlador.php';
+if (!isset($_SESSION['Validar']) || $_SESSION['Validar'] !== true
+    || !EnlacesControladores::PuedeVerPagina($_SESSION['Tipo'] ?? '', 'registrodocumentos')) die('Acceso denegado');
 
 require_once __DIR__ . '/../../modelos/certificado.modelo.php';
 require_once __DIR__ . '/../../modelos/institucion.modelo.php'; // datos y logos de la institución (encabezado)

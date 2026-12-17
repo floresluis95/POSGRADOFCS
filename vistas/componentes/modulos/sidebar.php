@@ -46,7 +46,9 @@ if (in_array($_SESSION["Tipo"] ?? '', ['ADM', 'SEC', 'AUX'], true)) {
         ['CERTIFICADOS', 'flaticon-medal', '#d9a941', [
             // Una sola entrada: se busca al estudiante, se ven sus certificados y "Emitir
             // certificado" abre el de cada tipo con ese estudiante ya elegido
-            ['registrodocumentos', 'flaticon2-document', 'Certificados', ['ADM']],
+            // Secretaría también, si el ADM la habilita desde la misma página (2026-12-17)
+            ['registrodocumentos', 'flaticon2-document', 'Certificados',
+                EnlacesControladores::CertificadosSecretaria() ? ['ADM', 'SEC'] : ['ADM']],
             ['cargamasiva', 'flaticon2-download', 'Carga masiva (Excel)', ['ADM']],
         ]],
         ['REPORTES', 'flaticon2-printer', '#c49bbb', [

@@ -1,10 +1,14 @@
 <?php
 require_once __DIR__ . '/control-solicitud.php'; // corte de internet: sin envíos duplicados
 require_once __DIR__ . '/validar-sesion.php';
-ExigirSesionAjax(['ADM', 'SEC']); // Certificados: solo Administración
-// La Secretaría no emite certificados: solo busca al estudiante y su trabajo de grado
-// para programar defensas desde el panel (panel-admin.js)
-if (($_SESSION['Tipo'] ?? '') === 'SEC' && !in_array($_POST['accion'] ?? '', ['buscarPorCI', 'obtenerTrabajoGrado'], true)) {
+ExigirSesionAjax(['ADM', 'SEC']); // Certificados: Administración, y Secretaría si el ADM la habilitó
+require_once __DIR__ . '/../controladores/enlaces.controlador.php';
+require_once __DIR__ . '/../modelos/configuracion.modelo.php';
+// Sin el permiso del ADM (botón "Secretaría" de Certificados), la Secretaría solo busca al
+// estudiante y su trabajo de grado para programar defensas desde el panel (panel-admin.js).
+// Con el permiso usa la sección como el ADM; lo que es configuración sigue siendo solo ADM.
+if (($_SESSION['Tipo'] ?? '') === 'SEC' && !EnlacesControladores::CertificadosSecretaria()
+    && !in_array($_POST['accion'] ?? '', ['buscarPorCI', 'obtenerTrabajoGrado'], true)) {
     http_response_code(403);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['success' => false, 'mensaje' => 'No tiene permisos para esta acción']);
@@ -345,6 +349,21 @@ if (isset($_POST['accion']) && $_POST['accion'] === 'guardarAjusteTramite') {
         $ok = ConfiguracionModelo::Guardar($clave, $v, $nombre) && $ok;
     }
     echo json_encode(['success' => $ok, 'mensaje' => $ok ? 'Ajuste de impresión guardado' : 'No se pudo guardar el ajuste']);
+    exit();
+}
+
+// Habilitar (1) o bloquear (0) Certificados para Secretaría: solo ADM (2026-12-17)
+if (isset($_POST['accion']) && $_POST['accion'] === 'permisoSecretaria') {
+    if (($_SESSION['Tipo'] ?? '') !== 'ADM') {
+        echo json_encode(['success' => false, 'mensaje' => 'Solo el administrador cambia este permiso']);
+        exit();
+    }
+    $habilitar = ($_POST['habilitar'] ?? '') === '1';
+    $responsable = trim(($_SESSION['Nombres'] ?? '') . ' ' . ($_SESSION['ApellidoPaterno'] ?? '')) ?: ($_SESSION['Usuario'] ?? null);
+    $ok = ConfiguracionModelo::Guardar(EnlacesControladores::CLAVE_CERTIFICADOS_SEC, $habilitar ? '1' : '0', $responsable);
+    echo json_encode($ok
+        ? ['success' => true, 'habilitada' => $habilitar]
+        : ['success' => false, 'mensaje' => 'No se pudo guardar el permiso']);
     exit();
 }
 

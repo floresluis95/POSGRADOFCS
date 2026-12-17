@@ -52,6 +52,25 @@
             return (string) ConfiguracionModelo::Obtener(self::CLAVE_PAGOS_RAPIDOS_SEC, '1') === '1';
         }
 
+        // Certificados (Registro de documentos y la pantalla de cada certificado): Secretaría
+        // entra solo si el ADM la habilita (botón "Secretaría" en Certificados; tabla
+        // configuracion). Sin el valor: bloqueada, como estaba antes (2026-12-17).
+        const CLAVE_CERTIFICADOS_SEC = 'CERTIFICADOS_SECRETARIA';
+        const PAGINAS_CERTIFICADOS = [
+            'registrodocumentos', 'certificadocalificaciones', 'certificadohistorialacademico',
+            'certificadoaprobacionmonografia', 'certificadomediomagnetico', 'certificadorevision',
+            'certificadotramite',
+        ];
+
+        /**
+         * ¿Secretaría puede usar Certificados? (2026-12-17)
+         */
+        public static function CertificadosSecretaria()
+        {
+            require_once __DIR__ . '/../modelos/configuracion.modelo.php';
+            return (string) ConfiguracionModelo::Obtener(self::CLAVE_CERTIFICADOS_SEC, '0') === '1';
+        }
+
         /**
          * ¿El tipo de usuario puede abrir esa página?
          */
@@ -70,6 +89,9 @@
             }
             if ($tipo === 'SEC' && $enlace === 'pagosrapidos') {
                 return self::PagosRapidosSecretaria();
+            }
+            if ($tipo === 'SEC' && in_array($enlace, self::PAGINAS_CERTIFICADOS, true)) {
+                return self::CertificadosSecretaria();
             }
             return in_array($enlace, self::PAGINAS_POR_ROL[$tipo] ?? [], true);
         }
