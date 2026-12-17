@@ -67,7 +67,7 @@ $(document).ready(function() {
             const ordenResp = respOrden[0];
             const orden = (ordenResp && ordenResp.success) ? ordenResp.orden : null;
 
-            renderOrdenPago(resp.resumen, orden);
+            renderOrdenPago(resp.resumen, orden, resp.montosPropios || {});
         }).fail(function() {
             $('#ordenPagoContenido').html('<div class="gp-aviso">No se pudieron cargar los datos de la orden de pago</div>');
         });
@@ -81,7 +81,8 @@ $(document).ready(function() {
         }
     };
 
-    function renderOrdenPago(r, orden) {
+    function renderOrdenPago(r, orden, montosPropios) {
+        montosPropios = montosPropios || {};
         // Cuota que corresponde: la próxima orden es la N+1, siendo N las cuotas pagadas
         // más las órdenes con voucher extraviado (ya pagadas, falta su voucher). Es la
         // misma posición que usa el servidor (PagoModuloModelo::NumeroCuotaDeOrdenModelo).
@@ -183,8 +184,11 @@ $(document).ready(function() {
             const n = Math.max(1, cuotasRestantes);
             for (let i = 0; i < n && queda > 0.004; i++) {
                 const restantes = cuotasRestantes - i;
+                // Monto propio de esta cuota, cambiado en Plan de pagos (2026-12-17)
+                const propio = parseFloat(montosPropios[opContexto.numeroCuotaActual + i]) || 0;
                 const monto = restantes <= 1
                     ? queda
+                    : propio > 0 ? Math.min(propio, queda)
                     : (montoCuotaPlan > 0
                         ? Math.min(montoCuotaPlan, queda)
                         : Math.min(Math.round((saldoPendiente / cuotasRestantes) * 100) / 100, queda));

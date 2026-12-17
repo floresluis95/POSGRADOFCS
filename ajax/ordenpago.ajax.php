@@ -1885,9 +1885,11 @@ function miCuota($generar)
         // la cantidad elegida); se generan las primeras $cantidad
         $posibles = [];
         $queda = $disponible;
+        // Montos propios por cuota cambiados en Plan de pagos (migración 54)
+        $montosPropios = PlanPagosModelo::MontosPropios($idInscripcion);
         for ($i = 0; $i < $maxCantidad && $queda > 0.004; $i++) {
             $numero = $primeraCuota + $i;
-            $monto = ($totalCuotas > 0 && $numero >= $totalCuotas) ? $queda : min($montoCuota, $queda);
+            $monto = ($totalCuotas > 0 && $numero >= $totalCuotas) ? $queda : min($montosPropios[$numero] ?? $montoCuota, $queda);
             $monto = round($monto, 2);
             $posibles[] = ['numeroCuota' => $numero, 'monto' => $monto];
             $queda = round($queda - $monto, 2);

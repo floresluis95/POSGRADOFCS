@@ -2155,6 +2155,7 @@ class ReportesControladores extends TCPDF
             $conPropio = 0;
             $fechasEditadas = PlanPagosModelo::FechasEditadas($programaID);
             $cuotasFijas = PlanPagosModelo::CuotasFijasPrograma($programaID);
+            $montosPropios = PlanPagosModelo::MontosPropiosPrograma($programaID);
             foreach ($estudiantes as $i => $e) {
                 if ($pdf->GetY() > 180) {
                     $pdf->AddPage('L');
@@ -2168,8 +2169,8 @@ class ReportesControladores extends TCPDF
                 // Excepciones del estudiante: N° de cuotas cambiado (las ya generadas quedan fijas) y fechas propias
                 $idInsc = (int)$e['idInscripcion'];
                 $fijos = !empty($cuotasFijas[$idInsc]) ? PlanPagosModelo::MontosFijos($idInsc, $cuotasFijas[$idInsc]) : [];
-                if ($fijos || !empty($fechasEditadas[$idInsc])) $conPropio++;
-                $cuotas = $tienePlan ? PlanPagosModelo::Calendario($modulos, $n, $e['CostoPrograma'], $e['MontoCuota'], $vence, $fijos, $periodo) : [];
+                if ($fijos || !empty($fechasEditadas[$idInsc]) || !empty($montosPropios[$idInsc])) $conPropio++;
+                $cuotas = $tienePlan ? PlanPagosModelo::Calendario($modulos, $n, $e['CostoPrograma'], $e['MontoCuota'], $vence, $fijos, $periodo, $montosPropios[$idInsc] ?? []) : [];
                 if ($cuotas) $cuotas = PlanPagosModelo::AplicarFechas($cuotas, $fechasEditadas[(int)$e['idInscripcion']] ?? []);
 
                 // Estado de cada cuota: lo pagado cubre las cuotas en orden

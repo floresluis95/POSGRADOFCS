@@ -14,7 +14,8 @@ ExigirSesionAjax(['ADM', 'SEC']); // Plan de pagos: Administración y Secretarí
  *   detalle              → condiciones del pre-registro y cronograma (vista previa con fechas en pantalla)
  *   guardarFechas        → fechas propias de sus cuotas
  *   simularCuotas        → qué pasaría al cambiar el N° de cuotas (o el monto de cada cuota: montoCuota)
- *   cambiarCuotas        → cambia el N° de cuotas o el monto de cada cuota (con motivo)
+ *   cambiarCuotas        → cambia el N° de cuotas o el monto de cada cuota (con motivo), y el monto
+ *                          y la fecha límite de cada cuota nueva (cuotaMonto[N], cuotaFecha[N])
  *   cambiarTotal         → total a pagar propio del estudiante (solo ADM, con motivo)
  * El documento para el estudiante: vistas/componentes/plan-pagos-estudiante.php.
  */
@@ -229,7 +230,17 @@ try {
                 echo json_encode(['success' => false, 'mensaje' => 'Escriba el motivo del cambio (al menos 5 letras).']);
                 break;
             }
-            $r = PlanPagosModelo::CambiarNumeroCuotas($idInscripcion, (int)($_POST['numeroCuotas'] ?? 0), $motivo, $montoFijo);
+            // Monto y fecha límite de cada cuota nueva, editados en la tabla del cambio: cuotaMonto[N], cuotaFecha[N]
+            $montosCuota = [];
+            foreach ((array)($_POST['cuotaMonto'] ?? []) as $n => $m) {
+                $m = str_replace(',', '.', trim((string)$m));
+                if ((int)$n > 0 && is_numeric($m)) $montosCuota[(int)$n] = (float)$m;
+            }
+            $fechasCuota = [];
+            foreach ((array)($_POST['cuotaFecha'] ?? []) as $n => $f) {
+                if ((int)$n > 0 && trim((string)$f) !== '') $fechasCuota[(int)$n] = (string)$f;
+            }
+            $r = PlanPagosModelo::CambiarNumeroCuotas($idInscripcion, (int)($_POST['numeroCuotas'] ?? 0), $motivo, $montoFijo, $montosCuota, $fechasCuota);
             echo json_encode(['success' => $r['ok'], 'mensaje' => $r['mensaje']] + $r);
             break;
 

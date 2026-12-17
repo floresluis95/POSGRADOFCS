@@ -46,6 +46,50 @@ class PlanPagosModelo
         return $tiene;
     }
 
+    // ¿Ya se ejecutó la migración 54 (planpagomonto)? Sin ella las cuotas salen todas
+    // iguales (monto del plan) y no se puede guardar un monto propio por cuota.
+    public static function TieneMontosPropios()
+    {
+        static $tiene = null;
+        if ($tiene === null) {
+            try {
+                $tiene = (bool)Conexion::Conectar()->query("SHOW TABLES LIKE 'planpagomonto'")->fetch();
+            } catch (Exception $e) {
+                $tiene = false;
+            }
+        }
+        return $tiene;
+    }
+
+    /**
+     * Montos propios de las cuotas de una inscripción (los que se cambiaron a mano al
+     * cambiar el plan): [N° cuota => monto]. Las cuotas que no están aquí salen del plan.
+     */
+    public static function MontosPropios($idInscripcion)
+    {
+        if (!self::TieneMontosPropios()) return [];
+        $stmt = Conexion::Conectar()->prepare("SELECT NumeroCuota, Monto FROM planpagomonto WHERE idInscripcion = :id ORDER BY NumeroCuota");
+        $stmt->execute([':id' => (int)$idInscripcion]);
+        $res = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $f) $res[(int)$f['NumeroCuota']] = round((float)$f['Monto'], 2);
+        return $res;
+    }
+
+    // Montos propios de todos los estudiantes de un programa: [idInscripcion => [N° cuota => monto]]
+    public static function MontosPropiosPrograma($programaID)
+    {
+        if (!self::TieneMontosPropios()) return [];
+        $stmt = Conexion::Conectar()->prepare(
+            "SELECT m.idInscripcion, m.NumeroCuota, m.Monto FROM planpagomonto m
+             INNER JOIN estudianteprograma ep ON ep.idInscripcion = m.idInscripcion
+             WHERE ep.ProgramaID = :p"
+        );
+        $stmt->execute([':p' => (int)$programaID]);
+        $res = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $f) $res[(int)$f['idInscripcion']][(int)$f['NumeroCuota']] = round((float)$f['Monto'], 2);
+        return $res;
+    }
+
     // ¿Ya se ejecutó la migración 44 (programa.NumeroCuotas)? Sin ella el N° de cuotas
     // del programa es siempre uno por módulo y no se puede guardar.
     public static function TieneNumeroCuotas()
@@ -140,8 +184,10 @@ class PlanPagosModelo
      * @param string $vence 'inicio', 'final' o 'periodico'
      * @return array [['numero','desde','hasta','vence','monto'], ...] (desde/hasta: índices de módulo)
      */
-    public static function Calendario(array $modulos, $n, $total, $montoCuota, $vence, array $fijos = [], $periodo = null)
+    public static function Calendario(array $modulos, $n, $total, $montoCuota, $vence, array $fijos = [], $periodo = null, array $propios = [])
     {
+        // $propios: [N° cuota => monto] cambiados a mano en Plan de pagos (migración 54);
+        // la última cuota sigue llevando todo lo que falta
         $m = count($modulos);
         $n = max(1, (int)$n, count($fijos));
         $total = round((float)$total, 2);
@@ -156,7 +202,7 @@ class PlanPagosModelo
             if ($k <= count($fijos)) {
                 $monto = round((float)$fijos[$k - 1], 2);
             } else {
-                $monto = $k === $n ? $falta : min($montoCuota, $falta);
+                $monto = $k === $n ? $falta : min(isset($propios[$k]) ? $propios[$k] : $montoCuota, $falta);
             }
             $acumulado = round($acumulado + $monto, 2);
             $corrida = null;
@@ -595,6 +641,7 @@ class PlanPagosModelo
             'fechas' => self::FechasEditadas(null, $idInscripcion)[(int)$idInscripcion] ?? [],
             'plazos' => self::PlazosAmpliados($idInscripcion),
             'fijos' => $plan ? self::MontosFijos($idInscripcion, (int)$plan['CuotasFijas']) : [],
+            'propios' => self::MontosPropios($idInscripcion),
             'cambios' => $cambios,
             'migracion' => $conVence,
         ];
@@ -610,7 +657,7 @@ class PlanPagosModelo
     {
         $r = $detalle['resumen'];
         $n = max(1, (int)($r['numeroCuotasPlan'] ?? 0));
-        $cuotas = self::Calendario($detalle['modulos'], $n, $r['costoTotal'], $r['montoCuotaPlan'] ?? 0, $detalle['vence'] ?: 'inicio', $detalle['fijos'], $detalle['periodo'] ?? null);
+        $cuotas = self::Calendario($detalle['modulos'], $n, $r['costoTotal'], $r['montoCuotaPlan'] ?? 0, $detalle['vence'] ?: 'inicio', $detalle['fijos'], $detalle['periodo'] ?? null, $detalle['propios'] ?? []);
         $cuotas = self::AplicarFechas($cuotas, $fechas === null ? $detalle['fechas'] : $fechas);
         list($cuotas, $vencidas) = self::EstadoCuotas($cuotas, $r['totalPagado']);
         return ['cuotas' => $cuotas, 'vencidas' => $vencidas, 'numeroCuotas' => count($cuotas)];
@@ -703,7 +750,7 @@ class PlanPagosModelo
             if ($nuevoN === (int)$plan['NumeroCuotas'] && abs($monto - (float)$plan['MontoCuota']) < 0.005) {
                 return $no('Ya tiene ese plan: ' . $nuevoN . ' cuotas de ' . number_format($monto, 2, '.', '') . '.');
             }
-            return [
+            return self::ConCuotasNuevas($detalle, [
                 'ok' => true,
                 'mensaje' => '',
                 'generadas' => $generadas,
@@ -712,16 +759,18 @@ class PlanPagosModelo
                 'numeroCuotas' => $nuevoN,
                 'montoCuota' => $monto,
                 'ultima' => round($saldo - $monto * ($nuevas - 1), 2),
-            ];
+            ]);
         }
 
         if ($nuevoN <= $generadas) return $no('Ya tiene ' . $generadas . ' cuota(s) pagada(s): el nuevo N° de cuotas debe ser mayor.');
         if ($nuevoN > $maximo) return $no($maximo === 3 ? 'Al Contado se paga en hasta 3 cuotas.' : 'Máximo 60 cuotas.');
-        if ($nuevoN === (int)$plan['NumeroCuotas']) return $no('Es el mismo N° de cuotas que ya tiene.');
+        // Con el mismo N° de cuotas también se puede: sirve para cambiar montos o fechas (2026-12-17)
 
         $nuevas = $nuevoN - $generadas;
+        // El saldo se divide entre las cuotas nuevas (redondeo de Pre-Registro); después
+        // se puede cambiar el monto de cada una en la tabla (CuotasNuevas)
         $monto = PagoProgramaModelos::CuotaRedondeada($saldo, $nuevas);
-        return [
+        return self::ConCuotasNuevas($detalle, [
             'ok' => true,
             'mensaje' => '',
             'generadas' => $generadas,
@@ -730,11 +779,39 @@ class PlanPagosModelo
             'numeroCuotas' => $nuevoN,
             'montoCuota' => $monto,
             'ultima' => round($saldo - $monto * ($nuevas - 1), 2),
-        ];
+        ]);
     }
 
-    // Cambia el N° de cuotas (o el monto de cada cuota, con $montoFijo) de un estudiante, con motivo: ver SimularCambioCuotas
-    public static function CambiarNumeroCuotas($idInscripcion, $nuevoN, $motivo, $montoFijo = null)
+    /**
+     * Agrega a la simulación las cuotas nuevas (las que siguen a las pagadas) con su monto
+     * en partes iguales y su fecha límite según el calendario, para editarlas en pantalla:
+     * 'cuotas' => [['numero', 'monto', 'vence' (o null)], ...]
+     */
+    private static function ConCuotasNuevas(array $detalle, array $sim)
+    {
+        $id = (int)$detalle['inscripcion']['idInscripcion'];
+        $fijos = self::MontosFijos($id, $sim['generadas']);
+        $total = round(array_sum($fijos) + $sim['saldo'], 2);
+        $cal = self::Calendario($detalle['modulos'], $sim['numeroCuotas'], $total, $sim['montoCuota'],
+            $detalle['vence'] ?: 'inicio', $fijos, $detalle['periodo'] ?? null);
+        $sim['cuotas'] = [];
+        foreach (array_slice($cal, count($fijos)) as $c) {
+            $sim['cuotas'][] = ['numero' => $c['numero'], 'monto' => $c['monto'], 'vence' => $detalle['vence'] ? $c['vence'] : null];
+        }
+        $sim['conFechas'] = (bool)$detalle['vence'];
+        $sim['montosPropios'] = self::TieneMontosPropios();
+        return $sim;
+    }
+
+    /**
+     * Cambia el N° de cuotas (o el monto de cada cuota, con $montoFijo) de un estudiante, con
+     * motivo: ver SimularCambioCuotas. Desde 2026-12-17 también, por cada cuota nueva:
+     *   $montos [N° => monto]: monto propio (todas menos la última, que lleva lo que falta);
+     *           se guardan en planpagomonto solo los distintos al del plan (migración 54).
+     *   $fechas [N° => AAAA-MM-DD]: fecha límite propia, solo posterior a la del calendario
+     *           (plazo ampliado en planpagofecha, con el mismo motivo).
+     */
+    public static function CambiarNumeroCuotas($idInscripcion, $nuevoN, $motivo, $montoFijo = null, array $montos = [], array $fechas = [])
     {
         if (!self::TieneMigracion()) return ['ok' => false, 'mensaje' => 'Falta ejecutar la migración 39 (mantenimiento/programa_calendario_pagos.sql).'];
         $detalle = self::DetalleInscripcion($idInscripcion);
@@ -742,6 +819,37 @@ class PlanPagosModelo
         $sim = self::SimularCambioCuotas($detalle, $nuevoN, $montoFijo);
         if (!$sim['ok']) return $sim;
         $nuevoN = $sim['numeroCuotas'];
+
+        // Montos propios: la última cuota es lo que falta del saldo y debe quedar mayor a 0
+        $propios = [];
+        $fechasNuevas = [];
+        $ultima = end($sim['cuotas']);
+        $suma = 0.0;
+        foreach ($sim['cuotas'] as $c) {
+            $n = (int)$c['numero'];
+            if ($ultima && $n === (int)$ultima['numero']) continue;
+            $m = isset($montos[$n]) ? round((float)$montos[$n], 2) : (float)$c['monto'];
+            if ($m <= 0) return ['ok' => false, 'mensaje' => 'El monto de la cuota ' . $n . ' debe ser mayor a 0.'];
+            if (abs($m - (float)$sim['montoCuota']) >= 0.005) $propios[$n] = $m;
+            $suma = round($suma + $m, 2);
+        }
+        if ($ultima && round($sim['saldo'] - $suma, 2) <= 0) {
+            return ['ok' => false, 'mensaje' => 'Los montos suman Bs. ' . number_format($suma, 2, ',', '.') . ' y no dejan nada para la última cuota (saldo Bs. '
+                . number_format($sim['saldo'], 2, ',', '.') . ').'];
+        }
+        if ($propios && !self::TieneMontosPropios()) {
+            return ['ok' => false, 'mensaje' => 'Para guardar un monto distinto por cuota falta ejecutar la migración 54 (mantenimiento/plan_montos_inscripcion_eliminada.sql).'];
+        }
+        // Fechas: solo para ampliar el plazo (igual que en la tabla del cronograma)
+        foreach ($sim['cuotas'] as $c) {
+            $n = (int)$c['numero'];
+            $f = isset($fechas[$n]) ? self::FechaValida($fechas[$n]) : null;
+            if (!$f || $f === $c['vence']) continue;
+            if ($c['vence'] && $f < $c['vence']) {
+                return ['ok' => false, 'mensaje' => 'La cuota ' . $n . ' vence el ' . date('d/m/Y', strtotime($c['vence'])) . ' según el calendario: solo se puede ampliar.'];
+            }
+            $fechasNuevas[$n] = $f;
+        }
         $plan = $detalle['plan'];
         $quien = OrdenPagoModelos::ResponsableSesion();
         $db = Conexion::Conectar();
@@ -764,8 +872,24 @@ class PlanPagosModelo
             // Las fechas propias de cuotas que cambian de lugar ya no valen
             $db->prepare("DELETE FROM planpagofecha WHERE idInscripcion = :id AND NumeroCuota > :g")
                ->execute([':id' => (int)$idInscripcion, ':g' => $sim['generadas']]);
+            $insFecha = $db->prepare(
+                "INSERT INTO planpagofecha (idInscripcion, NumeroCuota, FechaVence, Motivo, RegistradoPor, RegistradoEn)
+                 VALUES (:id, :n, :f, :motivo, :quien, NOW())"
+            );
+            foreach ($fechasNuevas as $n => $f) {
+                $insFecha->execute([':id' => (int)$idInscripcion, ':n' => $n, ':f' => $f, ':motivo' => mb_substr($motivo, 0, 255), ':quien' => $quien]);
+            }
+            // Montos propios de las cuotas nuevas (los de antes ya no valen)
+            if (self::TieneMontosPropios()) {
+                $db->prepare("DELETE FROM planpagomonto WHERE idInscripcion = :id AND NumeroCuota > :g")
+                   ->execute([':id' => (int)$idInscripcion, ':g' => $sim['generadas']]);
+                $insMonto = $db->prepare("INSERT INTO planpagomonto (idInscripcion, NumeroCuota, Monto, RegistradoPor) VALUES (:id, :n, :m, :quien)");
+                foreach ($propios as $n => $m) {
+                    $insMonto->execute([':id' => (int)$idInscripcion, ':n' => $n, ':m' => $m, ':quien' => $quien]);
+                }
+            }
             $db->commit();
-            return ['ok' => true, 'mensaje' => ''] + $sim;
+            return ['ok' => true, 'mensaje' => '', 'montosCambiados' => count($propios), 'fechasCambiadas' => count($fechasNuevas)] + $sim;
         } catch (Exception $e) {
             $db->rollBack();
             throw $e;

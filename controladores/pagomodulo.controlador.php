@@ -143,10 +143,13 @@ class PagoModuloControlador
 
         $idinscripcion = (int)$_POST['idinscripcion'];
         $programaID = (int)$_POST['programaID'];
+        require_once __DIR__ . '/../modelos/planpagos.modelo.php';
 
         echo json_encode([
             'success' => true,
             'resumen' => PagoModuloModelo::ObtenerResumenPagoProgramaModelo($idinscripcion, $programaID),
+            // Montos propios por cuota (Plan de pagos, migración 54): {N° cuota: monto}
+            'montosPropios' => (object)PlanPagosModelo::MontosPropios($idinscripcion),
             'cuotas' => PagoModuloModelo::ObtenerCuotasPorInscripcionModelo($idinscripcion),
             'extraviadas' => PagoModuloModelo::ListarCuotasExtraviadasModelo($idinscripcion),
             // Órdenes sin voucher validado (pendientes y extraviadas), para el historial

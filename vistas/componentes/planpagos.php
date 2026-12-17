@@ -111,6 +111,16 @@ $ppInscripcionInicial = (int)($_GET['inscripcion'] ?? 0);
 .pp-historial li { margin-bottom: 3px; }
 .pp-sim { border-radius: 10px; padding: 10px 14px; font-size: 13px; background: var(--pp-suave); margin-top: 10px; }
 .pp-sim.error { background: #fee2e2; color: var(--pp-rojo); }
+/* Cuotas nuevas del cambio de plan: monto y fecha límite editables (2026-12-17) */
+.pp-nuevas { width: 100%; margin-top: 10px; font-size: 13px; border-collapse: collapse; }
+.pp-nuevas th { font-size: 11.5px; color: #64748b; font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid #e2e8f0; }
+.pp-nuevas td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+.pp-nuevas input { height: 32px; font-size: 13px; padding: 2px 8px; }
+.pp-nuevas .pp-nueva-monto { text-align: right; max-width: 130px; }
+.pp-nuevas tr.pp-nueva-ultima td { font-weight: 600; }
+.pp-nuevas tfoot td { font-weight: 700; border-bottom: 0; }
+.pp-nuevas .error { color: var(--pp-rojo); }
+.pp-nuevas-wrap { max-height: 300px; overflow-y: auto; }
 /* Filtros Sede / Grado / Programa (mismo formato que Matriculados) */
 .pp-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
 .pp-filtro { min-width: 0; }
@@ -422,7 +432,7 @@ $ppInscripcionInicial = (int)($_GET['inscripcion'] ?? 0);
 
 <!-- Cambiar el N° de cuotas de un estudiante (excepción) -->
 <div class="modal fade" id="ppModalCuotas" tabindex="-1" role="dialog" aria-labelledby="ppModalCuotasTitulo" aria-hidden="true">
-  <div class="modal-dialog" role="document">
+  <div class="modal-dialog modal-lg" role="document">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title" id="ppModalCuotasTitulo">Cambiar N° o monto de cuotas</h5>
@@ -450,7 +460,7 @@ $ppInscripcionInicial = (int)($_GET['inscripcion'] ?? 0);
           <label for="ppMotivo">Motivo</label>
           <textarea class="form-control" id="ppMotivo" rows="2" maxlength="255" placeholder="Ej.: el estudiante solicitó pagar en menos cuotas"></textarea>
         </div>
-        <small class="form-text text-muted">Las cuotas ya pagadas quedan como están; solo lo que falta pagar se reparte en las cuotas nuevas. No cambia el total del programa.</small>
+        <small class="form-text text-muted">Las cuotas ya pagadas quedan como están; lo que falta pagar se reparte en partes iguales en las cuotas nuevas y luego puede cambiar el monto y la fecha límite de cada una (la última lleva lo que falta; la fecha solo se amplía). No cambia el total del programa.</small>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
@@ -1091,6 +1101,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('input[name="ppModoCuotas"][value="numero"]').prop('checked', true).trigger('change');
         $('#ppMotivo').val('');
         $('#ppSimulacion').html('');
+        simActual = null;
         $('#ppConfirmarCuotas').prop('disabled', true);
         $('#ppModalCuotas').modal('show');
     });
@@ -1119,25 +1130,89 @@ document.addEventListener('DOMContentLoaded', function () {
             var s = r.simulacion || {};
             if (!r.success || !s.ok) {
                 $('#ppSimulacion').html('<div class="pp-sim error">' + esc(s.mensaje || r.mensaje || 'No se puede') + '</div>');
+                simActual = null;
                 $('#ppConfirmarCuotas').prop('disabled', true);
                 return;
             }
             $('#ppSimulacion').html('<div class="pp-sim">' + (s.generadas ? s.generadas + ' cuota(s) ya pagada(s) quedan como están. ' : '')
                 + 'El saldo de <strong>' + bs(s.saldo) + '</strong> se reparte en <strong>' + s.nuevas + ' cuota(s) de ' + bs(s.montoCuota) + '</strong>'
                 + (s.nuevas > 1 && Math.abs(s.ultima - s.montoCuota) >= 0.005 ? ' (la última, ' + bs(s.ultima) + ')' : '')
-                + '. En total, <strong>' + s.numeroCuotas + ' cuota(s)</strong>.</div>');
-            $('#ppConfirmarCuotas').prop('disabled', $.trim($('#ppMotivo').val()).length < 5);
+                + '. En total, <strong>' + s.numeroCuotas + ' cuota(s)</strong>.</div>' + tablaNuevas(s));
+            simActual = s;
+            repartirUltima();
         });
+    }
+
+    // ---------- Cuotas nuevas: monto y fecha límite de cada una (2026-12-17) ----------
+    // Primero salen en partes iguales; se puede cambiar el monto de cada cuota menos la
+    // última, que se calcula sola con lo que falta del saldo. La fecha solo se amplía.
+    var simActual = null;
+    function tablaNuevas(s) {
+        if (!s.cuotas || !s.cuotas.length) return '';
+        var ultima = s.cuotas[s.cuotas.length - 1].numero;
+        var filas = s.cuotas.map(function (c) {
+            var esUltima = c.numero === ultima;
+            var monto = esUltima
+                ? '<span class="pp-nueva-ultima-monto"></span>'
+                : '<input type="number" class="form-control pp-nueva-monto" data-numero="' + c.numero + '" min="0.01" step="0.01" value="' + Number(c.monto).toFixed(2) + '"'
+                    + (s.montosPropios ? '' : ' disabled title="Para cambiar el monto de una cuota falta la migración 54"') + '>';
+            var vence = s.conFechas
+                ? '<input type="date" class="form-control pp-nueva-fecha" data-numero="' + c.numero + '" data-base="' + esc(c.vence || '') + '"'
+                    + (c.vence ? ' min="' + esc(c.vence) + '"' : '') + ' value="' + esc(c.vence || '') + '">'
+                : '<span class="text-muted">Sin calendario</span>';
+            return '<tr' + (esUltima ? ' class="pp-nueva-ultima"' : '') + '><td>Cuota ' + c.numero + (esUltima ? ' <small class="text-muted">(lo que falta)</small>' : '') + '</td>'
+                + '<td>' + vence + '</td><td class="text-right">' + monto + '</td></tr>';
+        }).join('');
+        return '<div class="pp-nuevas-wrap"><table class="pp-nuevas"><thead><tr><th>Cuota</th><th>Fecha límite</th><th class="text-right">Monto (Bs.)</th></tr></thead>'
+            + '<tbody>' + filas + '</tbody><tfoot><tr><td colspan="2">Total</td><td class="text-right pp-nuevas-total"></td></tr></tfoot></table></div>';
+    }
+    // Recalcula la última cuota y habilita "Cambiar" solo si todo cuadra
+    function repartirUltima() {
+        var s = simActual;
+        var error = '';
+        if (s && s.cuotas && s.cuotas.length) {
+            var suma = 0;
+            $('#ppSimulacion .pp-nueva-monto').each(function () {
+                var m = parseFloat($(this).val());
+                if (!(m > 0)) error = 'Cada cuota debe tener un monto mayor a 0.';
+                suma += m > 0 ? m : 0;
+            });
+            var ultima = Math.round((s.saldo - suma) * 100) / 100;
+            if (s.cuotas.length > 1 && ultima <= 0) error = 'Los montos pasan el saldo (' + bs(s.saldo) + '): no queda nada para la última cuota.';
+            $('#ppSimulacion .pp-nueva-ultima-monto').text(num(Math.max(0, ultima))).toggleClass('error', ultima <= 0);
+            $('#ppSimulacion .pp-nuevas-total').html(bs(s.saldo));
+            $('#ppSimulacion .pp-nueva-fecha').each(function () {
+                var base = $(this).data('base'), v = $(this).val();
+                if (base && v && v < base) error = 'La cuota ' + $(this).data('numero') + ' vence el ' + fecha(base) + ' según el calendario: solo se puede ampliar.';
+            });
+        }
+        $('#ppSimulacion .pp-nuevas-error').remove();
+        if (error) $('#ppSimulacion').append('<div class="pp-sim error pp-nuevas-error">' + esc(error) + '</div>');
+        $('#ppConfirmarCuotas').prop('disabled', !!error || $.trim($('#ppMotivo').val()).length < 5);
+    }
+    $('#ppSimulacion').on('input change', '.pp-nueva-monto, .pp-nueva-fecha', repartirUltima);
+    // Lo que se envía de la tabla: solo los montos y fechas que cambiaron
+    function datosTabla() {
+        var d = {};
+        if (!simActual || !simActual.cuotas) return d;
+        $('#ppSimulacion .pp-nueva-monto').each(function () {
+            d['cuotaMonto[' + $(this).data('numero') + ']'] = $(this).val();
+        });
+        $('#ppSimulacion .pp-nueva-fecha').each(function () {
+            if ($(this).val() && $(this).val() !== $(this).data('base')) d['cuotaFecha[' + $(this).data('numero') + ']'] = $(this).val();
+        });
+        return d;
     }
     $('#ppNuevoN, #ppNuevoMonto').on('input', function () { clearTimeout(esperaSim); esperaSim = setTimeout(simular, 300); });
     $('#ppMotivo').on('input', function () {
+        if (simActual) { repartirUltima(); return; }
         $('#ppConfirmarCuotas').prop('disabled', $.trim($(this).val()).length < 5 || !$('#ppSimulacion .pp-sim').length || $('#ppSimulacion .pp-sim.error').length > 0);
     });
     $('#ppConfirmarCuotas').on('click', function () {
         var $btn = $(this).prop('disabled', true);
         var datos = datosCambio();
         if (!datos) { $btn.prop('disabled', false); return; }
-        $.post(URL_AJAX, $.extend({ accion: 'cambiarCuotas', idInscripcion: actual.inscripcion.idInscripcion, motivo: $.trim($('#ppMotivo').val()) }, datos), null, 'json').done(function (r) {
+        $.post(URL_AJAX, $.extend({ accion: 'cambiarCuotas', idInscripcion: actual.inscripcion.idInscripcion, motivo: $.trim($('#ppMotivo').val()) }, datos, datosTabla()), null, 'json').done(function (r) {
             if (!r.success) { alerta('No se cambió', r.mensaje); $btn.prop('disabled', false); return; }
             $('#ppModalCuotas').modal('hide');
             Swal.fire({ title: 'Cuotas cambiadas', text: 'Las próximas órdenes de cuota salen con el monto nuevo.', type: 'success', timer: 2200, showConfirmButton: false });
