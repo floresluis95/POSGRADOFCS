@@ -15,6 +15,7 @@ ExigirSesionAjax(['ADM', 'SEC']); // Plan de pagos: Administración y Secretarí
  *   guardarFechas        → fechas propias de sus cuotas
  *   simularCuotas        → qué pasaría al cambiar el N° de cuotas (o el monto de cada cuota: montoCuota)
  *   cambiarCuotas        → cambia el N° de cuotas o el monto de cada cuota (con motivo)
+ *   cambiarTotal         → total a pagar propio del estudiante (solo ADM, con motivo)
  * El documento para el estudiante: vistas/componentes/plan-pagos-estudiante.php.
  */
 require_once __DIR__ . '/../modelos/planpagos.modelo.php';
@@ -155,6 +156,8 @@ try {
                 }, $detalle['plazos']),
                 'cambios' => array_map(function ($c) {
                     return ['antes' => (int)$c['NumeroCuotasAnterior'], 'despues' => (int)$c['NumeroCuotasNuevo'], 'monto' => (float)$c['MontoCuotaNuevo'],
+                            // Cambio del total a pagar (no del N° de cuotas): el motivo ya dice de cuánto a cuánto
+                            'esTotal' => strpos((string)$c['Motivo'], PlanPagosModelo::PREFIJO_CAMBIO_TOTAL) === 0,
                             'motivo' => $c['Motivo'], 'quien' => $c['RegistradoPor'], 'cuando' => $c['RegistradoEn']];
                 }, $detalle['cambios']),
                 'calendario' => $calendario,
@@ -227,6 +230,26 @@ try {
                 break;
             }
             $r = PlanPagosModelo::CambiarNumeroCuotas($idInscripcion, (int)($_POST['numeroCuotas'] ?? 0), $motivo, $montoFijo);
+            echo json_encode(['success' => $r['ok'], 'mensaje' => $r['mensaje']] + $r);
+            break;
+
+        // Total a pagar propio de un estudiante (solo ADM, con motivo; 2026-12-17)
+        case 'cambiarTotal':
+            if (($_SESSION['Tipo'] ?? '') !== 'ADM') {
+                echo json_encode(['success' => false, 'mensaje' => 'Solo el administrador cambia el total a pagar']);
+                break;
+            }
+            $motivo = trim((string)($_POST['motivo'] ?? ''));
+            if (mb_strlen($motivo) < 5) {
+                echo json_encode(['success' => false, 'mensaje' => 'Escriba el motivo del cambio (al menos 5 letras).']);
+                break;
+            }
+            $totalTexto = str_replace(',', '.', trim((string)($_POST['total'] ?? '')));
+            if (!is_numeric($totalTexto)) {
+                echo json_encode(['success' => false, 'mensaje' => 'Escriba el nuevo total a pagar.']);
+                break;
+            }
+            $r = PlanPagosModelo::CambiarTotalPagar($idInscripcion, (float)$totalTexto, $motivo);
             echo json_encode(['success' => $r['ok'], 'mensaje' => $r['mensaje']] + $r);
             break;
 

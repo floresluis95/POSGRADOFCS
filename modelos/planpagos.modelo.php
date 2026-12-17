@@ -772,6 +772,70 @@ class PlanPagosModelo
         }
     }
 
+    // Prefijo del motivo con que se guarda en pagoprogramacambio un cambio del total a pagar
+    // (así el historial lo distingue de un cambio del N° de cuotas)
+    const PREFIJO_CAMBIO_TOTAL = 'Total a pagar: ';
+
+    /**
+     * Cambia el total a pagar del programa SOLO para este estudiante (con motivo; 2026-12-17).
+     * Caso: pagó con el costo antiguo (sin descuento) antes de que existiera el sistema, y su
+     * plan quedó con el costo ya descontado: sus cuotas pasaban el total y no se podía generar
+     * la orden siguiente. No toca el costo del programa ni a los demás estudiantes.
+     * El total no puede quedar por debajo de lo ya pagado (más lo de vouchers extraviados).
+     * Las cuotas siguen igual: la diferencia la absorbe la última (ver Calendario).
+     */
+    public static function CambiarTotalPagar($idInscripcion, $nuevoTotal, $motivo)
+    {
+        $no = function ($m) { return ['ok' => false, 'mensaje' => $m]; };
+        if (!self::TieneMigracion()) return $no('Falta ejecutar la migración 39 (mantenimiento/programa_calendario_pagos.sql).');
+        $detalle = self::DetalleInscripcion($idInscripcion);
+        if (!$detalle) return $no('La inscripción no existe o ya no está vigente.');
+        $plan = $detalle['plan'];
+        if (!$plan) return $no('El estudiante no tiene plan de pago registrado.');
+        $r = $detalle['resumen'];
+        $nuevoTotal = round((float)$nuevoTotal, 2);
+        $anterior = round((float)$plan['MontoTotalPagar'], 2);
+        if ($nuevoTotal <= 0) return $no('Escriba el nuevo total a pagar.');
+        if (abs($nuevoTotal - $anterior) < 0.005) return $no('Es el mismo total que ya tiene.');
+        $minimo = round((float)$r['totalPagado'] + (float)$r['montoEnEspera'], 2);
+        if ($nuevoTotal < $minimo - 0.005) {
+            return $no('El total no puede ser menor a lo que ya pagó (Bs. ' . number_format($minimo, 2, ',', '.') . ').');
+        }
+
+        // Mismo criterio que la Carga rápida de pagos: costo = el mayor; descuento = costo - total
+        $costo = max(round((float)$plan['CostoTotalPrograma'], 2), $nuevoTotal);
+        $descuento = round($costo - $nuevoTotal, 2);
+        $porcentaje = $costo > 0 ? min(100, round($descuento / $costo * 100, 2)) : 0;
+        $texto = self::PREFIJO_CAMBIO_TOTAL . 'Bs. ' . number_format($anterior, 2, ',', '.') . ' → Bs. ' . number_format($nuevoTotal, 2, ',', '.') . '. ';
+
+        $db = Conexion::Conectar();
+        $db->beginTransaction();
+        try {
+            $db->prepare(
+                "UPDATE pagoprograma SET CostoTotalPrograma = :c, MontoDescuento = :d, PorcentajeDescuento = :p, MontoTotalPagar = :t
+                 WHERE IdPagoPrograma = :id"
+            )->execute([':c' => $costo, ':d' => $descuento, ':p' => $porcentaje, ':t' => $nuevoTotal, ':id' => (int)$plan['IdPagoPrograma']]);
+            // Historial: mismas cuotas antes y después; el motivo lleva el total anterior y el nuevo
+            $db->prepare(
+                "INSERT INTO pagoprogramacambio (IdPagoPrograma, idInscripcion, NumeroCuotasAnterior, MontoCuotaAnterior,
+                     NumeroCuotasNuevo, MontoCuotaNuevo, CuotasGeneradas, MontoPagado, Motivo, RegistradoPor)
+                 VALUES (:pp, :id, :n, :m, :n2, :m2, :g, :pag, :motivo, :quien)"
+            )->execute([
+                ':pp' => (int)$plan['IdPagoPrograma'], ':id' => (int)$idInscripcion,
+                ':n' => $plan['NumeroCuotas'], ':m' => $plan['MontoCuota'],
+                ':n2' => (int)$plan['NumeroCuotas'], ':m2' => (float)$plan['MontoCuota'],
+                ':g' => (int)$plan['CuotasFijas'], ':pag' => round((float)$r['totalPagado'], 2),
+                ':motivo' => mb_substr($texto . $motivo, 0, 255), ':quien' => OrdenPagoModelos::ResponsableSesion(),
+            ]);
+            $db->commit();
+            return ['ok' => true, 'mensaje' => '', 'anterior' => $anterior, 'total' => $nuevoTotal,
+                    'saldo' => max(0, round($nuevoTotal - (float)$r['totalPagado'], 2))];
+        } catch (Exception $e) {
+            $db->rollBack();
+            throw $e;
+        }
+    }
+
     /**
      * Al ampliar (o quitar) el plazo de una cuota que ya tiene su orden sin pagar, la orden
      * toma la nueva fecha límite (si no, la prórroga no serviría: el bloqueo de

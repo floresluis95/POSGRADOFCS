@@ -399,6 +399,10 @@ $ppInscripcionInicial = (int)($_GET['inscripcion'] ?? 0);
 
                     <div class="pp-acciones">
                       <button type="button" class="btn btn-outline-primary pp-izq" id="ppCambiarCuotas"><i class="fas fa-random"></i> Cambiar N° o monto de cuotas</button>
+<?php if (($_SESSION['Tipo'] ?? '') === 'ADM'): ?>
+                      <!-- Solo ADM: total a pagar propio de este estudiante (pagó con un costo distinto, 2026-12-17) -->
+                      <button type="button" class="btn btn-outline-primary" id="ppCambiarTotal"><i class="fas fa-coins"></i> Cambiar total a pagar</button>
+<?php endif; ?>
                       <button type="button" class="btn btn-outline-secondary" id="ppRestablecer" style="display:none;"><i class="fas fa-undo"></i> Quitar plazos ampliados</button>
                       <button type="button" class="btn btn-primary" id="ppGuardar"><i class="fas fa-print"></i> Imprimir plan</button>
                     </div>
@@ -455,6 +459,37 @@ $ppInscripcionInicial = (int)($_GET['inscripcion'] ?? 0);
     </div>
   </div>
 </div>
+
+<?php if (($_SESSION['Tipo'] ?? '') === 'ADM'): ?>
+<!-- Cambiar el total a pagar de un estudiante (solo ADM, 2026-12-17) -->
+<div class="modal fade" id="ppModalTotal" tabindex="-1" role="dialog" aria-labelledby="ppModalTotalTitulo" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="ppModalTotalTitulo">Cambiar total a pagar</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2" id="ppTotalActual"></p>
+        <div class="form-group mb-2">
+          <label for="ppNuevoTotal">Nuevo total a pagar del programa (Bs.)</label>
+          <input type="number" class="form-control" id="ppNuevoTotal" min="1" step="0.01" placeholder="Ej.: 34000">
+        </div>
+        <div id="ppTotalSim"></div>
+        <div class="form-group mt-3 mb-0">
+          <label for="ppMotivoTotal">Motivo</label>
+          <textarea class="form-control" id="ppMotivoTotal" rows="2" maxlength="200" placeholder="Ej.: pagó con el costo sin descuento, antes del sistema"></textarea>
+        </div>
+        <small class="form-text text-muted">Solo cambia a este estudiante: el costo del programa y los demás estudiantes quedan igual. Las cuotas siguen como están; la diferencia se ajusta en la última.</small>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="ppConfirmarTotal" disabled><i class="fas fa-check"></i> Cambiar total</button>
+      </div>
+    </div>
+  </div>
+</div>
+<?php endif; ?>
 
 <script>
 // jQuery y SweetAlert los carga la plantilla después de esta vista: se espera a que esté todo
@@ -968,6 +1003,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 + esc(p.quien || '-') + ' el ' + fecha(p.cuando) + (p.motivo ? ': ' + esc(p.motivo) : '') + '</li>');
         });
         (r.cambios || []).forEach(function (c) {
+            if (c.esTotal) {
+                // El motivo empieza con "Total a pagar: Bs. X → Bs. Y."
+                historial.push('<li><i class="fas fa-coins"></i> ' + esc(c.motivo) + ' (por ' + esc(c.quien || '-') + ' el ' + fecha(c.cuando) + ')</li>');
+                return;
+            }
             historial.push('<li><i class="fas fa-random"></i> N° de cuotas cambiado de ' + c.antes + ' a ' + c.despues + ' (cuota ' + bs(c.monto) + ') por '
                 + esc(c.quien || '-') + ' el ' + fecha(c.cuando) + ': ' + esc(c.motivo) + '</li>');
         });
@@ -976,6 +1016,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var listo = r.migracion && r.plan.tienePlan && r.modulos.length > 0 && !!r.vencePrograma;
         $('#ppRestablecer').toggle(Object.keys(fechas).length > 0 && listo);
         $('#ppCambiarCuotas').prop('disabled', !(r.migracion && r.plan.tienePlan));
+        $('#ppCambiarTotal').prop('disabled', !(r.migracion && r.plan.tienePlan && r.condiciones));
         $('#ppGuardar').prop('disabled', !listo)
             .html(cambios ? '<i class="fas fa-save"></i> Guardar plazo ampliado' : '<i class="fas fa-print"></i> Imprimir plan');
     }
@@ -1100,6 +1141,40 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!r.success) { alerta('No se cambió', r.mensaje); $btn.prop('disabled', false); return; }
             $('#ppModalCuotas').modal('hide');
             Swal.fire({ title: 'Cuotas cambiadas', text: 'Las próximas órdenes de cuota salen con el monto nuevo.', type: 'success', timer: 2200, showConfirmButton: false });
+            cargarDetalle(actual.inscripcion.idInscripcion, false);
+        }).fail(function () { alerta('No se cambió', 'No se pudo guardar. Revise la conexión e intente de nuevo.'); $btn.prop('disabled', false); });
+    });
+
+    // ---------- Cambiar total a pagar (solo ADM) ----------
+    function revisarTotal() {
+        var t = parseFloat($('#ppNuevoTotal').val());
+        var pagado = parseFloat(actual.plan.pagado) || 0;
+        var error = '';
+        if (!(t > 0)) { $('#ppTotalSim').html(''); }
+        else if (Math.abs(t - actual.condiciones.totalPagar) < 0.005) error = 'Es el mismo total que ya tiene.';
+        else if (t < pagado - 0.005) error = 'No puede ser menor a lo que ya pagó (' + bs(pagado) + ').';
+        if (error) $('#ppTotalSim').html('<div class="pp-sim error">' + esc(error) + '</div>');
+        else if (t > 0) $('#ppTotalSim').html('<div class="pp-sim">Total ' + bs(actual.condiciones.totalPagar) + ' → <strong>' + bs(t)
+            + '</strong>. Con lo pagado (' + bs(pagado) + '), le quedará un saldo de <strong>' + bs(Math.max(0, t - pagado)) + '</strong>.</div>');
+        $('#ppConfirmarTotal').prop('disabled', !(t > 0) || !!error || $.trim($('#ppMotivoTotal').val()).length < 5);
+    }
+    $('#ppCambiarTotal').on('click', function () {
+        if (!actual || !actual.condiciones) return;
+        $('#ppTotalActual').html('Ahora: total <strong>' + bs(actual.condiciones.totalPagar) + '</strong> · pagado ' + bs(actual.plan.pagado) + ' · saldo ' + bs(actual.plan.saldo));
+        $('#ppNuevoTotal, #ppMotivoTotal').val('');
+        $('#ppTotalSim').html('');
+        $('#ppConfirmarTotal').prop('disabled', true);
+        $('#ppModalTotal').modal('show');
+    });
+    $('#ppModalTotal').on('shown.bs.modal', function () { $('#ppNuevoTotal').trigger('focus'); });
+    $('#ppNuevoTotal, #ppMotivoTotal').on('input', revisarTotal);
+    $('#ppConfirmarTotal').on('click', function () {
+        var $btn = $(this).prop('disabled', true);
+        $.post(URL_AJAX, { accion: 'cambiarTotal', idInscripcion: actual.inscripcion.idInscripcion,
+                           total: $('#ppNuevoTotal').val(), motivo: $.trim($('#ppMotivoTotal').val()) }, null, 'json').done(function (r) {
+            if (!r.success) { alerta('No se cambió', r.mensaje); $btn.prop('disabled', false); return; }
+            $('#ppModalTotal').modal('hide');
+            Swal.fire({ title: 'Total cambiado', text: 'Nuevo saldo: ' + bs(r.saldo) + '. Ya puede generar la orden de la cuota.', type: 'success', timer: 2600, showConfirmButton: false });
             cargarDetalle(actual.inscripcion.idInscripcion, false);
         }).fail(function () { alerta('No se cambió', 'No se pudo guardar. Revise la conexión e intente de nuevo.'); $btn.prop('disabled', false); });
     });
