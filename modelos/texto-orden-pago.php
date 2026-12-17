@@ -1,11 +1,11 @@
 <?php
 /**
  * Texto del programa en la orden de pago de matrícula (o del programa completo):
- * "PROGRAMA DE POSGRADO EN LA ESPECIALIDAD EN ARMONIZACIÓN OROFACIAL MATRÍCULA"
- * "PROGRAMA DE POSGRADO EN EL DIPLOMADO EN CIRUGÍAS ESTÉTICAS ... MATRÍCULA".
+ * "ESPECIALIDAD EN ARMONIZACIÓN OROFACIAL MATRÍCULA", "DIPLOMADO EN CIRUGÍAS ESTÉTICAS ... MATRÍCULA"
+ * (empieza con el nombre del programa, sin "PROGRAMA DE POSGRADO EN...", 2026-12-17).
  * El nombre del programa a veces ya empieza con el grado ("ESPECIALIDAD DE ...",
  * "DIPLOMADO CIRUGÍAS ...", con o sin "DE"/"EN" y con o sin tilde): se quita para no
- * repetirlo. El artículo va según el grado: EL diplomado/doctorado, LA especialidad/maestría.
+ * repetirlo.
  * El grado va con tilde (la BD guarda MAESTRIA).
  * La palabra final (MATRÍCULA / PROGRAMA COMPLETO) la usa la orden impresa para
  * llenar "Tipo de pago" (ver orden-pago-pdf-render.php).
@@ -27,19 +27,18 @@ function textoProgramaOrdenPago($grado, $nombrePrograma, $version, $programaComp
     $patrones = array_map(function ($g) {
         return strtr(preg_quote($g, '/'), ['A' => '[AÁ]', 'E' => '[EÉ]', 'I' => '[IÍ]', 'O' => '[OÓ]', 'U' => '[UÚ]']);
     }, $grados);
+    // Se quita el grado y su DE/EN; el artículo que traiga (LA, EL, LAS, LOS) se respeta:
+    // 'ESPECIALIDAD DE ARMONIZACIÓN' → 'ARMONIZACIÓN'; 'DIPLOMADO EN LA ATENCIÓN' → 'LA ATENCIÓN'
     $nombre = preg_replace(
-        '/^(?:' . implode('|', $patrones) . ')(?:\s+(?:EN|DE)(?:\s+(?:LA|EL|LAS|LOS))?)?\s+/u',
+        '/^(?:' . implode('|', $patrones) . ')(?:\s+(?:EN|DE))?\s+/u',
         '',
         $nombre
     );
 
-    // Masculinos (terminan en O: DIPLOMADO, DOCTORADO, CURSO) → EL; los demás → LA
-    $articulo = preg_match('/O$/u', $sinTildeGrado) ? 'EL' : 'LA';
-
     // No se imprime la versión "V-1": es la base y no aporta nada al nombre
     $mostrarVersion = !empty($version) && mb_strtoupper($version, 'UTF-8') !== 'V-1';
 
-    return 'PROGRAMA DE POSGRADO EN ' . $articulo . ' ' . $grado . ' EN ' . $nombre .
+    return $grado . ' EN ' . $nombre .
         ($mostrarVersion ? ' "' . mb_strtoupper($version, 'UTF-8') . '"' : '') .
         ' ' . ($programaCompleto ? ($conMatricula ? 'MATRÍCULA Y PROGRAMA COMPLETO' : 'PROGRAMA COMPLETO') : 'MATRÍCULA');
 }
