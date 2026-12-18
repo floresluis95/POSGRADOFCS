@@ -118,6 +118,8 @@ class OrdenPagoControladores
                 "MontoColegiatura" => $campo('montoColegiatura'),
                 "NumeroCuotas" => $campo('numeroCuotas'),
                 "PorcentajeContado" => $campo('porcentajeContado'),
+                // "Definir cada cuota": JSON con el monto de las cuotas 1..N-1 (vacío = iguales)
+                "MontosCuotas" => $campo('montosCuotas'),
                 // Total que mostró la pantalla: si el servidor calcula otro, no se guarda
                 "MontoAPagar" => $campo('montoAPagar'),
                 // Plan Grupal: código de un grupo ya existente del programa; vacío = grupo nuevo

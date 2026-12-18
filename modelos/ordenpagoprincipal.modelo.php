@@ -442,6 +442,11 @@ class OrdenPagoModelos
                     return $resultadoPlan;
                 }
 
+                // Monto de cada cuota definido en Pre-Registro ("Definir cada cuota")
+                if (!empty($orden['PlanPropuestoMontos']) && self::TieneMontosCuotasPreregistro($pdo)) {
+                    self::GuardarMontosCuotasPreregistro($pdo, $orden, $idInscripcion);
+                }
+
                 // Los demás integrantes del grupo quedan con la misma cantidad
                 if (!empty($planPago['CodigoGrupo'])) {
                     $stmtGrupo = $pdo->prepare(
@@ -493,6 +498,51 @@ class OrdenPagoModelos
             }
             error_log("Error en ValidarVoucherMatriculaModelo: " . $e->getMessage());
             return ['status' => 'error', 'mensaje' => 'Error en el servidor: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * ¿Se puede guardar el monto de cada cuota desde Pre-Registro? Necesita la columna
+     * ordenpago.PlanPropuestoMontos (migración 55) y la tabla planpagomonto (migración 54).
+     */
+    public static function TieneMontosCuotasPreregistro($pdo = null)
+    {
+        static $tiene = null;
+        if ($tiene === null) {
+            try {
+                $pdo = $pdo ?: Conexion::Conectar();
+                $tiene = (bool)$pdo->query("SHOW COLUMNS FROM ordenpago LIKE 'PlanPropuestoMontos'")->fetch()
+                    && (bool)$pdo->query("SHOW TABLES LIKE 'planpagomonto'")->fetch();
+            } catch (Exception $e) {
+                $tiene = false;
+            }
+        }
+        return $tiene;
+    }
+
+    /**
+     * Montos de cada cuota pactados en Pre-Registro: [N° cuota => monto] (sin la última,
+     * que lleva lo que falta). Se guardan en planpagomonto solo los distintos a la cuota
+     * del plan, y solo si todavía dejan algo para la última (si el total cambió, no valen).
+     */
+    private static function GuardarMontosCuotasPreregistro($pdo, $orden, $idInscripcion)
+    {
+        $lista = json_decode((string)($orden['PlanPropuestoMontos'] ?? ''), true);
+        if (!is_array($lista) || !$lista) return;
+        $stmtPlan = $pdo->prepare(
+            "SELECT NumeroCuotas, MontoCuota, MontoTotalPagar FROM pagoprograma
+             WHERE idInscripcion = :id AND Estado != 'ANULADO' ORDER BY IdPagoPrograma DESC LIMIT 1"
+        );
+        $stmtPlan->execute([':id' => (int)$idInscripcion]);
+        $plan = $stmtPlan->fetch(PDO::FETCH_ASSOC);
+        if (!$plan || (int)$plan['NumeroCuotas'] !== count($lista) + 1) return;
+        $montos = array_map(function ($m) { return round((float)$m, 2); }, array_values($lista));
+        if (round((float)$plan['MontoTotalPagar'] - array_sum($montos), 2) <= 0) return;
+        $quien = self::ResponsableSesion();
+        $ins = $pdo->prepare("INSERT INTO planpagomonto (idInscripcion, NumeroCuota, Monto, RegistradoPor) VALUES (:id, :n, :m, :quien)");
+        foreach ($montos as $i => $m) {
+            if ($m <= 0 || abs($m - (float)$plan['MontoCuota']) < 0.005) continue;
+            $ins->execute([':id' => (int)$idInscripcion, ':n' => $i + 1, ':m' => $m, ':quien' => $quien]);
         }
     }
 
@@ -733,8 +783,35 @@ class OrdenPagoModelos
             $n = (int)$textoN;
         }
         $cuota = PagoProgramaModelos::CuotaRedondeada($colegiatura, $n);
+
+        // "Definir cada cuota": montos escritos de las cuotas 1..N-1 (la última = lo que
+        // falta del total). Vacío = todas iguales. La suma nunca cambia el total del programa.
+        $montosCuotas = [];
+        $textoMontos = trim((string)($d['MontosCuotas'] ?? ''));
+        if ($textoMontos !== '' && $n > 1) {
+            $lista = json_decode($textoMontos, true);
+            if (!is_array($lista) || count($lista) !== $n - 1) {
+                return $no('Los montos de cada cuota no coinciden con el N° de cuotas: vuelva a revisarlos');
+            }
+            $suma = 0.0;
+            foreach (array_values($lista) as $i => $m) {
+                if (!is_numeric($m) || round((float)$m, 2) <= 0) {
+                    return $no('El monto de la cuota ' . ($i + 1) . ' debe ser mayor a 0');
+                }
+                $montosCuotas[$i + 1] = round((float)$m, 2);
+                $suma = round($suma + $montosCuotas[$i + 1], 2);
+            }
+            if (round($colegiatura - $suma, 2) <= 0) {
+                return $no('Las cuotas 1 a ' . ($n - 1) . ' suman ' . $bs($suma) . ' y no dejan nada para la última (total del programa ' . $bs($colegiatura) . ')');
+            }
+            // Si todas quedaron como las calculadas, no hay montos propios
+            $distintas = array_filter($montosCuotas, function ($m) use ($cuota) { return abs($m - $cuota) >= 0.005; });
+            if (!$distintas) $montosCuotas = [];
+        }
+
         $descuentoMatricula = max(0, round($costoMatricula - $matricula, 2));
         return [
+            'MontosCuotas' => $montosCuotas,
             'ok' => true, 'Tipo' => $tipo, 'PagoCompleto' => 0,
             'MontoTotal' => round($matricula + $descuentoMatricula, 2), 'MontoDescuento' => $descuentoMatricula,
             'PorcentajeDescuento' => $costoMatricula > 0 ? min(100, round($descuentoMatricula * 100 / $costoMatricula, 2)) : 0,
@@ -883,6 +960,14 @@ class OrdenPagoModelos
                     . number_format(floatval($datos['MontoAPagar']), 2, ',', '.') . ', servidor Bs. '
                     . number_format($plan['MontoFinal'], 2, ',', '.') . '). Vuelva a revisar los montos.'];
             }
+            // Montos propios por cuota: necesitan las migraciones 54 y 55
+            $montosCuotas = $plan['MontosCuotas'] ?? [];
+            if ($montosCuotas && !self::TieneMontosCuotasPreregistro($pdo)) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'Para definir el monto de cada cuota falta ejecutar las migraciones 54 y 55 '
+                    . '(mantenimiento/plan_montos_inscripcion_eliminada.sql y mantenimiento/ordenpago_montos_cuotas.sql). '
+                    . 'Mientras tanto, deje las cuotas iguales.'];
+            }
             $pagoCompleto = $plan['PagoCompleto'] === 1;
             $datos['pagoCompleto'] = $plan['PagoCompleto'];
             // Validar que la cuenta elegida (a la que el estudiante debe depositar) exista,
@@ -1008,6 +1093,12 @@ class OrdenPagoModelos
 
             $idOrdenPago = $pdo->lastInsertId();
             error_log("ORDEN DE PAGO REGISTRADA: ID={$idOrdenPago}, Número={$numeroOrden}");
+
+            // Monto de cada cuota (sin la última): pasa a planpagomonto al validar el voucher
+            if ($montosCuotas) {
+                $pdo->prepare("UPDATE ordenpago SET PlanPropuestoMontos = :m WHERE IdOrdenPago = :id")
+                    ->execute([':m' => json_encode(array_values($montosCuotas)), ':id' => $idOrdenPago]);
+            }
 
             $pdo->commit();
 

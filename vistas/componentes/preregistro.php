@@ -653,8 +653,9 @@ kt-aside--fixed kt-page--loading">
                                   </div>
                                   <div class="small text-muted mt-1" id="descuentoContadoBs">− Bs. 0,00</div>
                                 </div>
-                                <div class="col-md form-group mb-2 plan-campos" data-planes="GRUPAL">
-                                  <label for="porcentajeGrupal" class="text-nowrap">Descuento grupal</label>
+                                <!-- Descuento (%) sobre el total del programa: A cuotas y Grupal -->
+                                <div class="col-md form-group mb-2 plan-campos" data-planes="REGULAR GRUPAL">
+                                  <label for="porcentajeGrupal" class="text-nowrap" id="etiquetaDescuentoPlan">Descuento</label>
                                   <div class="input-group input-group-sm">
                                     <input type="number" class="form-control monto-plan" id="porcentajeGrupal" form="formPreregistro" min="0" max="100" step="0.01" inputmode="decimal">
                                     <div class="input-group-append"><span class="input-group-text">%</span></div>
@@ -675,6 +676,22 @@ kt-aside--fixed kt-page--loading">
                                   </div>
                                   <div class="small text-muted mt-1" id="ayudaCuota">Total ÷ N° de cuotas</div>
                                 </div>
+                              </div>
+
+                              <!-- Definir cada cuota: montos distintos (la última lleva lo que falta) -->
+                              <div class="plan-campos cuotas-propias" data-planes="REGULAR GRUPAL">
+                                <button type="button" class="btn btn-link btn-sm p-0" id="btnDefinirCuotas" aria-expanded="false">
+                                  <i class="fa fa-chevron-right"></i> Definir cada cuota
+                                </button>
+                                <span class="badge badge-info ml-1" id="marcaCuotasPropias" style="display:none;">montos propios</span>
+                                <div id="panelCuotas" style="display:none;">
+                                  <div class="cuotas-grid" id="listaCuotas"></div>
+                                  <div class="cuotas-pie">
+                                    <span id="sumaCuotas"></span>
+                                    <button type="button" class="btn btn-link btn-sm p-0" id="btnIgualarCuotas"><i class="fa fa-undo"></i> Iguales</button>
+                                  </div>
+                                </div>
+                                <input type="hidden" id="montosCuotas" name="montosCuotas" form="formPreregistro" value="">
                               </div>
 
                               <!-- Total en vivo: se recalcula con cada tecla -->
@@ -1491,6 +1508,8 @@ function iniciarPreregistro() {
     let numeroCuotasDefinido = false;
     let gruposPrograma = [];   // grupos del programa con sus integrantes (listarGruposPrograma)
     let codigoGrupoNuevo = ''; // código que llevará un grupo nuevo (GR-n-SIGLA)
+    let montosPropios = null;  // "Definir cada cuota": montos de las cuotas 1..N-1 (null = iguales)
+    let cuotasPintadas = '';   // qué cuotas hay dibujadas ("N|monto" o "N|propios"), para no redibujar al escribir
 
     function r2(valor) {
         return Math.round(valor * 100) / 100;
@@ -1592,10 +1611,23 @@ function iniciarPreregistro() {
         }
         const n = parseInt(textoN, 10);
         const cuota = cuotaRedondeada(colegiatura, n);
-        const ultima = r2(colegiatura - cuota * (n - 1));
-        return { plan: plan, matricula: matricula, n: n, cuota: cuota, ultima: ultima, totalPrograma: colegiatura,
+        let ultima = r2(colegiatura - cuota * (n - 1));
+        // Montos definidos a mano (cuotas 1..N-1); la última lleva lo que falta del total
+        let montos = null;
+        if (montosPropios && montosPropios.length === n - 1 && n > 1) {
+            for (let i = 0; i < montosPropios.length; i++) {
+                if (montosPropios[i] === null || montosPropios[i] <= 0) return { error: 'El monto de la cuota ' + (i + 1) + ' debe ser mayor a 0.' };
+            }
+            const suma = r2(montosPropios.reduce(function(a, b) { return a + b; }, 0));
+            if (r2(colegiatura - suma) <= 0) {
+                return { error: 'Las cuotas 1 a ' + (n - 1) + ' suman ' + formatoBs(suma) + ' y no dejan nada para la última (total ' + formatoBs(colegiatura) + ').' };
+            }
+            ultima = r2(colegiatura - suma);
+            if (montosPropios.some(function(m) { return Math.abs(m - cuota) >= 0.005; })) montos = montosPropios.slice();
+        }
+        return { plan: plan, matricula: matricula, n: n, cuota: cuota, ultima: ultima, montos: montos, totalPrograma: colegiatura,
                  total: r2(matricula + colegiatura), orden: matricula,
-                 porcentaje: plan === 'GRUPAL' ? (numeroCampo('#porcentajeGrupal') || 0) : 0 };
+                 porcentaje: numeroCampo('#porcentajeGrupal') || 0 };
     }
     function errorPlan() {
         return calcularPlan().error || '';
@@ -1626,7 +1658,12 @@ function iniciarPreregistro() {
         const conError = !!plan && !!c.error;
         $('#errorPlan').toggle(conError).html(conError ? '<i class="fa fa-exclamation-circle"></i> ' + c.error : '');
         $('#totalPlan').toggleClass('con-error', conError);
-        if (!c.error && c.plan !== 'CONTADO') {
+        $('#etiquetaDescuentoPlan').text(plan === 'GRUPAL' ? 'Descuento grupal' : 'Descuento');
+        pintarCuotasPropias(c);
+        if (!c.error && c.plan !== 'CONTADO' && c.montos) {
+            $('#montoCuota').val('Varía');
+            $('#ayudaCuota').text('Definidas a mano');
+        } else if (!c.error && c.plan !== 'CONTADO') {
             $('#montoCuota').val(c.cuota.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
             $('#ayudaCuota').text(Math.abs(c.ultima - c.cuota) < 0.005 ? 'Total ÷ N° de cuotas' : 'La última: ' + formatoBs(c.ultima));
         } else {
@@ -1649,7 +1686,8 @@ function iniciarPreregistro() {
             $('#montoAPagar').val(c.orden.toFixed(2));
         } else {
             $('#formulaPlan').html('Matrícula ' + formatoBs(c.matricula) + ' + <strong>total del programa ' + formatoBs(c.totalPrograma) + '</strong>' +
-                ' en ' + textoCuotas(c.n, c.cuota, c.ultima));
+                ' en ' + (c.montos ? c.n + ' cuotas de montos distintos' : textoCuotas(c.n, c.cuota, c.ultima)) +
+                (c.porcentaje > 0 ? ' · descuento ' + formatoPorcentaje(c.porcentaje) : ''));
             $('#etiquetaTotalPlan').text('Total');
             $('#totalPlanMonto').text(formatoBs(c.total));
             $('#detallePlan').text(c.matricula > 0
@@ -1681,8 +1719,71 @@ function iniciarPreregistro() {
         }
     }
 
+    // ---------- "Definir cada cuota": una casilla por cuota; la última es lo que falta
+    function pintarCuotasPropias(c) {
+        const plan = planElegido();
+        const n = parseInt($('#numeroCuotas').val(), 10) || 0;
+        const total = numeroCampo('#montoColegiatura') || 0;
+        const valido = (plan === 'REGULAR' || plan === 'GRUPAL') && n > 1 && n <= MAX_CUOTAS && total > 0;
+        if (montosPropios && montosPropios.length !== n - 1) montosPropios = null; // cambió el N° de cuotas
+        $('#montosCuotas').val(c && c.montos ? JSON.stringify(c.montos) : '');
+        $('#marcaCuotasPropias').toggle(!!(c && c.montos));
+        $('#btnDefinirCuotas').prop('disabled', !valido);
+        if (!valido) {
+            $('#listaCuotas').empty();
+            $('#sumaCuotas').text('');
+            cuotasPintadas = '';
+            return;
+        }
+        const cuota = cuotaRedondeada(total, n);
+        const clave = n + '|' + (montosPropios ? 'propios' : cuota);
+        if (clave !== cuotasPintadas) {
+            const $lista = $('#listaCuotas').empty();
+            for (let i = 0; i < n - 1; i++) {
+                const valor = montosPropios ? montosPropios[i] : cuota;
+                $lista.append($('<label class="cuota-celda">')
+                    .append($('<span class="cuota-num">').text(i + 1))
+                    .append($('<input type="number" class="form-control form-control-sm cuota-monto" min="0.01" step="0.01" inputmode="decimal">')
+                        .attr('data-i', i).val(valor === null ? '' : Number(valor).toFixed(2))));
+            }
+            $lista.append($('<div class="cuota-celda cuota-ultima" title="La última cuota es lo que falta del total del programa">')
+                .append($('<span class="cuota-num">').text(n))
+                .append($('<span class="cuota-resto" id="cuotaUltima">')));
+            cuotasPintadas = clave;
+        }
+        const suma = montosPropios
+            ? r2(montosPropios.reduce(function(a, b) { return a + (b || 0); }, 0))
+            : r2(cuota * (n - 1));
+        const ultima = r2(total - suma);
+        $('#cuotaUltima').text(formatoBs(ultima)).toggleClass('text-danger', ultima <= 0);
+        $('#sumaCuotas').html('La cuota ' + n + ' lleva lo que falta · suman <strong>' + formatoBs(total) + '</strong> (total del programa)');
+        $('#btnIgualarCuotas').toggle(!!montosPropios);
+    }
+    $('#btnDefinirCuotas').on('click', function() {
+        const abierto = !$('#panelCuotas').is(':visible');
+        $('#panelCuotas').slideToggle(150);
+        $(this).attr('aria-expanded', abierto ? 'true' : 'false')
+            .find('i').toggleClass('fa-chevron-right', !abierto).toggleClass('fa-chevron-down', abierto);
+    });
+    $('#listaCuotas').on('input', '.cuota-monto', function() {
+        montosPropios = $('#listaCuotas .cuota-monto').map(function() {
+            const v = String($(this).val() || '').trim();
+            return v === '' || isNaN(Number(v)) ? null : r2(Number(v));
+        }).get();
+        cuotasPintadas = (montosPropios.length + 1) + '|propios'; // no redibujar: se pierde el cursor
+        actualizarPlan();
+    });
+    $('#listaCuotas').on('keydown', '.cuota-monto', function(e) {
+        if (['-', '+', 'e', 'E'].indexOf(e.key) !== -1) e.preventDefault();
+    });
+    $('#btnIgualarCuotas').on('click', function() {
+        montosPropios = null;
+        actualizarPlan();
+    });
+
     // Montos por defecto del programa (al elegir plan o programa); todos editables
     function cargarValoresPorDefecto() {
+        montosPropios = null;
         $('#montoMatricula').val(costoMatriculaPrograma().toFixed(2));
         $('#montoColegiatura').val(costoPrograma().toFixed(2));
         $('#numeroCuotas').val(cuotasPorDefecto());
@@ -1771,14 +1872,15 @@ function iniciarPreregistro() {
         if (grupoElegido()) aplicarPlanDelGrupo();
         actualizarPlan();
     });
-    // Descuento grupal (%) → total del programa; total escrito a mano → su % equivalente
+    // Descuento (%) de A cuotas y Grupal → total del programa; total escrito a mano → su %
+    // equivalente. Con cuotas definidas a mano, la última absorbe el cambio del total.
     $('#porcentajeGrupal').on('input', function() {
         const p = numeroCampo('#porcentajeGrupal');
         if (p !== null && p >= 0 && p <= 100) $('#montoColegiatura').val(r2(costoPrograma() * (1 - p / 100)).toFixed(2));
         actualizarPlan();
     });
     $('#montoColegiatura').on('input', function() {
-        if (planElegido() === 'GRUPAL') {
+        if (planElegido() === 'GRUPAL' || planElegido() === 'REGULAR') {
             const total = numeroCampo('#montoColegiatura'), costo = costoPrograma();
             if (total !== null && costo > 0) $('#porcentajeGrupal').val(Math.max(0, r2((costo - total) * 100 / costo)));
         }
@@ -2615,7 +2717,9 @@ function iniciarPreregistro() {
         $('#resumenNumeroCuotas').text(c.n ? String(c.n) + (c.n !== cuotasPorDefecto()
             ? ' (cambiado; ' + (numeroCuotasDefinido ? 'Plan de pagos' : 'uno por módulo') + ': ' + cuotasPorDefecto() + ')'
             : (numeroCuotasDefinido ? ' (de Plan de pagos)' : ' (una por módulo)')) : '-');
-        $('#resumenMontoCuota').text(c.cuota ? textoCuotas(c.n, c.cuota, c.ultima) : '-');
+        $('#resumenMontoCuota').text(!c.cuota ? '-' : c.montos
+            ? c.montos.map(function(m, i) { return (i + 1) + ': ' + formatoBs(m); }).join(' · ') + ' · ' + c.n + ': ' + formatoBs(c.ultima)
+            : textoCuotas(c.n, c.cuota, c.ultima));
         $('#resumenColegiatura').text(c.error ? '-' : formatoBs(c.colegiatura || c.totalPrograma) +
             (costoPrograma() > 0 && Math.abs((c.colegiatura || c.totalPrograma) - costoPrograma()) >= 0.005 ? ' (costo en Programas: ' + formatoBs(costoPrograma()) + ')' : ''));
         $('#resumenBase').text(contado ? formatoBs(c.base) : '-');
@@ -2623,6 +2727,8 @@ function iniciarPreregistro() {
             $('#resumenDescuento').text(c.descuento > 0 ? formatoPorcentaje(c.porcentaje) + ' sobre la base: − ' + formatoBs(c.descuento) : 'Sin descuento');
         } else if (grupal) {
             $('#resumenDescuento').text(c.porcentaje > 0 ? 'Grupal ' + formatoPorcentaje(c.porcentaje) + ' sobre el total del programa (' + formatoBs(costoPrograma()) + ')' : 'Sin descuento grupal');
+        } else if (c.porcentaje > 0) {
+            $('#resumenDescuento').text(formatoPorcentaje(c.porcentaje) + ' sobre el total del programa (' + formatoBs(costoPrograma()) + ')');
         } else {
             const vPrograma = c.error ? null : variacion(costoPrograma(), c.totalPrograma);
             $('#resumenDescuento').text(vPrograma ? 'Programa: ' + vPrograma.texto + ' frente a su costo (' + formatoBs(costoPrograma()) + ')' : 'Sin descuento');
@@ -2672,6 +2778,22 @@ if (document.readyState === 'loading') {
     padding: 14px 10px 12px; border: 2px solid #d6dde3; border-radius: 12px; background: #fff; color: #2f3e4d; cursor: pointer;
     transition: background .15s, border-color .15s, box-shadow .15s; }
 .plan-tarjeta-icono { font-size: 1.6rem; color: #0f6674; margin-bottom: 2px; }
+/* Definir cada cuota: casillas chicas en cuadrícula; la última (lo que falta) solo se ve */
+.cuotas-propias { margin: 2px 0 8px; }
+.cuotas-propias .btn-link { font-weight: 600; color: #0f6674; background: transparent; border: 1px dashed #0f6674;
+    border-radius: 6px; padding: 1px 10px; text-decoration: none; box-shadow: none; }
+.cuotas-propias #btnIgualarCuotas { border-color: transparent; }
+.cuotas-propias .btn-link:focus { background: transparent; color: #0f6674; box-shadow: none; }
+.cuotas-propias .btn-link:hover { background: #0f6674; border-color: #0f6674; color: #fff; }
+.cuotas-propias #btnDefinirCuotas[disabled] { color: #adb5bd; border-color: #ced4da; background: transparent; }
+.cuotas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; margin-top: 6px; }
+.cuota-celda { display: flex; align-items: center; gap: 4px; margin: 0; border: 1px solid #dee2e6; border-radius: 6px; padding: 3px 5px; background: #fff; }
+.cuota-celda .cuota-num { min-width: 18px; font-size: .75rem; font-weight: 700; color: #6c757d; text-align: right; }
+.cuota-celda .cuota-monto { border: 0; padding: 0 2px; height: 24px; box-shadow: none; text-align: right; }
+.cuota-celda .cuota-monto:focus { background: #e8f4f6; }
+.cuota-celda.cuota-ultima { background: #f1f3f5; }
+.cuota-celda .cuota-resto { flex: 1; text-align: right; font-size: .85rem; font-weight: 700; padding-right: 2px; }
+.cuotas-pie { display: flex; justify-content: space-between; align-items: center; font-size: .8rem; color: #6c757d; margin-top: 4px; }
 /* Aviso de matrícula por universidad privada/extranjera/de convenio (arriba de los planes) */
 .aviso-matricula-universidad { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 7px 12px;
     background: #e8f4f6; border-left: 4px solid #0f6674; border-radius: 4px; color: #0f6674; font-size: .9rem; font-weight: 500; }
