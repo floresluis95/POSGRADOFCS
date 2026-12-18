@@ -182,9 +182,20 @@ class InscripcionModuloControladores
                 . '<i class="fa fa-comment-dots"></i>' . ($obsPendientes ? '<span class="mt-obs-num">' . $obsPendientes . '</span>' : '')
                 . '</button>';
 
+            // Texto para el buscador: nombre y CI, más una copia sin tildes para que
+            // "garcia" encuentre a "García" (y "García" siga encontrándose igual)
+            $textoBusqueda = $nombreCompleto . ' ' . $ciCompleto;
+            $textoSinTildes = strtr($textoBusqueda, [
+                'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n',
+                'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N',
+            ]);
+            if ($textoSinTildes !== $textoBusqueda) {
+                $textoBusqueda .= ' ' . $textoSinTildes;
+            }
+
             echo '<tr>
                     <td class="text-center"><strong>' . ($key + 1) . '</strong></td>
-                    <td class="mt-col-estudiante" data-search="' . htmlspecialchars($nombreCompleto . ' ' . $ciCompleto, ENT_QUOTES) . '">
+                    <td class="mt-col-estudiante" data-search="' . htmlspecialchars($textoBusqueda, ENT_QUOTES) . '">
                         <strong class="mt-nombre" title="' . htmlspecialchars($nombreCompleto) . '">' . htmlspecialchars($nombreCompleto) . '</strong>' . $badgeEstadoInscripcion . '
                         <small class="mt-ci"><i class="fa fa-id-card"></i> ' . htmlspecialchars($ciCompleto) . '</small>
                     </td>

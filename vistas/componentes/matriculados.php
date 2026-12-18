@@ -2026,6 +2026,7 @@ $(document).ready(function() {
                             language: {
                                 processing: "Procesando...",
                                 search: "Buscar:",
+                                searchPlaceholder: "CI, nombre o apellido...",
                                 lengthMenu: "Mostrar _MENU_ registros",
                                 info: "Mostrando _START_ a _END_ de _TOTAL_ estudiantes",
                                 infoEmpty: "Mostrando 0 a 0 de 0 estudiantes",
