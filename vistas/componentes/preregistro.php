@@ -182,8 +182,8 @@ kt-aside--fixed kt-page--loading">
                       <!-- Filtros de búsqueda -->
                       <div class="row mb-3 align-items-end">
                         <div class="col-md-3 form-group mb-2 mb-md-0">
-                          <label class="small font-weight-bold mb-1">CI</label>
-                          <input type="text" class="form-control form-control-sm" id="filtroPreregistroCi" placeholder="Buscar por CI...">
+                          <label class="small font-weight-bold mb-1">Buscar</label>
+                          <input type="text" class="form-control form-control-sm" id="filtroPreregistroCi" placeholder="CI, nombre o apellido...">
                         </div>
                         <div class="col-md-4 form-group mb-2 mb-md-0">
                           <label class="small font-weight-bold mb-1">Programa</label>
@@ -2143,12 +2143,18 @@ function iniciarPreregistro() {
     }
 
     function aplicarFiltrosPreregistro() {
-        const ci = quitarAcentosPreregistro($('#filtroPreregistroCi').val().trim());
+        // Busca por CI, nombre o apellidos: cada palabra escrita debe aparecer
+        // en alguno de esos datos (en cualquier orden, sin importar tildes).
+        const palabras = quitarAcentosPreregistro($('#filtroPreregistroCi').val().trim())
+            .split(/\s+/).filter(Boolean);
         const programa = $('#filtroPreregistroPrograma').val();
         const sede = $('#filtroPreregistroSede').val();
 
         const filtrada = preregistrosData.filter(function(pr) {
-            if (ci && quitarAcentosPreregistro(pr.Ci).indexOf(ci) === -1) return false;
+            if (palabras.length) {
+                const texto = quitarAcentosPreregistro([pr.Ci, pr.Apaterno, pr.Amaterno, pr.Nombre].join(' '));
+                if (!palabras.every(function(p) { return texto.indexOf(p) !== -1; })) return false;
+            }
             if (sede && (pr.Sede || '') !== sede) return false;
             if (programa) {
                 const clave = pr.ProgramaID || (pr.NombrePrograma + '|' + pr.CodigoPrograma);
