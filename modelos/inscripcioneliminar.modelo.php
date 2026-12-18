@@ -163,7 +163,8 @@ class InscripcionEliminarModelo
             }
             // La orden de matrícula vuelve a PENDIENTE, sin inscripción: sale otra vez en Inscripción
             $db->prepare(
-                "UPDATE ordenpago SET Estado = 'PENDIENTE', idinscripcion = NULL, FechaConfirmacion = NULL
+                "UPDATE ordenpago SET Estado = 'PENDIENTE', idinscripcion = NULL, FechaConfirmacion = NULL,
+                     MotivoExtraviado = NULL, FechaExtraviado = NULL, ResponsableExtraviado = NULL
                  WHERE idinscripcion = :id"
             )->execute($p);
             foreach (['observacioninscripcion', 'pagoprogramacambio', 'planpagofecha', 'planpagomonto', 'requisitoinscripcion'] as $tabla) {

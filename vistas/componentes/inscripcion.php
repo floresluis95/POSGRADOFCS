@@ -203,6 +203,10 @@ kt-aside--fixed kt-page--loading">
     font-weight: 600;
 }
 .vv-exonerada i { margin-right: 4px; }
+/* Voucher de matrícula para después */
+.vv-aviso-despues { margin-top: 6px; padding: 7px 12px; border-radius: 4px; background: #fff8e6; color: #8a5a00; font-size: 12.5px; }
+.vv-aviso-despues i { margin-right: 4px; }
+.in-chip-por-validar { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 10px; background: #fff3cd; color: #8a5a00; font-size: 11px; font-weight: 600; }
 
 .vv-bloque { padding-top: 12px; border-top: 1px solid #edf0f5; margin-bottom: 12px; }
 
@@ -409,7 +413,7 @@ kt-aside--fixed kt-page--loading">
     <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
       <div class="modal-content">
         <div class="modal-header in-modal-head">
-          <h5 class="modal-title">Validar voucher de matrícula</h5>
+          <h5 class="modal-title" id="tituloValidarVoucher">Validar voucher de matrícula</h5>
           <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
             <span aria-hidden="true">&times;</span>
           </button>
@@ -489,6 +493,16 @@ kt-aside--fixed kt-page--loading">
                     </div>
                   </div>
                 </div>
+                <!-- No trajo el voucher: se inscribe igual (para generar sus órdenes de cuota)
+                     y el voucher de matrícula se registra después buscándolo aquí mismo -->
+                <div class="custom-control custom-checkbox mt-1" id="grupoMatriculaDespues">
+                  <input type="checkbox" class="custom-control-input" id="chkMatriculaDespues">
+                  <label class="custom-control-label" for="chkMatriculaDespues">No trajo el voucher: inscribir y registrarlo después</label>
+                </div>
+                <div class="vv-aviso-despues" id="avisoMatriculaDespues" style="display:none;">
+                  <i class="fa fa-clock"></i> Quedará inscrito con la matrícula <strong>por validar</strong>: ya se le pueden generar sus órdenes de cuota.
+                  Para registrar el voucher, búsquelo otra vez en esta pantalla.
+                </div>
               </div>
 
               <!-- REQUISITOS ENTREGADOS (catálogo cargado por ajax/requisito.ajax.php).
@@ -509,7 +523,7 @@ kt-aside--fixed kt-page--loading">
 
           <div class="modal-footer">
             <button type="button" id="btnBuscarOtro" class="btn btn-outline-secondary">Volver</button>
-            <button type="submit" class="btn btn-primary">Inscribir</button>
+            <button type="submit" class="btn btn-primary" id="btnInscribir">Inscribir</button>
           </div>
         </form>
 
@@ -598,6 +612,8 @@ kt-aside--fixed kt-page--loading">
           lista.forEach(function(pr) {
               const nombreCompleto = ((pr.Apaterno || '') + ' ' + (pr.Amaterno || '') + ' ' + (pr.Nombre || '')).trim();
               const iniciales = ((pr.Apaterno || '').charAt(0) + (pr.Nombre || '').charAt(0)).toUpperCase();
+              // Ya inscrito sin voucher de matrícula: aquí se registra ese voucher
+              const porValidar = parseInt(pr.PorValidar, 10) === 1;
               html += '' +
                   '<div class="in-resultado">' +
                       '<span class="in-avatar">' + escaparHtml(iniciales) + '</span>' +
@@ -605,9 +621,10 @@ kt-aside--fixed kt-page--loading">
                           '<strong>' + escaparHtml(nombreCompleto) + '</strong>' +
                           '<small><i class="fa fa-id-card"></i> ' + escaparHtml(pr.Ci || '') + '</small>' +
                           '<small><i class="fa fa-graduation-cap"></i> ' + escaparHtml(pr.NombrePrograma || '') + ' (' + escaparHtml(pr.CodigoPrograma || '') + ')</small>' +
+                          (porValidar ? '<span class="in-chip-por-validar"><i class="fa fa-clock"></i> Inscrito · matrícula por validar</span>' : '') +
                       '</div>' +
-                      '<button type="button" class="btn in-btn-primario btn-seleccionar-preregistro" data-id="' + pr.IdOrdenPago + '">' +
-                          'Seleccionar <i class="fa fa-arrow-right"></i>' +
+                      '<button type="button" class="btn in-btn-primario btn-seleccionar-preregistro" data-id="' + pr.IdOrdenPago + '" data-porvalidar="' + (porValidar ? 1 : 0) + '">' +
+                          (porValidar ? 'Registrar voucher' : 'Seleccionar') + ' <i class="fa fa-arrow-right"></i>' +
                       '</button>' +
                   '</div>';
           });
@@ -663,7 +680,7 @@ kt-aside--fixed kt-page--loading">
       // SELECCIONAR UN PREREGISTRO (muestra el panel de validación)
       // ============================================
       $(document).on('click', '.btn-seleccionar-preregistro', function() {
-          seleccionarPreregistro($(this).data('id'));
+          seleccionarPreregistro($(this).data('id'), parseInt($(this).data('porvalidar'), 10) === 1);
       });
 
       // Desde Pre-Registro (botón "Validar voucher"): inscripcion?orden=ID abre la
@@ -678,11 +695,14 @@ kt-aside--fixed kt-page--loading">
       // C.I. del preregistro abierto: al inscribir se abre Matriculados filtrado por él
       let ciSeleccionado = '';
 
-      function seleccionarPreregistro(id) {
+      // true = el estudiante ya está inscrito y solo falta registrar su voucher de matrícula
+      let modoPorValidar = false;
+
+      function seleccionarPreregistro(id, porValidar) {
           $.ajax({
               url: 'ajax/ordenpago.ajax.php',
               type: 'POST',
-              data: { accion: 'obtenerPreregistro', idOrdenPago: id },
+              data: { accion: 'obtenerPreregistro', idOrdenPago: id, porValidar: porValidar ? 1 : 0 },
               dataType: 'json',
               success: function(resp) {
                   if (!resp.success) {
@@ -747,6 +767,8 @@ kt-aside--fixed kt-page--loading">
                       '</span>'
                   );
 
+                  aplicarModoPorValidar(p.Estado === 'EXTRAVIADO', programaCompleto);
+
                   $('#ModalResultadosBusqueda').modal('hide');
                   $('#panelDetalle').slideDown();
                   // Nota: ya no se anima el scroll de la página hacia #panelDetalle
@@ -810,6 +832,40 @@ kt-aside--fixed kt-page--loading">
           $('#voucherFoto').prop('required', !sinPago);
       }
 
+      // ============================================
+      // VOUCHER DE MATRÍCULA PARA DESPUÉS
+      //  - Al inscribir: "No trajo el voucher" inscribe sin él (no en Al contado, donde el
+      //    voucher paga todo el programa, ni con la matrícula exonerada).
+      //  - Después: el inscrito aparece en la búsqueda con "matrícula por validar" y aquí
+      //    solo se registra su N° de voucher y la foto (ya tiene plan y requisitos).
+      // ============================================
+      function aplicarModoPorValidar(porValidar, programaCompleto) {
+          modoPorValidar = porValidar;
+          $('#chkMatriculaDespues').prop('checked', false);
+          $('#grupoMatriculaDespues').toggle(!porValidar && !matriculaExonerada && !programaCompleto);
+          $('#seccionRequisitos').toggleClass('d-none', porValidar);
+          $('#voucherFecha').closest('.form-group').toggle(!porValidar);
+          $('#tituloValidarVoucher').text(porValidar ? 'Registrar voucher de matrícula' : 'Validar voucher de matrícula');
+          if (porValidar) {
+              $('#planPropuestaInfo').append(' <span class="in-chip-por-validar"><i class="fa fa-check"></i> Ya inscrito · matrícula por validar</span>');
+          }
+          actualizarMatriculaDespues();
+      }
+      function matriculaParaDespues() {
+          return !modoPorValidar && $('#chkMatriculaDespues').is(':checked');
+      }
+      function actualizarMatriculaDespues() {
+          const despues = matriculaParaDespues();
+          $('#avisoMatriculaDespues').toggle(despues);
+          if (!matriculaExonerada) {
+              $('#grupoVoucherNumero, #grupoVoucherFoto').toggle(!despues);
+              $('#voucherNumero, #voucherNumero_largo').prop('required', !despues);
+              $('#voucherFoto').prop('required', !despues);
+          }
+          $('#btnInscribir').text(modoPorValidar ? 'Registrar voucher' : despues ? 'Inscribir sin voucher' : 'Inscribir');
+      }
+      $('#chkMatriculaDespues').on('change', actualizarMatriculaDespues);
+
       // Requisitos marcados / total, junto al título
       function actualizarContadorRequisitos() {
           const $chk = $('#listaRequisitosInscripcion .chk-requisito');
@@ -825,31 +881,51 @@ kt-aside--fixed kt-page--loading">
 
           const idOrdenPago = $('#detalleIdOrdenPago').val();
           const sinPago = matriculaExonerada;
-          const numeroVoucher = sinPago ? '' : $('#voucherNumero').val().trim();
+          // "No trajo el voucher": se inscribe y el voucher queda por validar
+          const despues = matriculaParaDespues();
+          const sinVoucher = sinPago || despues;
+          const numeroVoucher = sinVoucher ? '' : $('#voucherNumero').val().trim();
           const fechaInscripcion = $('#voucherFecha').val();
 
-          if (!sinPago && !numeroVoucher) {
+          if (!sinVoucher && !numeroVoucher) {
               swal('Atención', 'Ingrese el código de voucher', 'warning');
               return;
           }
-          if (!fechaInscripcion) {
+          if (!modoPorValidar && !fechaInscripcion) {
               swal('Atención', 'Seleccione la fecha de inscripción', 'warning');
               return;
           }
 
           const archivoFoto = $('#voucherFoto')[0].files[0];
-          if (!sinPago && !archivoFoto) {
+          if (!sinVoucher && !archivoFoto) {
               swal('Atención', 'Debe subir la foto del voucher', 'warning');
               return;
           }
 
           const btnSubmit = $(this).find('button[type="submit"]');
 
+          // Ya inscrito: solo se registra el voucher de matrícula que faltaba
+          if (modoPorValidar) {
+              swal({
+                  title: '¿Registrar el voucher de matrícula?',
+                  content: resumenInscripcion(false, numeroVoucher, null),
+                  className: 'in-swal-resumen',
+                  closeOnClickOutside: false,
+                  buttons: {
+                      cancel: { text: 'Revisar', value: false, visible: true },
+                      confirm: { text: 'Sí, registrar', value: true }
+                  }
+              }).then(function(confirmado) {
+                  if (confirmado) registrarVoucherPendiente(idOrdenPago, numeroVoucher, archivoFoto, btnSubmit);
+              });
+              return;
+          }
+
           // Antes de guardar se muestra el detalle de lo que se va a registrar
           // (la inscripción no se puede deshacer)
           swal({
-              title: '¿Inscribir al estudiante?',
-              content: resumenInscripcion(sinPago, numeroVoucher, fechaInscripcion),
+              title: despues ? '¿Inscribir sin voucher de matrícula?' : '¿Inscribir al estudiante?',
+              content: resumenInscripcion(sinPago, numeroVoucher, fechaInscripcion, despues),
               className: 'in-swal-resumen',
               closeOnClickOutside: false,
               buttons: {
@@ -858,18 +934,56 @@ kt-aside--fixed kt-page--loading">
               }
           }).then(function(confirmado) {
               if (confirmado) {
-                  enviarInscripcion(idOrdenPago, numeroVoucher, fechaInscripcion, sinPago, archivoFoto, btnSubmit);
+                  enviarInscripcion(idOrdenPago, numeroVoucher, fechaInscripcion, sinVoucher, archivoFoto, btnSubmit, despues);
               }
           });
       });
 
+      function registrarVoucherPendiente(idOrdenPago, numeroVoucher, archivoFoto, btnSubmit) {
+          const formData = new FormData();
+          formData.append('accion', 'registrarVoucherMatriculaPendiente');
+          formData.append('idOrdenPago', idOrdenPago);
+          formData.append('numeroVoucher', numeroVoucher);
+          formData.append('fotoVoucher', archivoFoto);
+          btnSubmit.prop('disabled', true);
+          $.ajax({
+              url: 'ajax/ordenpago.ajax.php',
+              type: 'POST',
+              data: formData,
+              processData: false,
+              contentType: false,
+              dataType: 'json',
+              success: function(resp) {
+                  if (resp.success) {
+                      swal({
+                          title: '¡Voucher registrado!',
+                          text: 'La matrícula quedó pagada. Abriendo Matriculados...',
+                          icon: 'success',
+                          buttons: false,
+                          closeOnClickOutside: false,
+                          timer: 2000
+                      }).then(function() {
+                          window.location.href = 'matriculados' + (ciSeleccionado ? '?buscar=' + encodeURIComponent(ciSeleccionado) : '');
+                      });
+                  } else {
+                      btnSubmit.prop('disabled', false);
+                      swal('Error', resp.mensaje || 'No se pudo registrar el voucher', 'error');
+                  }
+              },
+              error: function() {
+                  btnSubmit.prop('disabled', false);
+                  swal('Error', 'No se pudo registrar el voucher', 'error');
+              }
+          });
+      }
+
       // Detalle que se muestra para confirmar: lo cargado del preregistro y lo
       // llenado en el formulario
-      function resumenInscripcion(sinPago, numeroVoucher, fechaInscripcion) {
+      function resumenInscripcion(sinPago, numeroVoucher, fechaInscripcion, despues) {
           const fila = function(etiqueta, valorHtml) {
               return '<tr><th>' + etiqueta + '</th><td>' + valorHtml + '</td></tr>';
           };
-          const partesFecha = fechaInscripcion.split('-');
+          const partesFecha = (fechaInscripcion || '').split('-');
           const cuenta = escaparHtml($('#detalleCuentaNumero').text()) +
               ($('#detalleCuentaDatos').text() ? ' <small>(' + escaparHtml($('#detalleCuentaDatos').text()) + ')</small>' : '');
 
@@ -881,12 +995,14 @@ kt-aside--fixed kt-page--loading">
 
           if (sinPago) {
               html += fila('Matrícula', 'Exonerada (sin voucher)');
+          } else if (despues) {
+              html += fila('Matrícula', 'Bs. ' + escaparHtml($('#detalleMonto').text()) + ' · <strong>voucher por validar</strong> (se registra después)');
           } else {
               html += fila('Monto', 'Bs. ' + escaparHtml($('#detalleMonto').text())) +
                       fila('Cuenta', cuenta) +
                       fila('N° de voucher', '<strong>' + escaparHtml(numeroVoucher) + '</strong>');
           }
-          html += fila('Fecha', escaparHtml(partesFecha[2] + '/' + partesFecha[1] + '/' + partesFecha[0]));
+          if (fechaInscripcion) html += fila('Fecha', escaparHtml(partesFecha[2] + '/' + partesFecha[1] + '/' + partesFecha[0]));
 
           const $requisitos = $('#listaRequisitosInscripcion .chk-requisito');
           if ($requisitos.length) {
@@ -911,9 +1027,10 @@ kt-aside--fixed kt-page--loading">
           return contenedor;
       }
 
-      function enviarInscripcion(idOrdenPago, numeroVoucher, fechaInscripcion, sinPago, archivoFoto, btnSubmit) {
+      function enviarInscripcion(idOrdenPago, numeroVoucher, fechaInscripcion, sinPago, archivoFoto, btnSubmit, despues) {
           const formData = new FormData();
           formData.append('accion', 'validarVoucherMatricula');
+          if (despues) formData.append('matriculaDespues', '1');
           formData.append('idOrdenPago', idOrdenPago);
           formData.append('numeroVoucher', numeroVoucher);
           formData.append('fechaInscripcion', fechaInscripcion);
@@ -943,7 +1060,9 @@ kt-aside--fixed kt-page--loading">
                       // por el C.I. del estudiante recién inscrito
                       swal({
                           title: '¡Estudiante inscrito!',
-                          text: 'Quedó inscrito formalmente en el programa y su plan de pago quedó CONFIRMADO. Abriendo Matriculados...',
+                          text: despues
+                              ? 'Quedó inscrito con la matrícula por validar: ya se le pueden generar sus órdenes de cuota. Abriendo Matriculados...'
+                              : 'Quedó inscrito formalmente en el programa y su plan de pago quedó CONFIRMADO. Abriendo Matriculados...',
                           icon: 'success',
                           buttons: false,
                           closeOnClickOutside: false,
@@ -989,7 +1108,7 @@ kt-aside--fixed kt-page--loading">
           }
           // Se validó el voucher correctamente: cerrar el modal (el mensaje de
           // éxito y la limpieza del panel los sigue manejando el código de arriba).
-          if (settings.data instanceof FormData && settings.data.get('accion') === 'validarVoucherMatricula' && respuesta && respuesta.success) {
+          if (settings.data instanceof FormData && ['validarVoucherMatricula', 'registrarVoucherMatriculaPendiente'].indexOf(settings.data.get('accion')) !== -1 && respuesta && respuesta.success) {
               $('#modalValidarVoucher').modal('hide');
           }
       });

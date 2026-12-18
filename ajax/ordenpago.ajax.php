@@ -157,6 +157,10 @@ switch ($accion) {
         actualizarFacturacion();
         break;
 
+    case 'registrarVoucherMatriculaPendiente':
+        registrarVoucherMatriculaPendiente();
+        break;
+
     case 'validarVoucherMatricula':
         validarVoucherMatricula();
         break;
@@ -1367,7 +1371,8 @@ function obtenerPreregistro()
         return;
     }
 
-    $preregistro = OrdenPagoModelos::ObtenerPreregistroModelo((int)$_POST['idOrdenPago']);
+    // Inscripción también abre la matrícula de un inscrito sin voucher (porValidar=1)
+    $preregistro = OrdenPagoModelos::ObtenerPreregistroModelo((int)$_POST['idOrdenPago'], !empty($_POST['porValidar']));
 
     if ($preregistro) {
         // Campos calculados para imprimir la Orden de Pago (formato oficial UTO)
@@ -1635,9 +1640,40 @@ function registrarFirmante()
 }
 
 /**
+ * Inscripción: registra el voucher de matrícula de un estudiante que se inscribió sin él
+ * (la orden estaba como "Voucher por validar"). Pide N° de voucher y foto.
+ */
+function registrarVoucherMatriculaPendiente()
+{
+    if (empty($_POST['idOrdenPago'])) {
+        echo json_encode(['success' => false, 'mensaje' => 'El ID de la orden es requerido']);
+        return;
+    }
+    $fotoVoucher = null;
+    if (isset($_FILES['fotoVoucher']) && $_FILES['fotoVoucher']['error'] === UPLOAD_ERR_OK) {
+        if (!in_array($_FILES['fotoVoucher']['type'], ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'], true)) {
+            echo json_encode(['success' => false, 'mensaje' => 'Formato de imagen no permitido. Solo JPG, PNG, GIF o WEBP']);
+            return;
+        }
+        if ($_FILES['fotoVoucher']['size'] > 5 * 1024 * 1024) {
+            echo json_encode(['success' => false, 'mensaje' => 'La imagen es muy grande. Máximo 5MB']);
+            return;
+        }
+        $fotoVoucher = file_get_contents($_FILES['fotoVoucher']['tmp_name']);
+    }
+    $resultado = OrdenPagoModelos::RegistrarVoucherMatriculaPendienteModelo(
+        (int)$_POST['idOrdenPago'],
+        !empty($_POST['numeroVoucher']) ? htmlspecialchars(trim($_POST['numeroVoucher'])) : '',
+        $fotoVoucher
+    );
+    echo json_encode(['success' => $resultado['status'] === 'exitoso', 'mensaje' => $resultado['mensaje']]);
+}
+
+/**
  * Validar el voucher de la matrícula ya cancelada e inscribir formalmente al estudiante
  * (única escritura en estudianteprograma en todo el flujo de preregistro).
  * Se usa desde Inscripción; acepta opcionalmente una foto del voucher (multipart/form-data).
+ * Con matriculaDespues=1 inscribe sin voucher (queda "por validar").
  */
 function validarVoucherMatricula()
 {
@@ -1688,12 +1724,16 @@ function validarVoucherMatricula()
         }
     }
 
+    // "Registrar el voucher después": inscribe sin voucher de matrícula (queda por validar)
+    $matriculaDespues = !empty($_POST['matriculaDespues']);
+
     $resultado = OrdenPagoModelos::ValidarVoucherMatriculaModelo(
         (int)$_POST['idOrdenPago'],
         $numeroVoucher,
         $fechaInscripcion,
-        $fotoVoucher,
-        $planPago
+        $matriculaDespues ? null : $fotoVoucher,
+        $planPago,
+        $matriculaDespues
     );
 
     // Requisitos de matriculación que el estudiante entregó al inscribirse

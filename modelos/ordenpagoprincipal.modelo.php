@@ -248,7 +248,17 @@ class OrdenPagoModelos
      * Si se cobra o no la matrícula lo define el Pre-Registro: una orden de matrícula en
      * Bs. 0 (exonerada) se valida sin voucher; cualquier otra exige N° y foto del voucher.
      */
-    public static function ValidarVoucherMatriculaModelo($idOrdenPago, $numeroVoucher, $fechaInscripcion = null, $fotoVoucher = null, $planPago = null)
+    // Voucher de matrícula que se registra después (Inscripción > "Registrar el voucher después")
+    const VOUCHER_POR_VALIDAR = 'POR VALIDAR';
+    const MOTIVO_MATRICULA_POR_VALIDAR = 'Inscrito sin voucher de matrícula: se registra después en Inscripción';
+
+    /**
+     * $matriculaDespues = true: el estudiante queda inscrito (con su plan, para generar
+     * las órdenes de cuota) aunque no trajo el voucher de matrícula. La matrícula queda
+     * sin pagar (montoPagado 0, voucher "POR VALIDAR") y su orden en EXTRAVIADO ("Voucher
+     * por validar"); el voucher se registra luego con RegistrarVoucherMatriculaPendienteModelo.
+     */
+    public static function ValidarVoucherMatriculaModelo($idOrdenPago, $numeroVoucher, $fechaInscripcion = null, $fotoVoucher = null, $planPago = null, $matriculaDespues = false)
     {
         try {
             $pdo = Conexion::Conectar();
@@ -296,8 +306,20 @@ class OrdenPagoModelos
             // Matrícula exonerada en Pre-Registro (orden de matrícula en Bs. 0): no hay voucher
             $matriculaExonerada = self::MatriculaExoneradaEnOrden($orden);
 
+            if ($matriculaDespues) {
+                if ($matriculaExonerada) {
+                    $matriculaDespues = false; // no hay voucher que esperar
+                } elseif ((int)$orden['PagoCompleto'] === 1) {
+                    $pdo->rollBack();
+                    return ['status' => 'error', 'mensaje' => 'Al contado el voucher paga todo el programa: no se puede dejar para después'];
+                }
+            }
+
             if ($matriculaExonerada) {
                 $numeroVoucher = 'SIN MATRÍCULA';
+                $fotoVoucher = null;
+            } elseif ($matriculaDespues) {
+                $numeroVoucher = self::VOUCHER_POR_VALIDAR;
                 $fotoVoucher = null;
             } else {
                 if (trim((string)$numeroVoucher) === '' || mb_strtoupper(trim((string)$numeroVoucher), 'UTF-8') === 'SIN MATRÍCULA') {
@@ -324,7 +346,8 @@ class OrdenPagoModelos
             $fechaInscripcionFinal = !empty($fechaInscripcion) ? $fechaInscripcion : date('Y-m-d');
 
             $costomatriculaFinal = $orden['CostoMatricula'];
-            $montoPagadoFinal = $orden['MontoFinal'];
+            // Voucher para después: la matrícula se debe (costomatricula) pero no está pagada
+            $montoPagadoFinal = $matriculaDespues ? 0 : $orden['MontoFinal'];
 
             // Al Contado (programa completo): el voucher es el pago del programa y se guarda como
             // su única cuota, ya pagada (más abajo). Sin matrícula, la inscripción queda "SIN
@@ -382,14 +405,27 @@ class OrdenPagoModelos
             $idInscripcion = $pdo->lastInsertId();
 
             // Confirmar la orden de pago y enlazarla con la inscripción recién creada
-            $stmtUpdate = $pdo->prepare(
-                "UPDATE ordenpago
-                 SET Estado = 'CONFIRMADO', FechaConfirmacion = NOW(), idInscripcion = :idInscripcion
-                 WHERE IdOrdenPago = :idOrdenPago"
-            );
-            $stmtUpdate->bindParam(":idInscripcion", $idInscripcion, PDO::PARAM_INT);
-            $stmtUpdate->bindParam(":idOrdenPago", $idOrdenPago, PDO::PARAM_INT);
-            $stmtUpdate->execute();
+            if ($matriculaDespues) {
+                // Inscrito, pero la orden de matrícula sigue sin cobrar: "Voucher por validar"
+                $pdo->prepare(
+                    "UPDATE ordenpago
+                     SET Estado = 'EXTRAVIADO', idInscripcion = :idInscripcion, MotivoExtraviado = :motivo,
+                         FechaExtraviado = NOW(), ResponsableExtraviado = :responsable
+                     WHERE IdOrdenPago = :idOrdenPago"
+                )->execute([
+                    ':idInscripcion' => $idInscripcion, ':motivo' => self::MOTIVO_MATRICULA_POR_VALIDAR,
+                    ':responsable' => self::ResponsableSesion(), ':idOrdenPago' => $idOrdenPago,
+                ]);
+            } else {
+                $stmtUpdate = $pdo->prepare(
+                    "UPDATE ordenpago
+                     SET Estado = 'CONFIRMADO', FechaConfirmacion = NOW(), idInscripcion = :idInscripcion
+                     WHERE IdOrdenPago = :idOrdenPago"
+                );
+                $stmtUpdate->bindParam(":idInscripcion", $idInscripcion, PDO::PARAM_INT);
+                $stmtUpdate->bindParam(":idOrdenPago", $idOrdenPago, PDO::PARAM_INT);
+                $stmtUpdate->execute();
+            }
 
             // El plan de pago del programa (Regular/Contado/Grupal) y su % de descuento se
             // definen en Pre-Registro y quedan DEFINITIVOS en este mismo momento,
@@ -487,7 +523,10 @@ class OrdenPagoModelos
 
             return [
                 'status' => 'exitoso',
-                'mensaje' => 'Voucher validado. El estudiante quedó inscrito formalmente.',
+                'matriculaPorValidar' => $matriculaDespues,
+                'mensaje' => $matriculaDespues
+                    ? 'El estudiante quedó inscrito. El voucher de matrícula queda por validar.'
+                    : 'Voucher validado. El estudiante quedó inscrito formalmente.',
                 'idInscripcion' => $idInscripcion,
                 'estudianteID' => $orden['EstudianteID'],
                 'programaID' => $orden['ProgramaID']
@@ -497,6 +536,75 @@ class OrdenPagoModelos
                 $pdo->rollBack();
             }
             error_log("Error en ValidarVoucherMatriculaModelo: " . $e->getMessage());
+            return ['status' => 'error', 'mensaje' => 'Error en el servidor: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Registra el voucher de matrícula de un estudiante que se inscribió sin él
+     * ("Registrar el voucher después"): la matrícula queda pagada con el monto de su orden
+     * y la orden pasa de EXTRAVIADO ("Voucher por validar") a CONFIRMADO.
+     * @return array ['status' => 'exitoso'|'error', 'mensaje']
+     */
+    public static function RegistrarVoucherMatriculaPendienteModelo($idOrdenPago, $numeroVoucher, $fotoVoucher)
+    {
+        try {
+            $pdo = Conexion::Conectar();
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare(
+                "SELECT * FROM ordenpago
+                 WHERE IdOrdenPago = :id AND Estado = 'EXTRAVIADO' AND idInscripcion IS NOT NULL
+                 AND COALESCE(Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')
+                 FOR UPDATE"
+            );
+            $stmt->execute([':id' => (int)$idOrdenPago]);
+            $orden = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$orden) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'Esta matrícula ya no tiene el voucher por validar (ya se registró o se eliminó la inscripción)'];
+            }
+            $idInscripcion = (int)($orden['idinscripcion'] ?? $orden['idInscripcion'] ?? 0); // la columna es idinscripcion
+            $numeroVoucher = trim((string)$numeroVoucher);
+            if ($numeroVoucher === '') {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'El N° de voucher es requerido'];
+            }
+            if (!VoucherModelo::FormatoVoucherValido($numeroVoucher)) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => VoucherModelo::MENSAJE_FORMATO_VOUCHER];
+            }
+            if (empty($fotoVoucher)) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'La foto del voucher es obligatoria'];
+            }
+            $usadoEn = VoucherModelo::VoucherYaUsadoModelo($numeroVoucher, $pdo);
+            if ($usadoEn !== null) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => VoucherModelo::MensajeVoucherRepetido($numeroVoucher, $usadoEn)];
+            }
+
+            $stmtIns = $pdo->prepare(
+                "UPDATE estudianteprograma
+                 SET nvauchermatricula = :voucher, foto = :foto, montoPagado = :monto
+                 WHERE idInscripcion = :id AND nvauchermatricula = :porValidar"
+            );
+            $stmtIns->bindValue(':voucher', $numeroVoucher, PDO::PARAM_STR);
+            $stmtIns->bindValue(':foto', $fotoVoucher, PDO::PARAM_LOB);
+            $stmtIns->bindValue(':monto', round((float)$orden['MontoFinal'], 2));
+            $stmtIns->bindValue(':id', (int)$idInscripcion, PDO::PARAM_INT);
+            $stmtIns->bindValue(':porValidar', self::VOUCHER_POR_VALIDAR, PDO::PARAM_STR);
+            $stmtIns->execute();
+            if ($stmtIns->rowCount() !== 1) {
+                $pdo->rollBack();
+                return ['status' => 'error', 'mensaje' => 'La inscripción ya no tiene la matrícula por validar'];
+            }
+            $pdo->prepare("UPDATE ordenpago SET Estado = 'CONFIRMADO', FechaConfirmacion = NOW() WHERE IdOrdenPago = :id")
+                ->execute([':id' => (int)$idOrdenPago]);
+            $pdo->commit();
+            return ['status' => 'exitoso', 'mensaje' => 'Voucher de matrícula registrado.', 'idInscripcion' => $idInscripcion];
+        } catch (PDOException $e) {
+            if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
+            error_log("Error en RegistrarVoucherMatriculaPendienteModelo: " . $e->getMessage());
             return ['status' => 'error', 'mensaje' => 'Error en el servidor: ' . $e->getMessage()];
         }
     }
@@ -1190,6 +1298,7 @@ class OrdenPagoModelos
                     op.PagoCompleto as pagoCompleto,
                     op.Observaciones,
                     op.FechaGeneracion,
+                    (op.Estado = 'EXTRAVIADO') AS PorValidar,
                     e.Nombre,
                     e.Apaterno,
                     e.Amaterno,
@@ -1199,8 +1308,12 @@ class OrdenPagoModelos
                 FROM ordenpago op
                 INNER JOIN estudiante e ON op.EstudianteID = e.EstudianteID
                 INNER JOIN programa p ON op.ProgramaID = p.ProgramaID
-                WHERE op.Estado = 'PENDIENTE'
-                AND op.idInscripcion IS NULL
+                WHERE (
+                    (op.Estado = 'PENDIENTE' AND op.idInscripcion IS NULL)
+                    -- Inscritos sin voucher de matrícula (Registrar el voucher después)
+                    OR (op.Estado = 'EXTRAVIADO' AND op.idInscripcion IS NOT NULL
+                        AND COALESCE(op.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO'))
+                )
                 AND (
                     e.Ci LIKE :like1
                     OR e.Nombre LIKE :like2
@@ -1229,7 +1342,8 @@ class OrdenPagoModelos
      * @param int $idOrdenPago
      * @return array|null
      */
-    public static function ObtenerPreregistroModelo($idOrdenPago)
+    // $incluirPorValidar: también la orden de matrícula de un inscrito sin voucher (Inscripción)
+    public static function ObtenerPreregistroModelo($idOrdenPago, $incluirPorValidar = false)
     {
         try {
             $stmt = Conexion::Conectar()->prepare(
@@ -1299,9 +1413,12 @@ class OrdenPagoModelos
                        AND pc.Principal = 1 AND pc.Estado = 1
                      LIMIT 1)
                 )
-                WHERE op.IdOrdenPago = :idOrdenPago AND op.Estado = 'PENDIENTE'"
+                WHERE op.IdOrdenPago = :idOrdenPago AND (op.Estado = 'PENDIENTE'
+                    OR (:porValidar = 1 AND op.Estado = 'EXTRAVIADO' AND op.idInscripcion IS NOT NULL
+                        AND COALESCE(op.Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')))"
             );
             $stmt->bindParam(":idOrdenPago", $idOrdenPago, PDO::PARAM_INT);
+            $stmt->bindValue(":porValidar", $incluirPorValidar ? 1 : 0, PDO::PARAM_INT);
             $stmt->execute();
             $fila = $stmt->fetch(PDO::FETCH_ASSOC);
             return $fila ?: null;

@@ -100,6 +100,11 @@ class InscripcionModuloControladores
             // En la fila solo va la etiqueta del estado (y el grupo si es Plan Grupal);
             // modalidad y monto quedan al pasar el mouse y en "Detalles" (pedido de Luis, 2026-12-01)
             $celdaPago = $estadoPago;
+            // Inscrito sin voucher de matrícula: se registra en Inscripción (buscándolo)
+            if (($estudiante['nvauchermatricula'] ?? '') === 'POR VALIDAR') {
+                $celdaPago .= '<br><span class="badge badge-warning mt-1" style="font-size: 10px;" title="Registre el voucher en Inscripción, buscando al estudiante">'
+                    . '<i class="fa fa-clock"></i> MATRÍCULA POR VALIDAR</span>';
+            }
             if (!empty($estudiante['CodigoGrupo'])) {
                 $celdaPago .= '<br><span class="badge badge-light mt-1" style="font-size: 10px;" title="Plan grupal"><i class="fa fa-users"></i> '
                     . htmlspecialchars($estudiante['CodigoGrupo']) . '</span>';
