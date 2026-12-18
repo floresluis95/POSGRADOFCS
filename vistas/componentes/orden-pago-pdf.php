@@ -67,7 +67,8 @@ try {
     $esCertificado = $orden['Observaciones'] === 'CERTIFICADO';
 
     $nombreCompleto = trim($orden['Apaterno'] . ' ' . $orden['Amaterno'] . ' ' . $orden['Nombre']);
-    $ciCompleto = trim($orden['Ci'] . (!empty($orden['Complemento']) ? '-' . $orden['Complemento'] : '') . ' ' . $orden['Exp']);
+    // El complemento igual al expedido no se repite ("7410123-OR OR")
+    $ciCompleto = trim($orden['Ci'] . (!empty($orden['Complemento']) && $orden['Complemento'] !== $orden['Exp'] ? '-' . $orden['Complemento'] : '') . ' ' . $orden['Exp']);
 
     // Monto: las órdenes de matrícula/preregistro guardan el monto en MontoFinal;
     // las de cuota del programa lo guardan en MontoTotal (MontoFinal les queda en 0).
@@ -158,8 +159,10 @@ try {
         'montoLiteral' => numeroALetrasOrdenPagoOficial($monto),
         'version' => $version,
         'numeroTramite' => $numeroCuentaDeposito,
-        'nombreFactura' => !empty($orden['NombreFactura']) ? $orden['NombreFactura'] : $nombreCompleto,
-        'nitCiFactura' => !empty($orden['NitCiFactura']) ? $orden['NitCiFactura'] : $ciCompleto,
+        // Factura: vacía a propósito ('') sale en blanco; las órdenes antiguas sin el dato
+        // (NULL) siguen saliendo con los datos del estudiante
+        'nombreFactura' => $orden['NombreFactura'] !== null ? $orden['NombreFactura'] : $nombreCompleto,
+        'nitCiFactura' => $orden['NitCiFactura'] !== null ? $orden['NitCiFactura'] : $ciCompleto,
         // El N° de cuenta de "APORTES EXTRAORDINARIOS" (Banco Unión) es la cuenta oficial
         // fija de la UTO: nunca cambia según el programa o la cuenta que se haya elegido
         // para "Cuenta auxiliar". Es el mismo valor fijo que usa el administrador al

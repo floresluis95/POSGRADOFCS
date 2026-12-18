@@ -3,6 +3,14 @@ require_once __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/certificado.modelo.php';
 require_once __DIR__ . '/voucher.modelo.php'; // voucher único en todo el sistema
 
+// Complemento del C.I. sin el expedido (OR, LP...): escrito ahí, el carnet salía doble.
+// Misma regla que EstudiantesModelos::ComplementoLimpio.
+function EstudianteComplementoLimpio($texto)
+{
+    $c = mb_strtoupper(mb_substr(trim((string)$texto), 0, 5), 'UTF-8');
+    return in_array($c, ['LP', 'CB', 'SC', 'OR', 'PT', 'CH', 'TJ', 'BN', 'BE', 'PD'], true) ? '' : $c;
+}
+
 /**
  * Carga masiva desde Excel de los estudiantes de un programa que ya terminó (para emitir sus
  * certificados sin inscribirlos uno por uno). Acordado con Luis (2026-11-11):
@@ -227,7 +235,7 @@ class CargaMasivaModelo
             }
 
             $plan['estudiante'] = [
-                'Ci' => (int) $ci, 'Complemento' => mb_substr($txt('complemento', 5), 0, 5), 'Exp' => $exp,
+                'Ci' => (int) $ci, 'Complemento' => EstudianteComplementoLimpio($txt('complemento', 5)), 'Exp' => $exp,
                 'Nombre' => $nombre, 'Apaterno' => $apaterno, 'Amaterno' => $amaterno,
                 'FechaNacimiento' => $fechaNac, 'Edad' => $fechaNac ? (int) date_diff(date_create($fechaNac), date_create('today'))->y : 0,
                 'Correo' => $correo !== '' ? $correo : null, 'IdProfesion' => $profesion,

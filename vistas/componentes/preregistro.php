@@ -976,12 +976,12 @@ kt-aside--fixed kt-page--loading">
               <i class="flaticon2-information"></i> Estos datos se usarán para la factura de la orden de pago. El resto de los datos (estudiante, programa y monto) se completan automáticamente.
             </small>
             <div class="form-group">
-              <label class="font-weight-bold">Nombre para Factura <span class="text-danger">*</span></label>
-              <input type="text" class="form-control" name="nombreFactura" id="generarNombreFactura" required>
+              <label class="font-weight-bold">Nombre para Factura</label>
+              <input type="text" class="form-control" name="nombreFactura" id="generarNombreFactura" placeholder="Vacío = sale en blanco">
             </div>
             <div class="form-group">
-              <label class="font-weight-bold">NIT o C.I. <span class="text-danger">*</span></label>
-              <input type="text" class="form-control" name="nitCiFactura" id="generarNitCiFactura" required>
+              <label class="font-weight-bold">NIT o C.I.</label>
+              <input type="text" class="form-control" name="nitCiFactura" id="generarNitCiFactura" placeholder="Vacío = sale en blanco">
             </div>
             <div class="form-group">
               <label class="font-weight-bold">Responsable de la Firma</label>
@@ -2396,8 +2396,9 @@ function iniciarPreregistro() {
                 if (resp.success) {
                     const p = resp.preregistro;
                     $('#generarIdOrdenPago').val(p.IdOrdenPago);
-                    $('#generarNombreFactura').val(p.NombreFactura || (p.Apaterno + ' ' + p.Amaterno + ' ' + p.Nombre).trim());
-                    $('#generarNitCiFactura').val(p.NitCiFactura || p.CiCompleto);
+                    // Vacío a propósito ('') se respeta; sin dato (null) se proponen los del estudiante
+                    $('#generarNombreFactura').val(p.NombreFactura != null ? p.NombreFactura : (p.Apaterno + ' ' + p.Amaterno + ' ' + p.Nombre).trim());
+                    $('#generarNitCiFactura').val(p.NitCiFactura != null ? p.NitCiFactura : p.CiCompleto);
                     cargarOpcionesFirmantePreregistro(p.Firma || '');
 
                     $('#generarApaterno').val(p.Apaterno || '');

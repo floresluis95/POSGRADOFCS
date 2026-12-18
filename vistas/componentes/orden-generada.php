@@ -45,7 +45,7 @@ if (!$orden) {
 
 // Preparar CI completo
 $ciCompleto = $orden['Ci'];
-if (!empty($orden['Complemento'])) $ciCompleto .= '-' . $orden['Complemento'];
+if (!empty($orden['Complemento']) && $orden['Complemento'] !== $orden['Exp']) $ciCompleto .= '-' . $orden['Complemento']; // sin repetir el expedido
 $ciCompleto .= ' ' . $orden['Exp'];
 
 // Función para convertir número a letras

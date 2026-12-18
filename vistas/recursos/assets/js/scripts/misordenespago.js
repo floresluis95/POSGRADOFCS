@@ -312,10 +312,7 @@
             preConfirm: function () {
                 var nombre = ($('#mop_nombre_factura').val() || '').trim();
                 var nit = ($('#mop_nit_factura').val() || '').trim();
-                if (!nombre || !nit) {
-                    Swal.showValidationMessage('Escriba el nombre y el NIT / C.I. de la factura');
-                    return false;
-                }
+                // Pueden ir vacíos: la orden los imprime en blanco
                 return { cantidad: $('#cantidad_cuotas').val() || 1, nombreFactura: nombre, nitCiFactura: nit };
             },
             cancelButtonText: 'Cancelar',

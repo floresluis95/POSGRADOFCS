@@ -293,11 +293,11 @@ $(document).ready(function() {
                         // Factura a la vista (antes plegada): viene con los datos del estudiante y
                         // se puede poner a nombre de otra persona o empresa
                         '<div class="col-md-6 form-group">' +
-                            '<label class="gp-label" for="opNombreFactura">Factura a nombre de <span class="gp-req">*</span></label>' +
+                            '<label class="gp-label" for="opNombreFactura">Factura a nombre de</label>' +
                             '<input type="text" class="form-control" id="opNombreFactura" maxlength="200" placeholder="Nombre o razón social" value="' + esc(opContexto.estudianteNombre || '') + '">' +
                         '</div>' +
                         '<div class="col-md-6 form-group">' +
-                            '<label class="gp-label" for="opNitCiFactura">NIT / C.I. <span class="gp-req">*</span></label>' +
+                            '<label class="gp-label" for="opNitCiFactura">NIT / C.I.</label>' +
                             '<input type="text" class="form-control" id="opNitCiFactura" maxlength="50" placeholder="NIT o C.I." value="' + esc(opContexto.estudianteCi || '') + '">' +
                         '</div>' +
                     '</div>' +
@@ -599,11 +599,7 @@ $(document).ready(function() {
             Swal.fire({ icon: 'warning', title: 'Atención', text: 'Ingrese un monto válido para la cuota' });
             return;
         }
-        if (!nombreFactura || !nitCiFactura) {
-            Swal.fire({ type: 'warning', title: 'Atención', text: 'Escriba a nombre de quién sale la factura y su NIT / C.I.' });
-            $(!nombreFactura ? '#opNombreFactura' : '#opNitCiFactura').trigger('focus');
-            return;
-        }
+        // Nombre y NIT / C.I. de la factura pueden ir vacíos: la orden los imprime en blanco
         if (!fechaOrden || fechaOrden > fechaHoy()) {
             Swal.fire({ icon: 'warning', title: 'Atención', text: 'Ingrese una fecha de orden válida (no puede ser posterior a hoy)' });
             return;
@@ -1010,7 +1006,8 @@ $(document).ready(function() {
                 const est = (resp && resp.success && resp.estudiante) ? resp.estudiante : {};
 
                 let ciCompleto = est.Ci || '';
-                if (est.Complemento) ciCompleto += '-' + est.Complemento;
+                // El complemento igual al expedido no se repite ("7410123-OR OR")
+                if (est.Complemento && est.Complemento !== est.Exp) ciCompleto += '-' + est.Complemento;
                 if (est.Exp) ciCompleto += ' ' + est.Exp;
 
                 const montoTotal = parseFloat(params.montoTotal) || 0;

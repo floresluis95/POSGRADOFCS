@@ -148,11 +148,11 @@ $(document).ready(function() {
                         '<div class="cl-paso-titulo"><span class="cl-paso-num">4</span> Factura</div>' +
                         '<div class="row">' +
                             '<div class="col-md-7 form-group">' +
-                                '<label class="gp-label" for="clNombreFactura">Factura a nombre de <span class="gp-req">*</span></label>' +
+                                '<label class="gp-label" for="clNombreFactura">Factura a nombre de</label>' +
                                 '<input type="text" class="form-control" id="clNombreFactura" maxlength="200" placeholder="Nombre o razón social" value="' + escapar(clContexto.estudianteNombre) + '">' +
                             '</div>' +
                             '<div class="col-md-5 form-group">' +
-                                '<label class="gp-label" for="clNitCiFactura">NIT / C.I. <span class="gp-req">*</span></label>' +
+                                '<label class="gp-label" for="clNitCiFactura">NIT / C.I.</label>' +
                                 '<input type="text" class="form-control" id="clNitCiFactura" maxlength="50" placeholder="NIT o C.I." value="' + escapar(clContexto.estudianteCi) + '">' +
                             '</div>' +
                         '</div>' +
@@ -344,8 +344,7 @@ $(document).ready(function() {
         const faltan = [];
         if (!monto || monto <= 0) faltan.push('el monto');
         if (!firma) faltan.push('el responsable de la firma');
-        if (!($('#clNombreFactura').val() || '').trim()) faltan.push('a nombre de quién sale la factura');
-        if (!($('#clNitCiFactura').val() || '').trim()) faltan.push('el NIT / C.I. de la factura');
+        // Nombre y NIT / C.I. de la factura pueden ir vacíos: la orden los imprime en blanco
         if (!fechaOrden || fechaOrden > fechaHoyMas(0)) faltan.push('una fecha de orden válida (no posterior a hoy)');
         if (faltan.length) {
             Swal.fire({ type: 'warning', title: 'Faltan datos', text: 'Complete ' + faltan.join(', ') + '.' });

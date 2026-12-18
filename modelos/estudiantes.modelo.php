@@ -183,8 +183,22 @@ class EstudiantesModelos
    /**
     * @return string 'exitoso', o el motivo por el que no se guardó (C.I./correo repetido)
     */
+    // Códigos de expedido (departamentos): nunca son un complemento del C.I.
+    const CODIGOS_EXPEDIDO = ['LP', 'CB', 'SC', 'OR', 'PT', 'CH', 'TJ', 'BN', 'BE', 'PD'];
+
+    /**
+     * Complemento del C.I. sin el expedido: si se escribió el departamento (OR, LP...) en
+     * el complemento, el carnet salía doble ("7410123-OR OR"). Ese texto se descarta.
+     */
+    public static function ComplementoLimpio($complemento)
+    {
+        $c = mb_strtoupper(trim((string)$complemento), 'UTF-8');
+        return in_array($c, self::CODIGOS_EXPEDIDO, true) ? '' : $c;
+    }
+
    public static function RegistrarEstudianteModelo($DatosEstudiante)
 {
+    $DatosEstudiante['Complemento'] = self::ComplementoLimpio($DatosEstudiante['Complemento'] ?? '');
     $motivo = self::MotivoDatoRepetidoModelo($DatosEstudiante['Ci'], $DatosEstudiante['Correo']);
     if ($motivo !== null) {
         return $motivo;
@@ -274,6 +288,7 @@ class EstudiantesModelos
     /** @return string 'exitoso', o el motivo por el que no se guardó (correo de otro estudiante) */
     public static function ActualizarEstudianteModelo($EstudianteID, $DatosEstudiante)
     {
+        $DatosEstudiante['Complemento'] = self::ComplementoLimpio($DatosEstudiante['Complemento'] ?? '');
         $motivo = self::MotivoDatoRepetidoModelo(null, $DatosEstudiante['Correo'], $EstudianteID);
         if ($motivo !== null) {
             return $motivo;

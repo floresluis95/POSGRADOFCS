@@ -1377,7 +1377,8 @@ function obtenerPreregistro()
     if ($preregistro) {
         // Campos calculados para imprimir la Orden de Pago (formato oficial UTO)
         $preregistro['CiCompleto'] = trim(
-            $preregistro['Ci'] . (!empty($preregistro['Complemento']) ? '-' . $preregistro['Complemento'] : '') .
+            // (el complemento igual al expedido no se repite: "7410123-OR OR")
+            $preregistro['Ci'] . (!empty($preregistro['Complemento']) && $preregistro['Complemento'] !== $preregistro['Exp'] ? '-' . $preregistro['Complemento'] : '') .
             ' ' . $preregistro['Exp']
         );
         $preregistro['MontoLiteral'] = numeroALetrasOrdenPago((float)$preregistro['MontoFinal']);
@@ -2022,15 +2023,10 @@ function miCuota($generar)
         $autoridades = AutoridadModelo::ListarModelo();
         $firma = !empty($autoridades['COORDINADOR']['Nombre']) ? mb_strtoupper(trim($autoridades['COORDINADOR']['Nombre']), 'UTF-8') : '';
         // Factura: a nombre de quien el estudiante escriba (otra persona o una empresa);
-        // vacío = sus propios datos, como antes. Texto tal cual: la orden lo escapa al imprimir.
+        // la ventana ya viene llena con sus datos; si la vacía, la orden sale en blanco.
+        // Texto tal cual: la orden lo escapa al imprimir.
         $nombreFactura = preg_replace('/\s+/u', ' ', trim((string)($_POST['nombreFactura'] ?? '')));
         $nitCi = preg_replace('/\s+/u', '', trim((string)($_POST['nitCiFactura'] ?? '')));
-        if ($nombreFactura === '') {
-            $nombreFactura = trim($insc['Apaterno'] . ' ' . $insc['Amaterno'] . ' ' . $insc['Nombre']);
-        }
-        if ($nitCi === '') {
-            $nitCi = $insc['Ci'] . (!empty($insc['Complemento']) ? '-' . $insc['Complemento'] : '');
-        }
         $nombreFactura = mb_substr(mb_strtoupper($nombreFactura, 'UTF-8'), 0, 200);
         $nitCi = mb_substr(mb_strtoupper($nitCi, 'UTF-8'), 0, 50);
 
@@ -2136,7 +2132,7 @@ function listarOrdenesGeneradas()
 
     $resultado = array_map(function ($o) {
         $fila = datosOrdenParaLista($o);
-        $ci = trim($o['Ci'] . ($o['Complemento'] ? '-' . $o['Complemento'] : '') . ' ' . ($o['Exp'] ?? ''));
+        $ci = trim($o['Ci'] . ($o['Complemento'] && $o['Complemento'] !== ($o['Exp'] ?? '') ? '-' . $o['Complemento'] : '') . ' ' . ($o['Exp'] ?? ''));
         $fila['estudiante'] = trim($o['Apaterno'] . ' ' . $o['Amaterno'] . ' ' . $o['Nombre']);
         $fila['ci'] = $ci;
         // C.I. tal como se guarda (sin complemento ni expedición): con este llega

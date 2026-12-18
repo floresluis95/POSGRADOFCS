@@ -740,7 +740,8 @@ function generarPDFOrdenPago() {
         responsable: responsable
     });
 
-    if (!version || !numeroTramite || !nombreFactura || !nitCiFactura || !responsable) {
+    // Nombre y NIT / C.I. de la factura pueden ir vacíos (la orden los imprime en blanco)
+    if (!version || !numeroTramite || !responsable) {
         console.warn('Campos incompletos detectados');
         swal({
             title: 'Campos incompletos',
