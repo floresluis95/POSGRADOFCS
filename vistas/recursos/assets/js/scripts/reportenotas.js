@@ -225,6 +225,13 @@ $(document).ready(function() {
                                    '&programaID=' + encodeURIComponent(modulo.ProgramaId || programaID) + '" ' +
                                    'title="Lista de asistencia (PDF)">' +
                                    '<i class="fas fa-clipboard-list"></i> Asistencia' +
+                                   '</a>' +
+                                   // Planilla de calificaciones en blanco, en Word, para que el docente la llene a mano
+                                   '<a class="btn btn-outline-primary btn-sm" ' +
+                                   'href="vistas/componentes/generar-planilla-blanco-word.php?moduloID=' + encodeURIComponent(modulo.Idmodulo) +
+                                   '&programaID=' + encodeURIComponent(modulo.ProgramaId || programaID) + '" ' +
+                                   'title="Planilla de calificaciones en blanco (Word) para llenar a mano">' +
+                                   '<i class="fas fa-file-word"></i> En blanco' +
                                    '</a>';
 
                         // Acciones en cuadrícula de 2 x 2 (Resetear, solo ADM, ocupa la fila de abajo)

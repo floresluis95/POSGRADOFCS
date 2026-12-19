@@ -229,7 +229,7 @@ $csrf_token = bin2hex(random_bytes(32));
     white-space: nowrap;
     border-radius: 6px;
 }
-.rnt-acciones .btn:nth-child(5) { grid-column: 1 / -1; } /* Resetear (ADM): fila completa */
+.rnt-acciones .btn:last-child:nth-child(odd) { grid-column: 1 / -1; } /* el último botón suelto ocupa la fila completa */
 
 /* Resumen de auditoría (lo arma reportenotas.js) */
 .rnt-resumen {
