@@ -1342,7 +1342,8 @@ class CalificacionModelo
                 "SELECT m.Idmodulo, m.nombremodulo AS NombreModulo, c.Nota
                  FROM modulos m
                  LEFT JOIN calificacion c ON c.Idmodulo = m.Idmodulo AND c.EstudianteID = :estudianteID
-                 WHERE m.ProgramaId = :programaID AND m.estadomodulo != 'INACTIVO'
+                 WHERE m.ProgramaId = :programaID
+                   AND (m.estadomodulo != 'INACTIVO' OR c.Nota IS NOT NULL) -- con nota, sale siempre
                  ORDER BY m.Idmodulo"
             );
             $stmt->execute([':estudianteID' => $estudianteID, ':programaID' => $programaID]);

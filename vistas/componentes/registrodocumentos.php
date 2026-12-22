@@ -835,9 +835,12 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
         // "Emitir certificado": con un estudiante elegido, cada enlace lo lleva a la pantalla del
         // certificado (allí se busca solo y se abre "Nuevo certificado"); sin estudiante, va vacía
         function enlacesEmitir(insc) {
+            // Los certificados se emiten solo a inscritos activos: con un abandono la pantalla
+            // del certificado no lo encontraría, así que va vacía (la Situación académica sí sale)
+            var paraCertificado = insc && !insc.abandono ? insc : null;
             $('[data-pagina-certificado]').each(function() {
                 var pagina = $(this).attr('data-pagina-certificado');
-                $(this).attr('href', insc
+                $(this).attr('href', paraCertificado
                     ? pagina + '?ci=' + encodeURIComponent(insc.ci) + '&inscripcion=' + insc.estudianteID + '-' + insc.programaID + '&nuevo=1'
                     : pagina);
             });
@@ -885,7 +888,9 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
             $.ajax({
                 url: 'ajax/certificado.ajax.php',
                 method: 'POST',
-                data: { accion: 'buscarEstudiantes', termino: termino },
+                // También los marcados como abandono (cursaron hasta cierto módulo): su Situación
+                // académica y sus documentos se consultan aquí, aunque ya no se les emitan certificados
+                data: { accion: 'buscarEstudiantes', termino: termino, incluirAbandono: 1 },
                 dataType: 'json',
                 success: function(data) {
                     if (!data.success) {
@@ -906,8 +911,9 @@ require_once 'modelos/certificado.modelo.php'; // tipos de certificado del filtr
                         $('<option></option>')
                             .val(insc.EstudianteID + '-' + insc.ProgramaID)
                             .data('insc', { estudianteID: insc.EstudianteID, programaID: insc.ProgramaID, nombre: nombre, ci: ci,
-                                programa: insc.NombrePrograma, grado: insc.GradoLegible || insc.GradoAcademico })
-                            .text(nombre + ' · C.I. ' + ci + ' · ' + insc.NombrePrograma)
+                                programa: insc.NombrePrograma, grado: insc.GradoLegible || insc.GradoAcademico,
+                                abandono: insc.EstadoInscripcion === 'ABANDONO' })
+                            .text(nombre + ' · C.I. ' + ci + ' · ' + insc.NombrePrograma + (insc.EstadoInscripcion === 'ABANDONO' ? ' · ABANDONO' : ''))
                             .appendTo($select);
                     });
 
