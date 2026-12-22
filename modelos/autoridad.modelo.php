@@ -67,6 +67,7 @@ class AutoridadModelo
         if (empty($autoridades[$cargo]['Nombre'])) {
             return '................................................';
         }
-        return trim($autoridades[$cargo]['Titulo'] . ' ' . $autoridades[$cargo]['Nombre']);
+        // Nombre en MAYÚSCULAS aunque venga de un registro antiguo: "MSc. Ing. CARLOS ANTEZANA GARCÍA"
+        return trim($autoridades[$cargo]['Titulo'] . ' ' . mb_strtoupper($autoridades[$cargo]['Nombre'], 'UTF-8'));
     }
 }

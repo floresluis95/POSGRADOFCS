@@ -204,7 +204,7 @@ include __DIR__ . '/modulos/certificado-encabezado.php';
                 '<div class="fila-tribunal">' +
                     '<input type="text" class="form-control input-rol-tribunal" placeholder="Rol (Ej: Presidente, Tribunal)" style="max-width:220px;">' +
                     '<div class="caja-docente-tribunal"><select class="form-control select-docente-tribunal"></select></div>' +
-                    '<input type="text" class="form-control input-nombre-tribunal" placeholder="Nombre completo">' +
+                    '<input type="text" class="form-control input-nombre-tribunal" data-nombre-persona placeholder="Nombre completo">' +
                     '<button type="button" class="btn-quitar-miembro" title="Quitar"><i class="fas fa-times"></i></button>' +
                 '</div>'
             );
@@ -534,7 +534,7 @@ include __DIR__ . '/modulos/certificado-encabezado.php';
             var tribunal = [];
             $('#contenedor-tribunal .fila-tribunal').each(function() {
                 var rol = $(this).find('.input-rol-tribunal').val().trim();
-                var nombreMiembro = $(this).find('.input-nombre-tribunal').val().trim();
+                var nombreMiembro = Certificado.nombrePersona($(this).find('.input-nombre-tribunal').val());
                 if (nombreMiembro) {
                     tribunal.push((rol ? rol + ': ' : '') + nombreMiembro);
                 }

@@ -40,8 +40,9 @@ if ($vaucher === false) {
     die('Error: El N° de voucher solo puede tener letras y números (y un guion entre las dos partes)');
 }
 $fecha = $_POST['fecha'] ?? '';
-$coordinador = $_POST['coordinador'] ?? '';
-$director = $_POST['director'] ?? '';
+// Firmas: nombres en MAYÚSCULAS (el grado académico "MSc. Ing.", como se escribió)
+$coordinador = CertificadoModelo::NombrePersona($_POST['coordinador'] ?? '');
+$director = CertificadoModelo::NombrePersona($_POST['director'] ?? '');
 
 if (empty($nombre) || empty($titulo) || empty($vaucher) || empty($fecha)) {
     die('Error: Faltan datos requeridos para generar la carta');

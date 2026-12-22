@@ -94,7 +94,7 @@ $ajustes = [
                                             </div>
                                             <div class="col-md-12 form-group">
                                                 <label for="input-dirigido">Dirigido a<span class="cert-requerido">*</span></label>
-                                                <input type="text" class="form-control" id="input-dirigido" list="lista-destinatarios" maxlength="90" autocomplete="off">
+                                                <input type="text" class="form-control" id="input-dirigido" data-nombre-persona list="lista-destinatarios" maxlength="90" autocomplete="off">
                                                 <datalist id="lista-destinatarios">
                                                     <?php foreach ($destinatarios as $d): ?>
                                                     <option value="<?php echo htmlspecialchars($d['nombre'], ENT_QUOTES); ?>" data-cargo="<?php echo htmlspecialchars($d['cargo'], ENT_QUOTES); ?>"></option>
@@ -107,7 +107,7 @@ $ajustes = [
                                             </div>
                                             <div class="col-md-12 form-group">
                                                 <label for="input-nombre">Nombre y apellidos<span class="cert-requerido">*</span></label>
-                                                <input type="text" class="form-control" id="input-nombre" maxlength="120">
+                                                <input type="text" class="form-control" id="input-nombre" data-nombre-persona maxlength="120">
                                             </div>
                                             <div class="col-md-6 form-group">
                                                 <label for="input-ci">Cédula de identidad</label>
@@ -284,9 +284,9 @@ $ajustes = [
             var $opt = $('#select-inscripcion').find('option:selected');
             var limpio = function(sel) { return String($(sel).val() || '').trim().replace(/\s+/g, ' '); };
             var fecha = $('#input-fecha').val();
-            var dirigido = limpio('#input-dirigido');
+            var dirigido = Certificado.nombrePersona($('#input-dirigido').val());
             var cargo = limpio('#input-cargo');
-            var nombre = limpio('#input-nombre');
+            var nombre = Certificado.nombrePersona($('#input-nombre').val());
             var descripcion = limpio('#input-descripcion');
             var vaucher = limpio('#input-vaucher');
             var monto = limpio('#input-monto');

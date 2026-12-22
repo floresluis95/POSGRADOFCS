@@ -44,7 +44,8 @@ if ($vaucher === false) {
 }
 // Siempre en MAYÚSCULAS, igual que se guarda en trabajogrado
 $titulo = CertificadoModelo::NormalizarTitulo($_POST['titulo'] ?? '');
-$tribunalRaw = $_POST['tribunal'] ?? '';
+// Nombres del tribunal en MAYÚSCULAS (el grado académico, como se escribió)
+$tribunalRaw = CertificadoModelo::NormalizarTribunal($_POST['tribunal'] ?? '');
 $entrega = $_POST['entrega'] ?? '';
 $horaEntrega = $_POST['horaEntrega'] ?? '';
 $calificacion = $_POST['calificacion'] ?? '';
@@ -193,8 +194,8 @@ if (!empty($entrega) && ($t = strtotime($entrega))) {
 }
 
 // Tribunal: cada miembro llega como "Rol: Nombre". Presidente a la izquierda,
-// secretario a la derecha y vocal al centro; el nombre se escribe tal como se
-// registró y el cargo, en mayúsculas, debajo. Si hay más miembros, van debajo del
+// secretario a la derecha y vocal al centro; el nombre va en MAYÚSCULAS (ya
+// normalizado arriba) y el cargo, en mayúsculas, debajo. Si hay más miembros, van debajo del
 // vocal, centrados.
 $espaciosTribunal = ['PRESIDENTE' => null, 'SECRETARIO' => null, 'VOCAL' => null];
 $otrosTribunal = [];

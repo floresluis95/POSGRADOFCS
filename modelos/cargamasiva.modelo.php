@@ -317,7 +317,7 @@ class CargaMasivaModelo
         $titulo = CertificadoModelo::NormalizarTitulo($f['titulo'] ?? '');
         $tribunal = [];
         foreach (['presidente' => 'PRESIDENTE', 'tribunal1' => 'TRIBUNAL', 'tribunal2' => 'TRIBUNAL', 'secretaria' => 'SECRETARIA'] as $clave => $rol) {
-            $miembro = trim(preg_replace('/\s+/u', ' ', (string) ($f[$clave] ?? '')));
+            $miembro = CertificadoModelo::NombrePersona($f[$clave] ?? ''); // en MAYÚSCULAS, como en los certificados
             if ($miembro !== '') $tribunal[] = [$rol, mb_substr($miembro, 0, 150)];
         }
         $otrosTesis = trim(($f['fechaEntrega'] ?? '') . ($f['fechaAprobacion'] ?? '') . ($f['calificacionTesis'] ?? '')) !== '' || $tribunal;

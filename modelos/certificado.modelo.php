@@ -106,6 +106,66 @@ class CertificadoModelo
     }
 
     /**
+     * Nombre de una persona (estudiante, docente, tribunal, coordinador, director,
+     * destinatario...) tal como va en los certificados: en MAYÚSCULAS y sin espacios
+     * de más. El grado académico del inicio ("MSc. Ing.", "Esp. Lic.", "Ph.D.": las
+     * palabras que terminan en punto) se deja como se escribió.
+     *   "msc. ing. carlos antezana garcía" → "msc. ing. CARLOS ANTEZANA GARCÍA"
+     *   "MSc. Ing. Carlos Antezana García" → "MSc. Ing. CARLOS ANTEZANA GARCÍA"
+     */
+    public static function NombrePersona($texto)
+    {
+        $texto = trim(preg_replace('/\s+/u', ' ', (string)$texto));
+        if (!preg_match('/^((?:[^\s.]*\.)+(?:\s+|$))*(.*)$/u', $texto, $m)) {
+            return mb_strtoupper($texto, 'UTF-8');
+        }
+        $grado = substr($texto, 0, strlen($texto) - strlen($m[2]));
+        return trim($grado . mb_strtoupper($m[2], 'UTF-8'));
+    }
+
+    /** ¿El nombre ya está como debe ir en un certificado (ver NombrePersona)? */
+    public static function NombreEnMayusculas($texto)
+    {
+        return trim((string)$texto) === self::NombrePersona($texto);
+    }
+
+    /**
+     * Tribunal guardado como "Rol: Nombre|Rol: Nombre": rol y nombre en MAYÚSCULAS
+     * (el grado académico del nombre queda como se escribió).
+     */
+    public static function NormalizarTribunal($tribunal)
+    {
+        $miembros = [];
+        foreach (explode('|', (string)$tribunal) as $miembro) {
+            $partes = explode(':', $miembro, 2);
+            $persona = self::NombrePersona(end($partes));
+            if ($persona === '') {
+                continue;
+            }
+            $rol = count($partes) === 2 ? mb_strtoupper(trim(preg_replace('/\s+/u', ' ', $partes[0])), 'UTF-8') : '';
+            $miembros[] = ($rol !== '' ? $rol . ': ' : '') . $persona;
+        }
+        return implode('|', $miembros);
+    }
+
+    /** Campos de los datos guardados de un certificado que son nombres de personas */
+    const CAMPOS_NOMBRE_PERSONA = ['nombre', 'coordinador', 'director', 'dirigido'];
+
+    /** Pasa a MAYÚSCULAS los nombres de personas de los datos de un certificado. */
+    public static function NormalizarNombresDatos(array $datos)
+    {
+        foreach (self::CAMPOS_NOMBRE_PERSONA as $campo) {
+            if (isset($datos[$campo]) && is_scalar($datos[$campo])) {
+                $datos[$campo] = self::NombrePersona($datos[$campo]);
+            }
+        }
+        if (isset($datos['tribunal']) && is_scalar($datos['tribunal'])) {
+            $datos['tribunal'] = self::NormalizarTribunal($datos['tribunal']);
+        }
+        return $datos;
+    }
+
+    /**
      * Guardar SOLO el título (crea el trabajo de grado si aún no existe, sin
      * tocar tribunal, calificación ni fechas). Lo usan "Guardar título" de la
      * Aprobación Programa de Posgrado y el Cronograma de defensas.
@@ -138,14 +198,15 @@ class CertificadoModelo
         $lista = [];
         $docentes = $con->query("SELECT Menciones, Nombre, Apaterno, Amaterno FROM docente WHERE Estado = 1 ORDER BY Apaterno, Amaterno, Nombre");
         foreach ($docentes->fetchAll(PDO::FETCH_ASSOC) as $d) {
-            $persona = mb_convert_case(trim(preg_replace('/\s+/', ' ', $d['Nombre'] . ' ' . $d['Apaterno'] . ' ' . $d['Amaterno'])), MB_CASE_TITLE, 'UTF-8');
+            // Nombre en MAYÚSCULAS (como va en el certificado); la mención, como se registró
+            $persona = mb_strtoupper(trim(preg_replace('/\s+/', ' ', $d['Nombre'] . ' ' . $d['Apaterno'] . ' ' . $d['Amaterno'])), 'UTF-8');
             $lista[] = ['nombre' => trim(trim($d['Menciones'] ?? '') . ' ' . $persona), 'origen' => 'Docente'];
         }
         $tribunales = $con->query("SELECT Tribunal FROM trabajogrado WHERE Tribunal IS NOT NULL AND Tribunal <> ''");
         foreach ($tribunales->fetchAll(PDO::FETCH_COLUMN) as $tribunal) {
             foreach (explode('|', $tribunal) as $miembro) {
                 $partes = explode(':', $miembro, 2);
-                $persona = trim(end($partes));
+                $persona = self::NombrePersona(end($partes));
                 if ($persona !== '') {
                     $lista[] = ['nombre' => $persona, 'origen' => 'Tribunal anterior'];
                 }
@@ -223,6 +284,7 @@ class CertificadoModelo
         ");
 
         $datos['titulo'] = self::NormalizarTitulo($datos['titulo']);
+        $datos['tribunal'] = self::NormalizarTribunal($datos['tribunal'] ?? '');
         $fechaEntrega = !empty($datos['fechaEntrega']) ? $datos['fechaEntrega'] : null;
         // Hora de entrega del informe final (HH:MM); solo tiene sentido con fecha
         $horaEntrega = ($fechaEntrega && !empty($datos['horaEntrega']) && preg_match('/^\d{2}:\d{2}$/', $datos['horaEntrega']))
@@ -256,6 +318,7 @@ class CertificadoModelo
         ");
         $calificacionValor = $calificacion !== '' ? $calificacion : null;
         $titulo = self::NormalizarTitulo($titulo);
+        $tribunal = self::NormalizarTribunal($tribunal);
         $stmt->bindParam(':titulo', $titulo, PDO::PARAM_STR);
         $stmt->bindParam(':calificacion', $calificacionValor);
         $stmt->bindParam(':tribunal', $tribunal, PDO::PARAM_STR);
@@ -917,6 +980,9 @@ class CertificadoModelo
         if (isset($datos['vaucher']) && self::NormalizarVoucher($datos['vaucher']) !== false) {
             $datos['vaucher'] = self::NormalizarVoucher($datos['vaucher']);
         }
+        // Nombres de personas (estudiante, coordinador, director, tribunal...) en MAYÚSCULAS
+        $datos = self::NormalizarNombresDatos($datos);
+        $nombreEstudiante = self::NombrePersona($nombreEstudiante);
         $json = json_encode($datos, JSON_UNESCAPED_UNICODE);
         // Monto pagado: viene en el mismo formulario del certificado (campo "monto")
         $monto = self::MontoDeDatos($datos);
@@ -929,7 +995,15 @@ class CertificadoModelo
             // Solo se reimprime el mismo tipo de documento del mismo estudiante y programa
             if ($actual && $actual['TipoDocumento'] === $tipoDocumento
                 && (int)$actual['EstudianteID'] === (int)$estudianteID && (int)$actual['ProgramaID'] === (int)$programaID) {
-                if ($actual['Datos'] !== $json) {
+                // Un documento guardado antes con nombres en minúsculas: si lo único distinto
+                // es que ahora van en MAYÚSCULAS, se actualiza sin quitarle la aprobación
+                $anteriores = json_decode((string)$actual['Datos'], true);
+                $soloMayusculas = $actual['Datos'] !== $json && is_array($anteriores)
+                    && json_encode(self::NormalizarNombresDatos($anteriores), JSON_UNESCAPED_UNICODE) === $json;
+                if ($soloMayusculas) {
+                    $stmt = $pdo->prepare("UPDATE documentoemitido SET Datos = :datos, NombreEstudiante = :nombre WHERE IdDocumento = :id");
+                    $stmt->execute([':datos' => $json, ':nombre' => $nombreEstudiante, ':id' => $idDocumento]);
+                } elseif ($actual['Datos'] !== $json) {
                     $stmt = $pdo->prepare("
                         UPDATE documentoemitido
                         SET Datos = :datos, NombreEstudiante = :nombre, NumeroVaucher = :vaucher, Monto = :monto,

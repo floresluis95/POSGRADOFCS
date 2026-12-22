@@ -22,11 +22,16 @@ class AutoridadControlador
         $datos = [];
         foreach (AutoridadModelo::CARGOS as $cargo) {
             $titulo = trim(preg_replace('/\s+/', ' ', $entrada[$cargo]['titulo'] ?? ''));
-            $nombre = trim(preg_replace('/\s+/', ' ', $entrada[$cargo]['nombre'] ?? ''));
+            // El nombre se guarda en MAYÚSCULAS (así sale en los certificados y documentos);
+            // el título ("MSc. Ing.") queda como se escribió
+            $nombre = mb_strtoupper(trim(preg_replace('/\s+/u', ' ', $entrada[$cargo]['nombre'] ?? '')), 'UTF-8');
             $etiqueta = $cargo === 'DIRECTOR' ? 'del Director' : 'del Coordinador';
 
             if ($nombre === '') {
                 return ['success' => false, 'mensaje' => "Ingrese el nombre $etiqueta"];
+            }
+            if (!preg_match("/^[\\p{L}][\\p{L} .'-]*$/u", $nombre)) {
+                return ['success' => false, 'mensaje' => "El nombre $etiqueta solo puede tener letras (el título va en su casilla)"];
             }
             if (mb_strlen($nombre, 'UTF-8') > 150 || mb_strlen($titulo, 'UTF-8') > 50) {
                 return ['success' => false, 'mensaje' => "El título o nombre $etiqueta es demasiado largo"];

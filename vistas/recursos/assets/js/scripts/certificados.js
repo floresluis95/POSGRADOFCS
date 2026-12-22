@@ -648,7 +648,32 @@
         $('#modalConfirmarCertificado').modal('show');
     }
 
+    /**
+     * Nombre de una persona como va en los certificados: en MAYÚSCULAS, sin espacios de
+     * más; el grado académico del inicio (palabras que terminan en punto: "MSc. Ing.")
+     * queda como se escribió. Es la misma regla de CertificadoModelo::NombrePersona.
+     */
+    function nombrePersona(texto) {
+        texto = String(texto || '').trim().replace(/\s+/g, ' ');
+        const grado = (texto.match(/^(?:(?:[^\s.]*\.)+(?:\s+|$))*/) || [''])[0];
+        return (grado + texto.slice(grado.length).toLocaleUpperCase('es')).trim();
+    }
+
+    // Las casillas con data-nombre-persona (coordinador, director, tribunal, destinatario,
+    // solicitante...) quedan en MAYÚSCULAS al salir de ellas. El servidor aplica la misma
+    // regla al imprimir y al guardar, así que nunca se registra un nombre en minúsculas.
+    document.addEventListener('focusout', function (e) {
+        const campo = e.target;
+        if (!campo || !campo.matches || !campo.matches('input[data-nombre-persona]')) return;
+        const corregido = nombrePersona(campo.value);
+        if (corregido !== campo.value) {
+            campo.value = corregido;
+            campo.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
+
     window.Certificado = {
+        nombrePersona: nombrePersona,
         buscador: buscador,
         confirmar: confirmar,
         textoGrado: textoGrado,

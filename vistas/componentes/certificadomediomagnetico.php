@@ -59,11 +59,11 @@ $directorCarta = AutoridadModelo::NombreParaDocumento($autoridadesCarta, 'DIRECT
                                             </div>
                                             <div class="col-md-6 form-group mb-md-0">
                                                 <label for="input-coordinador">Coordinador de Posgrado (firma)</label>
-                                                <input type="text" class="form-control" id="input-coordinador" value="<?php echo htmlspecialchars($coordinadorCarta, ENT_QUOTES); ?>">
+                                                <input type="text" class="form-control" id="input-coordinador" data-nombre-persona value="<?php echo htmlspecialchars($coordinadorCarta, ENT_QUOTES); ?>">
                                             </div>
                                             <div class="col-md-6 form-group mb-0">
                                                 <label for="input-director">Director de Posgrado (firma)</label>
-                                                <input type="text" class="form-control" id="input-director" value="<?php echo htmlspecialchars($directorCarta, ENT_QUOTES); ?>">
+                                                <input type="text" class="form-control" id="input-director" data-nombre-persona value="<?php echo htmlspecialchars($directorCarta, ENT_QUOTES); ?>">
                                             </div>
                                         </div>
                                     </div>
@@ -208,8 +208,10 @@ $directorCarta = AutoridadModelo::NombreParaDocumento($autoridadesCarta, 'DIRECT
             $('#hidden-vaucher').val(vaucher);
             $('#hidden-monto').val(monto);
             $('#hidden-fecha').val(fecha);
-            $('#hidden-coordinador').val($('#input-coordinador').val().trim());
-            $('#hidden-director').val($('#input-director').val().trim());
+            $('#input-coordinador').val(Certificado.nombrePersona($('#input-coordinador').val()));
+            $('#input-director').val(Certificado.nombrePersona($('#input-director').val()));
+            $('#hidden-coordinador').val($('#input-coordinador').val());
+            $('#hidden-director').val($('#input-director').val());
 
             Certificado.confirmar({
                 titulo: 'Certificación de Medio Magnético',

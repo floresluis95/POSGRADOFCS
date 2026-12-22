@@ -331,7 +331,7 @@ document.addEventListener('DOMContentLoaded', function () {
             cargos.forEach(function (cargo) {
                 var a = resp.autoridades[cargo] || {};
                 $('#titulo' + cargo).val(a.Titulo || '');
-                $('#nombre' + cargo).val(a.Nombre || '');
+                $('#nombre' + cargo).val(String(a.Nombre || '').toLocaleUpperCase('es'));
                 $('#actualizado' + cargo).text(a.FechaActualizacion
                     ? 'Actualizado: ' + a.FechaActualizacion + (a.ResponsableActualizacion ? ' por ' + a.ResponsableActualizacion : '')
                     : '');
@@ -341,6 +341,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     cargos.forEach(function (cargo) {
+        // El nombre va en MAYÚSCULAS mientras se escribe (así se guarda y se imprime)
+        $('#nombre' + cargo).on('input', function () {
+            var inicio = this.selectionStart, fin = this.selectionEnd;
+            var mayus = this.value.toLocaleUpperCase('es');
+            if (mayus !== this.value) { this.value = mayus; this.setSelectionRange(inicio, fin); }
+        });
         $('#titulo' + cargo + ', #nombre' + cargo).on('input', function () { actualizarVista(cargo); });
     });
 
