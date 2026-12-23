@@ -548,6 +548,79 @@ class ReportesControladores extends TCPDF
         $pdf->Output('Estudiantes_Por_Programa_' . date('Ymd_His') . '.pdf', 'I');
     }
 
+    // Programas y fechas: sede, programa y fecha de inicio, con el inicio y final de cada módulo
+    public static function GenerarReporteFechasProgramas(array $f)
+    {
+        $pdf = self::NuevoPdf('Programas y Fechas de Módulos', 'P');
+        self::Titulo($pdf, 'PROGRAMAS Y FECHAS DE MÓDULOS', self::TextoFiltros($f)
+            . (!empty($f['grado']) ? '  |  Grado: ' . $f['grado'] : '')
+            . (!empty($f['gestion']) ? '  |  Gestión: ' . $f['gestion'] : ''));
+
+        $programas = ReportesModelos::ProgramasConFechas($f);
+        if (empty($programas)) {
+            self::SinDatos($pdf, 'No hay programas con los filtros seleccionados', 'Programas_Fechas');
+            return;
+        }
+
+        $anchos = [26, 102, 26, 26];
+        $cabecera = function () use ($pdf, $anchos) {
+            self::CabeceraTabla($pdf, self::Columnas($anchos, ['Módulo', 'Nombre del módulo', 'Fecha de inicio', 'Fecha final']), 7);
+        };
+        $fechaModulo = function ($fecha) { return $fecha ? self::Fecha($fecha) : 'Por definir'; };
+
+        foreach ($programas as $p) {
+            $modulos = $p['ListaModulos'];
+            $nombre = mb_strtoupper($p['NombrePrograma'], 'UTF-8') . (!empty($p['Version']) ? ' - ' . $p['Version'] : '');
+
+            // El programa entero en una hoja, si cabe: datos (22) + cabecera (7) + una fila por módulo
+            $pdf->SetFont('helvetica', '', 7);
+            $alto = 29;
+            foreach ($modulos as $m) {
+                $alto += max(6, $pdf->getNumLines(mb_strtoupper($m['NombreModulo'], 'UTF-8'), $anchos[1] - 2) * 3.4 + 2);
+            }
+            $limite = $pdf->getPageHeight() - 25;
+            $inicioHoja = $pdf->getMargins()['top'] + 1;
+            if ($pdf->GetY() > $inicioHoja && $pdf->GetY() + min($alto, 60) > $limite
+                || $pdf->GetY() > $inicioHoja && $pdf->GetY() + $alto > $limite && $alto <= $limite - $inicioHoja) {
+                $pdf->AddPage('P');
+            }
+
+            $pdf->SetFont('helvetica', 'B', 9.5);
+            $pdf->SetFillColor(42, 82, 152);
+            $pdf->SetTextColor(255);
+            $pdf->Cell(0, 7, $nombre, 0, 1, 'L', true, '', 1);
+            $pdf->SetTextColor(51, 51, 51);
+            $pdf->SetDrawColor(200, 200, 200);
+            $pdf->SetFillColor(238, 242, 249);
+            $pdf->SetFont('helvetica', 'B', 8);
+            self::FilaTabla($pdf, [
+                [90, 'Sede: ' . mb_strtoupper($p['Sede'], 'UTF-8'), 'L'],
+                [90, 'Fecha de inicio del programa: ' . $fechaModulo($p['InicioPrograma']), 'L'],
+            ], true);
+            $pdf->SetFont('helvetica', '', 8);
+            self::FilaTabla($pdf, [
+                [90, 'Grado: ' . mb_strtoupper($p['GradoAcademico'], 'UTF-8'), 'L'],
+                [90, 'Código: ' . ($p['Codigo'] ?: '-'), 'L'],
+            ], true);
+
+            if (!$modulos) {
+                $pdf->SetFont('helvetica', 'I', 8);
+                $pdf->Cell(0, 7, 'Sin módulos registrados', 1, 1, 'C');
+            } else {
+                $cabecera();
+                foreach ($modulos as $m) {
+                    self::FilaMultilinea($pdf, $anchos, [
+                        $m['CodigoModulo'], mb_strtoupper($m['NombreModulo'], 'UTF-8'),
+                        $fechaModulo($m['FechaInicio']), $fechaModulo($m['FechaFinal']),
+                    ], ['C', 'L', 'C', 'C'], $cabecera);
+                }
+            }
+            $pdf->Ln(6);
+        }
+
+        $pdf->Output('Programas_Fechas_' . date('Ymd_His') . '.pdf', 'I');
+    }
+
     // Reporte 3: Módulos por Programa/Sede, con estado y avance de calificación
     public static function GenerarReporteModulos($programaID = null, $sede = null)
     {
@@ -1942,7 +2015,7 @@ class ReportesControladores extends TCPDF
         } else {
             // AddPage vuelve a los márgenes normales (la cabecera se dibuja con ellos): luego se repone la columna
             $m = $pdf->getMargins();
-            $pdf->AddPage('L');
+            $pdf->AddPage($pdf->getPageWidth() > $pdf->getPageHeight() ? 'L' : 'P'); // misma orientación
             $pdf->SetMargins($m['left'], $m['top'], $m['right']);
             $pdf->SetX($m['left']);
         }

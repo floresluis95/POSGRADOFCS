@@ -47,6 +47,19 @@ test('los reportes nuevos generan PDF con datos y sin datos', async ({ page }) =
   await esPdf(page, { tipo_reporte: 'cuentas_programa', fecha_desde: '1990-01-01', fecha_hasta: '1990-01-02' }); // sin pagos: igual muestra las cuentas
 });
 
+test('programas y fechas de módulos: tarjeta y PDF con y sin filtros', async ({ page }) => {
+  await ingresar(page, 'sec');
+  await page.goto('reportes');
+  await page.locator('.rp-tab[data-panel="rp-programas"]').click();
+  await expect(page.locator('#rp-programas .rp-card')).toHaveCount(9);
+  await expect(page.locator('#rp-programas .rp-card').filter({ hasText: 'Programas y fechas de módulos' })).toBeVisible();
+  const gestion = String(valor(`SELECT YEAR(FechaInicio) FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`));
+  await esPdf(page, { tipo_reporte: 'fechas_programas' });
+  await esPdf(page, { tipo_reporte: 'fechas_programas', programa_id: String(PROGRAMA_ID), gestion });
+  await esPdf(page, { tipo_reporte: 'fechas_programas', sede: 'NO EXISTE' });
+  await esPdf(page, { tipo_reporte: 'gestion', programa_id: String(PROGRAMA_ID) }); // comparte el salto de página
+});
+
 test('la Secretaría también genera los reportes nuevos', async ({ page }) => {
   await ingresar(page, 'sec');
   await esPdf(page, { tipo_reporte: 'ingresos_mes' });

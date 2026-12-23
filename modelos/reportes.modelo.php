@@ -131,6 +131,40 @@ class ReportesModelos
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Programas activos con sus módulos y fechas, por sede y fecha de inicio.
+     * @param array $f sede, programaID, grado, gestion (año de inicio); vacío = todos
+     * @return array cada programa con 'ListaModulos' => [CodigoModulo, NombreModulo, FechaInicio, FechaFinal]
+     */
+    public static function ProgramasConFechas(array $f = [])
+    {
+        $condiciones = ['p.Estado = 1'];
+        $params = [];
+        $filtros = ['sede' => 'p.Sede', 'programaID' => 'p.ProgramaID', 'grado' => 'p.GradoAcademico', 'gestion' => 'YEAR(p.FechaInicio)'];
+        foreach ($filtros as $clave => $columna) {
+            if (empty($f[$clave])) continue;
+            $condiciones[] = "$columna = :$clave";
+            $params[':' . $clave] = $f[$clave];
+        }
+        $stmt = Conexion::Conectar()->prepare("
+            SELECT p.ProgramaID, p.NombrePrograma, p.Version, p.GradoAcademico, p.Codigo, p.Sede, p.FechaInicio AS InicioPrograma,
+                   m.Idmodulo, m.codigomodulo AS CodigoModulo, m.nombremodulo AS NombreModulo, m.FechaInicio, m.FechaFinal
+            FROM programa p
+            LEFT JOIN modulos m ON m.ProgramaId = p.ProgramaID AND m.estadomodulo != 'INACTIVO'
+            WHERE " . implode(' AND ', $condiciones) . "
+            ORDER BY p.Sede, p.FechaInicio, p.NombrePrograma, p.ProgramaID, m.Idmodulo
+        ");
+        $stmt->execute($params);
+
+        $programas = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $id = (int)$r['ProgramaID'];
+            if (!isset($programas[$id])) $programas[$id] = $r + ['ListaModulos' => []];
+            if ($r['Idmodulo'] !== null) $programas[$id]['ListaModulos'][] = $r;
+        }
+        return array_values($programas);
+    }
+
     // Grados académicos distintos entre los programas activos
     public static function ListaGrados()
     {

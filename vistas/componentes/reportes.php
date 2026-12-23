@@ -276,7 +276,7 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
 
       <div class="rp-tabs" role="tablist">
         <button type="button" class="rp-tab activo" data-panel="rp-estudiantes" role="tab"><i class="fas fa-user-graduate"></i> Por estudiante <span class="rp-n">3</span></button>
-        <button type="button" class="rp-tab" data-panel="rp-programas" role="tab"><i class="fas fa-graduation-cap"></i> Por programa <span class="rp-n">6</span></button>
+        <button type="button" class="rp-tab" data-panel="rp-programas" role="tab"><i class="fas fa-graduation-cap"></i> Por programa <span class="rp-n">9</span></button>
         <button type="button" class="rp-tab" data-panel="rp-cuentas" role="tab"><i class="fas fa-university"></i> Por cuenta <span class="rp-n">4</span></button>
         <button type="button" class="rp-tab" data-panel="rp-personalizado" role="tab"><i class="fas fa-sliders-h"></i> Personalizado</button>
       </div>
@@ -320,6 +320,16 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
           echo rpTarjeta('gestion', 'fa-book', 'Reporte final de gestión',
               'Todo el programa en un solo informe: datos e indicadores, módulos y docentes, calificaciones, pagos, trabajos de grado con su tribunal, certificados generados y observaciones, con firmas. Al final, una hoja por estudiante con todo lo suyo.',
               rpFiltroSedePrograma('gestion', $sedesDisponibles, $programas, true) . $casillasGestion);
+          // Programas y fechas de sus módulos (sede, programa, inicio; inicio y final de cada módulo)
+          $opcionesGradoFechas = $opcionesGestionFechas = '';
+          foreach ($gradosDisponibles as $g) $opcionesGradoFechas .= '<option value="' . htmlspecialchars($g) . '">' . htmlspecialchars($g) . '</option>';
+          foreach ($gestiones as $g) $opcionesGestionFechas .= '<option value="' . (int)$g . '">' . (int)$g . '</option>';
+          echo rpTarjeta('fechas_programas', 'fa-calendar-alt', 'Programas y fechas de módulos',
+              'Cada programa con su sede y fecha de inicio, y la fecha de inicio y final de cada uno de sus módulos.',
+              '<div class="rp-campos">' . rpCampoSede('fechas_programas', $sedesDisponibles)
+              . '<div class="rp-campo"><label for="grado_fechas_programas">Grado</label><select name="grado" id="grado_fechas_programas" class="form-control"><option value="">Todos</option>' . $opcionesGradoFechas . '</select></div>'
+              . '<div class="rp-campo"><label for="gestion_fechas_programas" title="Año en que empezó el programa">Gestión (año)</label><select name="gestion" id="gestion_fechas_programas" class="form-control"><option value="">Todas</option>' . $opcionesGestionFechas . '</select></div>'
+              . '</div><div class="rp-campos">' . rpCampoPrograma('fechas_programas', $programas) . '</div>');
           echo rpTarjeta('saldos', 'fa-balance-scale', 'Saldos por estudiante',
               'Costo, pagado y saldo de cada estudiante, programa por programa. Sirve para el seguimiento de cobranza.',
               rpFiltroSedePrograma('saldos', $sedesDisponibles, $programas)

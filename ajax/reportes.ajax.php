@@ -96,6 +96,16 @@ if (isset($_POST['tipo_reporte'])) {
             ReportesControladores::GenerarReporteModulos($programaID, $sede);
             break;
 
+        case 'fechas_programas':
+            // Sede, programa y fecha de inicio, con el inicio y final de cada módulo
+            ReportesControladores::GenerarReporteFechasProgramas([
+                'sede' => $sede,
+                'programaID' => $programaID,
+                'grado' => $filtrosEstudiantes['grado'],
+                'gestion' => $filtrosEstudiantes['gestion'],
+            ]);
+            break;
+
         case 'ejecutivo':
             // Reporte ejecutivo (KPIs para toma de decisiones) por sede y/o programa
             ReportesControladores::GenerarReporteEjecutivo($sede, $programaID);
