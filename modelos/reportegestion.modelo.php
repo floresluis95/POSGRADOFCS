@@ -33,7 +33,7 @@ class ReporteGestionModelo
         $stmt = $db->prepare(
             "SELECT m.Idmodulo, m.codigomodulo AS Codigo, m.nombremodulo AS Nombre, m.FechaInicio, m.FechaFinal,
                     m.estadomodulo AS Estado, m.FechaValidacion, m.FechaAprobacionNotas,
-                    TRIM(CONCAT_WS(' ', d.Nombre, d.Apaterno, d.Amaterno)) AS Docente
+                    TRIM(CONCAT_WS(' ', d.Nombre, d.Apaterno, d.Amaterno)) AS Docente, TRIM(COALESCE(d.Menciones, '')) AS DocenteMenciones
              FROM modulos m LEFT JOIN docente d ON d.DocenteID = m.DocenteID
              WHERE m.ProgramaId = :id AND m.estadomodulo != 'INACTIVO'
              ORDER BY m.Idmodulo"
@@ -46,7 +46,7 @@ class ReporteGestionModelo
             "SELECT ep.idInscripcion, ep.EstudianteID, ep.Estado, ep.FechaInscripcion, ep.IdModuloAbandono,
                     ep.MotivoAbandono, ep.FechaAbandono,
                     (SELECT ma.codigomodulo FROM modulos ma WHERE ma.Idmodulo = ep.IdModuloAbandono) AS ModuloAbandono,
-                    e.Ci, e.Complemento, e.Exp, e.Celular, e.Correo, pf.NombreProfesion, u.NombreUniversidad, TRIM(CONCAT_WS(' ', e.Apaterno, e.Amaterno, e.Nombre)) AS NombreLista
+                    e.Ci, e.Complemento, e.Exp, e.Telefono, e.Celular, e.Correo, pf.NombreProfesion, u.NombreUniversidad, TRIM(CONCAT_WS(' ', e.Apaterno, e.Amaterno, e.Nombre)) AS NombreLista
              FROM estudianteprograma ep
              INNER JOIN estudiante e ON e.EstudianteID = ep.EstudianteID
              LEFT JOIN profesion pf ON pf.IdProfesion = e.IdProfesion

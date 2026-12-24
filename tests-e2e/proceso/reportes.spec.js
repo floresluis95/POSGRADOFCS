@@ -51,13 +51,47 @@ test('programas y fechas de módulos: tarjeta y PDF con y sin filtros', async ({
   await ingresar(page, 'sec');
   await page.goto('reportes');
   await page.locator('.rp-tab[data-panel="rp-programas"]').click();
-  await expect(page.locator('#rp-programas .rp-card')).toHaveCount(9);
+  await expect(page.locator('#rp-programas .rp-card')).toHaveCount(10);
   await expect(page.locator('#rp-programas .rp-card').filter({ hasText: 'Programas y fechas de módulos' })).toBeVisible();
   const gestion = String(valor(`SELECT YEAR(FechaInicio) FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`));
   await esPdf(page, { tipo_reporte: 'fechas_programas' });
   await esPdf(page, { tipo_reporte: 'fechas_programas', programa_id: String(PROGRAMA_ID), gestion });
   await esPdf(page, { tipo_reporte: 'fechas_programas', sede: 'NO EXISTE' });
   await esPdf(page, { tipo_reporte: 'gestion', programa_id: String(PROGRAMA_ID) }); // comparte el salto de página
+});
+
+test('planilla de matriculados: descarga un Excel con los pagos y notas del programa', async ({ page }) => {
+  await ingresar(page, 'adm');
+  const inscrito = await estudianteInscrito(page);
+  expect((await generarOrdenCuota(page, inscrito, '1234')).success).toBe(true);
+  const voucher = unico() + '-03';
+  await pagarCuota(page, inscrito.idInscripcion, '1234', voucher);
+
+  await page.goto('reportes');
+  await page.locator('.rp-tab[data-panel="rp-programas"]').click();
+  const tarjeta = page.locator('#rp-programas .rp-card').filter({ hasText: 'Planilla de matriculados (Excel)' });
+  await expect(tarjeta.getByRole('button', { name: 'Descargar Excel' })).toBeVisible();
+
+  const r = await page.request.post('ajax/reportes.ajax.php', { form: { tipo_reporte: 'planilla_excel', programa_id: String(PROGRAMA_ID) } });
+  expect(r.status()).toBe(200);
+  expect(r.headers()['content-disposition']).toMatch(/Planilla_Matriculados_.+\.xlsx/);
+  const cuerpo = await r.body();
+  expect(cuerpo.subarray(0, 2).toString()).toBe('PK');
+  const hoja = cuerpo.toString('utf8'); // el ZIP va sin comprimir: el XML se lee directo
+  expect(hoja).toContain('PLANILLA DE MATRICULADOS');
+  expect(hoja).toContain('<v>1234</v>');
+  expect(hoja).toContain(voucher);
+  const inscritos = Number(valor(`SELECT COUNT(*) FROM estudianteprograma WHERE ProgramaID = ${PROGRAMA_ID} AND Estado IN ('ACTIVO', 'ABANDONO')`));
+  expect((hoja.match(/ht="24\.95"/g) || []).length).toBe(inscritos); // una fila principal por estudiante
+
+  // Sin programa no descarga nada; sin permiso, tampoco
+  expect((await page.request.post('ajax/reportes.ajax.php', { form: { tipo_reporte: 'planilla_excel' } })).status()).toBe(404);
+});
+
+test('la planilla de matriculados se niega a otros roles', async ({ page }) => {
+  await ingresar(page, 'aux');
+  const r = await page.request.post('ajax/reportes.ajax.php', { form: { tipo_reporte: 'planilla_excel', programa_id: String(PROGRAMA_ID) } });
+  expect(r.status()).toBe(403);
 });
 
 test('la Secretaría también genera los reportes nuevos', async ({ page }) => {

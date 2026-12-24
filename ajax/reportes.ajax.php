@@ -143,6 +143,15 @@ if (isset($_POST['tipo_reporte'])) {
             ReportesControladores::GenerarReporteGestion($programaID, $elegidas ?: $todas);
             break;
 
+        case 'planilla_excel':
+            // Planilla de matriculados en Excel (formato "Reg. ..." de Posgrado)
+            require_once '../controladores/planillamatriculados.controlador.php';
+            if (!PlanillaMatriculadosControladores::Descargar($programaID)) {
+                http_response_code(404);
+                echo 'No se encontró el programa. Cierre esta pestaña y elija un programa.';
+            }
+            break;
+
         case 'observaciones':
             // Observaciones de los estudiantes (Matriculados), por programa
             ReportesControladores::GenerarReporteObservaciones([

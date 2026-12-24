@@ -106,15 +106,16 @@ function rpPieContador()
 }
 
 // Tarjeta de un reporte: el formulario abre el PDF en una pestaña nueva.
-// Con $contador, muestra cuántos estudiantes saldrán antes de generar.
-function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contador = false)
+// Con $contador, muestra cuántos estudiantes saldrán antes de generar. Con $excel, descarga un Excel.
+function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contador = false, $excel = false)
 {
     return '<div class="rp-card"><form action="ajax/reportes.ajax.php" method="POST" target="_blank" class="rp-form' . ($contador ? ' rp-contable' : '') . '">'
         . '<input type="hidden" name="tipo_reporte" value="' . $tipo . '">'
         . '<div class="rp-card-cab"><span class="rp-icono"><i class="fas ' . $icono . '"></i></span>'
         . '<div><h4>' . $titulo . '</h4><p>' . $descripcion . '</p></div></div>'
         . ($filtros ? '<div class="rp-card-filtros">' . $filtros . '</div>' : '<div class="rp-card-filtros rp-sin-filtros">Sin filtros: incluye a todos.</div>')
-        . '<div class="rp-card-pie">' . ($contador ? rpPieContador() : '') . '<button type="submit" class="btn rp-btn"><i class="fas fa-file-pdf"></i> Generar PDF</button></div>'
+        . '<div class="rp-card-pie">' . ($contador ? rpPieContador() : '') . '<button type="submit" class="btn rp-btn"><i class="fas '
+        . ($excel ? 'fa-file-excel"></i> Descargar Excel' : 'fa-file-pdf"></i> Generar PDF') . '</button></div>'
         . '</form></div>';
 }
 ?>
@@ -276,7 +277,7 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
 
       <div class="rp-tabs" role="tablist">
         <button type="button" class="rp-tab activo" data-panel="rp-estudiantes" role="tab"><i class="fas fa-user-graduate"></i> Por estudiante <span class="rp-n">3</span></button>
-        <button type="button" class="rp-tab" data-panel="rp-programas" role="tab"><i class="fas fa-graduation-cap"></i> Por programa <span class="rp-n">9</span></button>
+        <button type="button" class="rp-tab" data-panel="rp-programas" role="tab"><i class="fas fa-graduation-cap"></i> Por programa <span class="rp-n">10</span></button>
         <button type="button" class="rp-tab" data-panel="rp-cuentas" role="tab"><i class="fas fa-university"></i> Por cuenta <span class="rp-n">4</span></button>
         <button type="button" class="rp-tab" data-panel="rp-personalizado" role="tab"><i class="fas fa-sliders-h"></i> Personalizado</button>
       </div>
@@ -320,6 +321,9 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
           echo rpTarjeta('gestion', 'fa-book', 'Reporte final de gestión',
               'Todo el programa en un solo informe: datos e indicadores, módulos y docentes, calificaciones, pagos, trabajos de grado con su tribunal, certificados generados y observaciones, con firmas. Al final, una hoja por estudiante con todo lo suyo.',
               rpFiltroSedePrograma('gestion', $sedesDisponibles, $programas, true) . $casillasGestion);
+          echo rpTarjeta('planilla_excel', 'fa-file-excel', 'Planilla de matriculados (Excel)',
+              'La planilla de registro de Posgrado en Excel: datos de cada estudiante, documentación, pagos con voucher y fecha, deuda, notas por módulo, trámites de titulación y trabajo de grado, con los totales de ingresos.',
+              rpFiltroSedePrograma('planilla_excel', $sedesDisponibles, $programas, true), false, true);
           // Programas y fechas de sus módulos (sede, programa, inicio; inicio y final de cada módulo)
           $opcionesGradoFechas = $opcionesGestionFechas = '';
           foreach ($gradosDisponibles as $g) $opcionesGradoFechas .= '<option value="' . htmlspecialchars($g) . '">' . htmlspecialchars($g) . '</option>';
