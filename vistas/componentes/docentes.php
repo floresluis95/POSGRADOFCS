@@ -294,6 +294,16 @@ $csrf_token = bin2hex(random_bytes(32));
                     <div class="row">
                         <div class="col-md-4">
                             <div class="form-group">
+                                <label for="Sexo"><i class="fas fa-venus-mars text-info"></i> Sexo *</label>
+                                <select id="Sexo" name="Sexo" class="form-control" required>
+                                    <option value="" disabled selected>Seleccione...</option>
+                                    <option value="M">MASCULINO</option>
+                                    <option value="F">FEMENINO</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
                                 <label for="fechaNacimiento"><i class="fas fa-calendar text-info"></i> Fecha Nacimiento</label>
                                 <input type="date" id="fechaNacimiento" name="FechaNacimiento" class="form-control"
                                        max="<?php echo date('Y-m-d'); ?>"
@@ -803,6 +813,16 @@ $csrf_token = bin2hex(random_bytes(32));
                     <div class="row">
                         <div class="col-md-4">
                             <div class="form-group">
+                                <label for="editSexo"><i class="fas fa-venus-mars text-info"></i> Sexo</label>
+                                <select id="editSexo" name="editSexo" class="form-control">
+                                    <option value="">Sin registrar</option>
+                                    <option value="M">MASCULINO</option>
+                                    <option value="F">FEMENINO</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
                                 <label for="editFechaNacimiento"><i class="fas fa-calendar text-info"></i> Fecha Nacimiento</label>
                                 <input type="date" id="editFechaNacimiento" name="editFechaNacimiento" class="form-control">
                             </div>
@@ -1299,6 +1319,7 @@ jQuery(document).on('click', '.btnEditarDocente', function() {
     jQuery('#editNombre').val(nombre);
     jQuery('#editApaterno').val(apaterno);
     jQuery('#editAmaterno').val(amaterno);
+    jQuery('#editSexo').val(jQuery(this).attr('data-sexo') || '').trigger('change.select2');
     jQuery('#editFechaNacimiento').val(fechaNacimiento);
     jQuery('#editCedulaProfesional').val(cedula);
     jQuery('#editMatriculaNacional').val(matriculaNacional);
@@ -1712,6 +1733,7 @@ function consultarCiDocente() {
         poner('#inputNombres', e.Nombre);
         poner('#apaterno', e.Apaterno);
         poner('#amaterno', e.Amaterno);
+        poner('#Sexo', e.Sexo);
         poner('#fechaNacimiento', e.FechaNacimiento ? String(e.FechaNacimiento).substring(0, 10) : '');
         poner('#emailInput', e.Correo);
         poner('#direccionInput', e.Direccion);

@@ -213,7 +213,19 @@
           </div>
 
           <div class="row">
-            <div class="col-md-6">
+            <div class="col-md-4">
+              <div class="form-group">
+                <label for="UISexo">
+                  <i class="fas fa-venus-mars text-success"></i> Sexo *
+                </label>
+                <select id="UISexo" name="sexo" class="form-control" required>
+                    <option value="" disabled selected>Seleccione...</option>
+                    <option value="M">MASCULINO</option>
+                    <option value="F">FEMENINO</option>
+                </select>
+              </div>
+            </div>
+            <div class="col-md-4">
               <div class="form-group">
                 <label for="timesheetinput1">
                   <i class="fas fa-mobile-alt text-success"></i> Celular
@@ -222,7 +234,7 @@
                        placeholder="Ej: 70123456">
               </div>
             </div>
-            <div class="col-md-6">
+            <div class="col-md-4">
               <div class="form-group">
                 <label for="timesheetinput2">
                   <i class="fas fa-phone text-success"></i> Teléfono
@@ -397,7 +409,19 @@
           </div>
 
           <div class="row">
-            <div class="col-md-6">
+            <div class="col-md-4">
+              <div class="form-group">
+                <label for="UESexo">
+                  <i class="fas fa-venus-mars text-success"></i> Sexo
+                </label>
+                <select id="UESexo" name="editarsexo" class="form-control">
+                    <option value="">Sin registrar</option>
+                    <option value="M">MASCULINO</option>
+                    <option value="F">FEMENINO</option>
+                </select>
+              </div>
+            </div>
+            <div class="col-md-4">
               <div class="form-group">
                 <label for="UECelular">
                   <i class="fas fa-mobile-alt text-success"></i> Celular
@@ -405,7 +429,7 @@
                 <input type="text" id="UECelular" name="editarcelular" class="form-control">
               </div>
             </div>
-            <div class="col-md-6">
+            <div class="col-md-4">
               <div class="form-group">
                 <label for="UETelefono">
                   <i class="fas fa-phone text-success"></i> Teléfono

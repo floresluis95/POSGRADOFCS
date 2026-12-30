@@ -30,6 +30,7 @@ test('desde Módulos se registra un docente nuevo y se vuelve con el programa', 
   await page.locator('#selectExpedido').selectOption('OR');
   await page.locator('#inputNombres').fill('DOCENTE');
   await page.locator('#apaterno').fill('DESDE MODULOS');
+  await page.locator('#Sexo').selectOption('F');
   await page.locator('#fechaNacimiento').fill('1980-01-01');
   await page.locator('#matriculaNacional').fill(`MN-${ci}`);
   await page.locator('#especialidad').selectOption({ label: especialidad });

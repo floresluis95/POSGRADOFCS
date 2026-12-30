@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/universidad.modelo.php';
+require_once __DIR__ . '/sexo.modelo.php'; // M / F (migración 58)
 
 // ===========================
 //      MODELO ESTUDIANTES
@@ -128,7 +129,7 @@ class EstudiantesModelos
     {
         $stmt = Conexion::Conectar()->prepare(
             "SELECT DocenteID, Ci, Complemento, Exp, Nombre, Apaterno, Amaterno, FechaNacimiento,
-                    Correo, Direccion, Tel AS Telefono, Cel AS Celular, EsExtranjero, Pais
+                    Correo, Direccion, Tel AS Telefono, Cel AS Celular, EsExtranjero, Pais, " . SexoModelo::Campo('docente', 'docente') . "
              FROM docente WHERE TRIM(Ci) = TRIM(:ci) LIMIT 1"
         );
         $stmt->execute([':ci' => trim((string)$ci)]);
@@ -244,7 +245,9 @@ class EstudiantesModelos
     $stmt->bindValue(":FechaEgreso", $fechaEgreso, $fechaEgreso === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
 
     try {
-        return $stmt->execute() ? 'exitoso' : 'No se pudo registrar al estudiante';
+        if (!$stmt->execute()) return 'No se pudo registrar al estudiante';
+        if (array_key_exists('Sexo', $DatosEstudiante)) SexoModelo::Guardar('estudiante', $DatosEstudiante['Ci'], $DatosEstudiante['Sexo']);
+        return 'exitoso';
     } catch (PDOException $e) {
         // Otro usuario lo registró al mismo tiempo: se informa qué dato se repitió
         if ($e->getCode() === '23000') {
@@ -338,7 +341,13 @@ class EstudiantesModelos
         $stmt->bindValue(":FechaEgreso", $fechaEgreso, $fechaEgreso === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
 
         try {
-            return $stmt->execute() ? 'exitoso' : 'No se pudo actualizar al estudiante';
+            if (!$stmt->execute()) return 'No se pudo actualizar al estudiante';
+            if (array_key_exists('Sexo', $DatosEstudiante)) {
+                $ci = Conexion::Conectar()->prepare('SELECT Ci FROM estudiante WHERE EstudianteID = :id');
+                $ci->execute([':id' => (int) $EstudianteID]);
+                SexoModelo::Guardar('estudiante', $ci->fetchColumn(), $DatosEstudiante['Sexo']);
+            }
+            return 'exitoso';
         } catch (PDOException $e) {
             if ($e->getCode() === '23000') {
                 return self::MotivoDatoRepetidoModelo(null, $DatosEstudiante['Correo'], $EstudianteID)

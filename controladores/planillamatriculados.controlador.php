@@ -1,28 +1,45 @@
 <?php
 /**
- * Planilla de matriculados en Excel (Reportes > Por programa): réplica de la planilla
- * "Reg. ..." que Posgrado llenaba a mano, con los datos del sistema.
- * Tres filas por estudiante: monto, N° de voucher y fecha de cada pago.
+ * Planilla de matriculados en Excel (Reportes > Por programa), con los datos que pide la
+ * planilla "Reg. ..." de Posgrado. Dos hojas:
+ *  - MATRICULADOS: un bloque de tres filas por estudiante (en los pagos: monto, N° de
+ *    voucher y fecha), agrupado por color: datos, documentación, pagos, clínicas, notas...
+ *  - RESUMEN: datos del programa, cantidad de estudiantes, ingresos y módulos.
  *
  * Los datos salen de ReporteGestionModelo (mismos montos y notas que el Reporte final de
- * gestión). Lo que el sistema no registra (categoría, género, resoluciones...) queda vacío
- * para llenarlo en Excel.
+ * gestión). Las clínicas van aparte: no cuentan para el costo ni la deuda del programa.
+ * Lo que el sistema no registra (categoría, resoluciones...) queda vacío para llenarlo.
  */
 require_once __DIR__ . '/../core/libroexcel.php';
 require_once __DIR__ . '/../modelos/reportegestion.modelo.php';
 require_once __DIR__ . '/../modelos/requisito.modelo.php';
 require_once __DIR__ . '/../modelos/institucion.modelo.php';
 require_once __DIR__ . '/../modelos/planpagos.modelo.php';
+require_once __DIR__ . '/../modelos/pagoclinica.modelo.php';
+require_once __DIR__ . '/../modelos/sexo.modelo.php';
 require_once __DIR__ . '/../modelos/estudiantes.modelo.php'; // códigos de expedido y complemento
 
 class PlanillaMatriculadosControladores
 {
-    // Colores de la planilla original
-    const VERDE = 'C2D69A', VERDE_CLARO = 'D7E4BC', NARANJA = 'FBD4B4', NARANJA_CLARO = 'FDE9D9',
-          CELESTE = 'B8CCE4', AZUL = '002060', ROJO = 'FF0000', GRIS = 'D9D9D9';
+    // Un color por grupo de columnas: [título (letra blanca), encabezado de columna]
+    const COLORES = [
+        'datos'      => ['0F6674', 'D5E8EB'],
+        'documentos' => ['8A5A00', 'F8E9CC'],
+        'pagos'      => ['2E6B34', 'DBEEDC'],
+        'clinicas'   => ['6A3D8F', 'E9DDF3'],
+        'notas'      => ['1F4E8C', 'D9E5F4'],
+        'titulacion' => ['9C3F1E', 'F8DFD5'],
+        'obs'        => ['555555', 'E6E6E6'],
+    ];
+    const OSCURO = '0F6674', CEBRA = 'F6F8F9', LETRA = 'Calibri';
+    const HOJA = 'MATRICULADOS', HOJA_RESUMEN = 'RESUMEN';
+    const DETALLE = ['Monto (Bs)', 'N° voucher', 'Fecha de pago'];
 
-    // Descuentos sobre los ingresos, como en la planilla original
+    // Descuentos sobre los ingresos, como en la planilla original (las clínicas no los llevan)
     const UTO_MATRICULA = 0.2, UTO_CUOTAS = 0.1, IVA_IT = 0.13;
+
+    // Filas de la hoja MATRICULADOS
+    const FILA_GRUPO = 4, FILA_TITULO = 5, FILA_INICIO = 6;
 
     /** Envía el archivo al navegador. @return bool false si el programa no existe */
     public static function Descargar($programaID)
@@ -41,9 +58,22 @@ class PlanillaMatriculadosControladores
     }
 
     // Los textos se guardan con htmlspecialchars: se decodifican antes de escribirlos
+    private static function Texto($t)
+    {
+        return trim(html_entity_decode((string) $t, ENT_QUOTES, 'UTF-8'));
+    }
+
     private static function Mayus($t)
     {
-        return mb_strtoupper(trim(html_entity_decode((string) $t, ENT_QUOTES, 'UTF-8')), 'UTF-8');
+        return mb_strtoupper(self::Texto($t), 'UTF-8');
+    }
+
+    // Número si son solo dígitos (0 o vacío = sin teléfono)
+    private static function Telefono($t)
+    {
+        $t = trim((string) $t);
+        if ($t === '' || $t === '0') return null;
+        return ctype_digit($t) && $t[0] !== '0' && strlen($t) < 15 ? (int) $t : $t;
     }
 
     /** Pagos validados por N° de cuota; sin número (o repetido) van a la siguiente cuota libre */
@@ -62,175 +92,197 @@ class PlanillaMatriculadosControladores
         return $cuotas;
     }
 
-    /** "M-1 NOMBRE (docente Del ... al ... Inf. ...)" */
-    private static function TextoModulo(array $m)
+    /** Clínicas ya pagadas (con voucher), de la más antigua a la más reciente: 1, 2, 3... */
+    private static function ClinicasPagadas(array $historial)
     {
-        $f = function ($x) { return $x ? date('d/m/Y', strtotime($x)) : ''; };
-        $detalle = trim(html_entity_decode(trim($m['DocenteMenciones'] . ' ' . $m['Docente']), ENT_QUOTES, 'UTF-8')
-            . ($m['FechaInicio'] ? ' Del ' . $f($m['FechaInicio']) : '')
-            . ($m['FechaFinal'] ? ' al ' . $f($m['FechaFinal']) : '')
-            . ($m['FechaAprobacionNotas'] ? ' Inf. ' . $f($m['FechaAprobacionNotas']) : ''));
-        return self::Mayus($m['Nombre']) . ($detalle !== '' ? ' (' . $detalle . ')' : '');
+        $pagadas = array_filter($historial['Clinicas'] ?? [], function ($c) { return !empty($c['IdPagoClinica']); });
+        usort($pagadas, function ($a, $b) {
+            return strcmp((string) $a['FechaPago'], (string) $b['FechaPago']) ?: (int) $a['IdPagoClinica'] - (int) $b['IdPagoClinica'];
+        });
+        $lista = [];
+        foreach ($pagadas as $k => $c) {
+            $lista[$k + 1] = ['Monto' => $c['MontoTotal'], 'NumeroVoucher' => $c['NumeroVoucher'], 'FechaPago' => $c['FechaPago']];
+        }
+        return $lista;
     }
 
     private static function Armar(array $d)
     {
         $p = $d['programa'];
         $modulos = array_values($d['modulos']);
-        $requisitos = RequisitoModelo::ListarActivosModelo($p['ProgramaID']);
-        $matricula = (float) $p['CostoMatricula'];
+        $requisitos = array_values(RequisitoModelo::ListarActivosModelo($p['ProgramaID']));
         $numeroCuotas = max(1, PlanPagosModelo::NumeroCuotasDePrograma(
             ['NumeroCuotas' => $p['NumeroCuotas'] ?? null, 'Modulos' => count($modulos) ?: $p['Modulos']]));
 
-        $pagos = [];
-        $nC = $numeroCuotas;
+        $cuotas = $clinicas = [];
+        $nCuotas = $numeroCuotas;
+        $nClinicas = PagoClinicaModelo::ProgramaTieneClinicaModelo($p['ProgramaID']) ? 1 : 0;
         foreach ($d['estudiantes'] as $i => $e) {
-            $pagos[$i] = self::CuotasPagadas($e['Historial'] ?: []);
-            if ($pagos[$i]) $nC = max($nC, max(array_keys($pagos[$i])));
-        }
-        $nR = max(1, count($requisitos));
-        $nM = max(1, count($modulos));
-
-        // ---- Columnas (el número de requisitos, cuotas y módulos depende del programa) ----
-        $cReq = 19;                       // S
-        $cTram = $cReq + $nR + 1;
-        $cMat = $cTram + 2;
-        $cCuota = $cMat + 1;
-        $cFinC = $cMat + $nC;
-        $cTotal = $cFinC + 2;
-        $cObs = $cTotal + 2;
-        $cDeuda = $cObs + 2;
-        $cMod = $cDeuda + 3;
-        $cFinM = $cMod + $nM - 1;
-        $cTit = $cFinM + 2;               // HIS, CER, ACTA, CD
-        $cTesis = $cTit + 5;              // TÍTULO, FECHA, CALF.
-
-        // ---- Filas: el encabezado crece si hay más de 19 módulos (o 17 requisitos) ----
-        $extra = max(0, $nM - 19, $nR - 17);
-        $cab = 22 + $extra;               // grupos; $cab + 1 = títulos de columna
-        $ini = $cab + 3;                  // primer estudiante
-        $min = (float) $d['notaMinima'];
-
-        $x = new LibroExcel('PLANILLA OFICIAL');
-        $R = ['LibroExcel', 'Ref'];
-        $st = function (array $e) use ($x) { return $x->Estilo($e); };
-
-        $anchos = [1 => 1.14, 3.71, 31, 1.71, 10.5, 8.57, 4, 9, 16, 31, 12, 10, 10.5, 27, 9.3, 9.3, 10.5, 1.71];
-        foreach ($anchos as $c => $a) $x->Ancho($c, $a);
-        for ($c = $cReq; $c < $cReq + $nR; $c++) $x->Ancho($c, 3.71);
-        foreach ([$cTram - 1, $cTram + 1, $cTotal - 1, $cTotal + 1, $cObs + 1, $cDeuda + 1, $cDeuda + 2, $cFinM + 1, $cTit + 4] as $c) $x->Ancho($c, 1.71);
-        $x->Ancho($cTram, 7.71);
-        for ($c = $cMat; $c <= $cFinC; $c++) $x->Ancho($c, 11);
-        $x->Ancho($cTotal, 12);
-        $x->Ancho($cObs, 17);
-        $x->Ancho($cDeuda, 11.3);
-        for ($c = $cMod; $c <= $cFinM; $c++) $x->Ancho($c, 6.29);
-        for ($c = $cTit; $c < $cTit + 4; $c++) $x->Ancho($c, 6);
-        $x->Ancho($cTesis, 105.7);
-        $x->Ancho($cTesis + 1, 24);
-        $x->Ancho($cTesis + 2, 7);
-
-        // ---- Encabezado: institución, franja y título ----
-        $inst = $st(['fuente' => 'Times New Roman', 'letra' => 10, 'negrita' => true]);
-        $x->Poner(2, 6, self::Mayus(InstitucionModelo::Universidad()), $inst);
-        $x->Poner(3, 6, 'DIRECCIÓN DE POSGRADO', $inst);
-        $x->Pintar(5, 2, 9, $st(['fondo' => self::ROJO]));
-        $x->Pintar(5, 10, 15, $st(['fondo' => self::AZUL]));
-        $x->Poner(8, 5, 'PLANILLA DE MATRICULADOS', $st(['letra' => 20, 'negrita' => true, 'h' => 'left']));
-        $x->Combinar(8, 5, 10, 15);
-
-        self::CuadroPrograma($x, $d, $matricula, $numeroCuotas);
-
-        // ---- Escalera de requisitos: cada uno en su columna, con su número hacia abajo ----
-        $marca = $st(['negrita' => true, 'h' => 'center', 'fondo' => self::NARANJA_CLARO]);
-        $marcaPar = $st(['h' => 'center']);
-        foreach ($requisitos as $k => $r) {
-            $f0 = max(2, 19 + $extra - $nR) + $k;
-            $col = $cReq + $k;
-            $impar = $k % 2 === 0;
-            $x->Poner($f0, $col + 1, self::Mayus($r['Nombre']), $st(['negrita' => $impar] + ($impar ? ['fondo' => self::NARANJA_CLARO] : [])));
-            if ($impar) $x->Pintar($f0, $col + 2, max($cMat + 1, $col + 8), $st(['fondo' => self::NARANJA_CLARO]));
-            for ($f = $f0; $f < $cab; $f++) $x->Poner($f, $col, $k + 1, $impar ? $marca : $marcaPar);
+            $cuotas[$i] = self::CuotasPagadas($e['Historial'] ?: []);
+            if ($cuotas[$i]) $nCuotas = max($nCuotas, max(array_keys($cuotas[$i])));
+            $clinicas[$i] = self::ClinicasPagadas($e['Historial'] ?: []);
+            $nClinicas = max($nClinicas, count($clinicas[$i]));
         }
 
-        // ---- Escalera de módulos: M-1 con su docente y fechas; "x" hacia abajo ----
-        foreach ($modulos as $k => $m) {
-            $f0 = 3 + $k;
-            $col = $cMod + $k;
-            $fondo = $k % 2 === 0 ? ['fondo' => self::VERDE_CLARO] : [];
-            $x->Poner($f0, $col, 'M-' . ($k + 1), $st(['letra' => 10, 'negrita' => true, 'h' => 'center'] + $fondo));
-            $x->Poner($f0, $col + 1, self::TextoModulo($m), $st(['letra' => 10, 'negrita' => true] + $fondo));
-            if ($fondo) $x->Pintar($f0, $col + 2, $cTesis + 2, $st($fondo));
-            for ($f = $f0 + 1; $f < $cab; $f++) $x->Poner($f, $col, 'x', $st(['letra' => 10, 'negrita' => (bool) $fondo, 'h' => 'center'] + $fondo));
-        }
+        // ---- Columnas: [grupo, título, ancho, ¿título vertical?]; $C guarda en qué columna quedó cada una ----
+        $columnas = $C = [];
+        $agregar = function ($clave, $grupo, $titulo, $ancho, $vertical = false) use (&$columnas, &$C) {
+            $columnas[] = [$grupo, $titulo, $ancho, $vertical];
+            $C[$clave] = count($columnas);
+        };
+        foreach (['n' => ['N°', 5], 'nombre' => ['Apellidos y nombres', 34], 'ci' => ['C.I. / DNI', 13], 'sexo' => ['Sexo', 12],
+                  'pais' => ['País', 10], 'nacimiento' => ['Fecha de nacimiento', 12], 'profesion' => ['Profesión', 24],
+                  'universidad' => ['Universidad de egreso', 30], 'categoria' => ['Categoría', 12], 'telefono' => ['Teléfono fijo', 11],
+                  'celular' => ['Celular', 11], 'correo' => ['Correo electrónico', 30], 'direccion' => ['Dirección', 28],
+                  'situacion' => ['Situación', 14], 'beca' => ['Beca / descuento', 13], 'resacad' => ['Res. académica', 12],
+                  'resecon' => ['Res. económica', 12]] as $clave => $c) $agregar($clave, 'datos', $c[0], $c[1]);
+        foreach ($requisitos as $k => $r) $agregar('req' . $k, 'documentos', self::Mayus($r['Nombre']), 7.5, true);
+        $agregar('costo', 'pagos', 'Costo total (Bs)', 12);
+        $agregar('detalle', 'pagos', 'Detalle del pago', 14);
+        $agregar('pago0', 'pagos', 'Matrícula', 12.5);
+        for ($k = 1; $k <= $nCuotas; $k++) $agregar('pago' . $k, 'pagos', 'Cuota ' . $k, 12.5);
+        $agregar('pagado', 'pagos', 'Total pagado (Bs)', 13);
+        $agregar('deuda', 'pagos', 'Deuda (Bs)', 12);
+        $agregar('estado', 'pagos', 'Estado de pago', 16);
+        for ($k = 1; $k <= $nClinicas; $k++) $agregar('clinica' . $k, 'clinicas', 'Clínica ' . $k, 12.5);
+        if ($nClinicas) $agregar('clinicas', 'clinicas', 'Total clínicas (Bs)', 13);
+        foreach ($modulos as $k => $m) $agregar('mod' . $k, 'notas', 'M-' . ($k + 1) . ' ' . self::Mayus($m['Nombre']), 8, true);
+        $agregar('promedio', 'notas', 'Promedio', 10);
+        $agregar('aprobados', 'notas', 'Módulos aprobados', 11);
+        foreach (['HISTORIAL_ACADEMICO' => 'HISTORIAL ACADÉMICO', 'CALIFICACIONES' => 'CERTIFICADO DE CALIFICACIONES',
+                  'APROBACION_MONOGRAFIA' => 'ACTA DE APROBACIÓN', 'MEDIO_MAGNETICO' => 'CD / MEDIO MAGNÉTICO'] as $tipo => $t) $agregar($tipo, 'titulacion', $t, 7.5, true);
+        $agregar('tramite', 'titulacion', 'Derecho de trámite (Bs)', 12);
+        $agregar('titulo', 'titulacion', 'Título del trabajo de grado', 80);
+        $agregar('defensa', 'titulacion', 'Fecha de defensa', 13);
+        $agregar('calificacion', 'titulacion', 'Calificación', 12);
+        $agregar('obs', 'obs', 'Observaciones pendientes', 45);
 
-        // ---- Resumen de costos sobre la columna T. PAGO ----
-        $et = $st(['letra' => 10, 'h' => 'right']);
-        $val = $st(['letra' => 10, 'h' => 'right']);
-        $valB = $st(['letra' => 10, 'h' => 'right', 'negrita' => true]);
-        $costo = (float) $p['Costo'];
-        $total = round($matricula + $costo, 2);
-        $x->Poner(17, $cFinC, 'MATRICULA', $et);
-        $x->Formula(17, $cTotal, 'E17', $matricula, $valB);
-        $x->Poner(18, $cFinC, 'CUOTA', $et);
-        $x->Formula(18, $cTotal, 'E18', $costo / $numeroCuotas, $st(['letra' => 10, 'h' => 'right', 'formato' => '#,##0.00']));
-        $x->Poner(19, $cFinC, 'Nº cuota', $et);
-        $x->Formula(19, $cTotal, 'E19', $numeroCuotas, $val);
-        $x->Poner(20, $cFinC, 'SUB TOT CUOTAS', $et);
-        $x->Formula(20, $cTotal, 'ROUND((' . $R(18, $cTotal) . '*' . $R(19, $cTotal) . ')+' . $R(17, $cTotal) . ',2)', $total, $valB);
-
-        self::Cabecera($x, $cab, compact('cReq', 'nR', 'cTram', 'cMat', 'nC', 'cFinC', 'cTotal', 'cObs', 'cDeuda', 'cMod', 'nM', 'cFinM', 'cTit', 'cTesis'), $total);
+        $x = new LibroExcel(self::HOJA);
+        $x->Escala(80, 45);
+        self::Cabecera($x, $p, $columnas, $C);
 
         // ---- Estudiantes ----
-        $b = ['borde' => 'todo'];
-        $E = [
-            'n' => $st($b + ['h' => 'center']), 'nombre' => $st($b + ['h' => 'left', 'ajustar' => true]),
-            'dato' => $st($b + ['letra' => 8, 'ajustar' => true]), 'datoN' => $st($b + ['letra' => 8, 'h' => 'left', 'formato' => '0']),
-            'correo' => $st($b + ['letra' => 9, 'color' => '0000FF', 'ajustar' => true]),
-            'sino' => $st($b + ['h' => 'center']), 'tramite' => $st($b + ['h' => 'center', 'fondo' => self::GRIS]),
-            'monto' => $st($b + ['h' => 'right']), 'total' => $st($b + ['letra' => 11, 'h' => 'right']),
-            'obs' => $st($b + ['h' => 'left', 'ajustar' => true]), 'nota' => $st($b + ['letra' => 11, 'h' => 'center', 'formato' => '0']),
-            'titulo' => $st($b + ['fuente' => 'Calibri', 'h' => 'left', 'ajustar' => true]),
-            'fecha' => $st($b + ['letra' => 10, 'negrita' => true, 'h' => 'center', 'formato' => 'dd/mm/yyyy']),
-            'calf' => $st($b + ['letra' => 10, 'negrita' => true, 'h' => 'center']),
-            'chico' => $st($b + ['letra' => 5]), 'chicoGris' => $st($b + ['letra' => 5, 'fondo' => self::GRIS]),
-            'voucher' => $st($b + ['letra' => 5, 'h' => 'right']), 'fechaPago' => $st($b + ['letra' => 5, 'h' => 'right', 'formato' => 'd/m/yyyy']),
-        ];
-        $sumas = array_fill(0, $nC + 1, 0.0); // matrícula y cada cuota
-        $sumaTramite = 0.0;
-        $f = $ini;
+        $R = ['LibroExcel', 'Ref'];
+        $sumas = array_fill(0, $nCuotas + 1, 0.0); // matrícula y cada cuota
+        $sumasClinicas = $nClinicas ? array_fill(1, $nClinicas, 0.0) : [];
+        $t = ['deuda' => 0.0, 'clinicas' => 0.0, 'tramite' => 0.0];
+        $cuenta = ['ACTIVO' => 0, 'ABANDONO' => 0, 'M' => 0, 'F' => 0, '' => 0];
+        $f = self::FILA_INICIO;
         foreach ($d['estudiantes'] as $i => $e) {
-            $x->Alto($f, 24.95);
-            $x->Alto($f + 1, 6.95);
-            $x->Alto($f + 2, 6.95);
+            $fondo = $i % 2 ? ['fondo' => self::CEBRA] : [];
+            $st = function (array $mas = []) use ($x, $fondo) {
+                return $x->Estilo($mas + $fondo + ['fuente' => self::LETRA, 'letra' => 10, 'borde' => 'todo', 'h' => 'center', 'ajustar' => true]);
+            };
+            foreach ([0, 1, 2] as $k) $x->Alto($f + $k, $k ? 14.25 : 18);
+            $bs = ['formato' => '#,##0.00', 'h' => 'right'];
+            // Un dato por estudiante: ocupa sus tres filas
+            $unir = function ($clave, $estilo) use ($x, $f, $C) {
+                $x->Pintar($f, $C[$clave], $C[$clave], $estilo);
+                $x->Pintar($f + 1, $C[$clave], $C[$clave], $estilo);
+                $x->Pintar($f + 2, $C[$clave], $C[$clave], $estilo);
+                $x->Combinar($f, $C[$clave], $f + 2, $C[$clave]);
+            };
+            $dato = function ($clave, $valor, array $mas = []) use ($x, $f, $C, $st, $unir) {
+                $estilo = $st($mas);
+                $x->Poner($f, $C[$clave], $valor, $estilo);
+                $unir($clave, $estilo);
+            };
+            $formula = function ($clave, $formula, $valor, array $mas = []) use ($x, $f, $C, $st, $unir) {
+                $estilo = $st($mas);
+                $x->Formula($f, $C[$clave], $formula, $valor, $estilo);
+                $unir($clave, $estilo);
+            };
             $m = $e['Montos'] ?: ['CostoTotal' => 0, 'CostoMatricula' => 0, 'MontoDescuentoTotal' => 0, 'PorcentajeDescuento' => 0];
+            $abandono = $e['Estado'] === 'ABANDONO';
+            $izq = ['h' => 'left'];
+            $chica = ['h' => 'left', 'letra' => 9];
 
             // Datos personales
-            if ($i === 0) $x->Poner($f, 2, 1, $E['n']);
-            else $x->Formula($f, 2, $R($f - 3, 2) . '+1', $i + 1, $E['n']);
-            $x->Poner($f, 3, self::Mayus($e['NombreLista']), $E['nombre']);
-            $porcentaje = (float) $m['PorcentajeDescuento'];
-            $x->Poner($f, 5, $porcentaje > 0 ? 'DESC. ' . rtrim(rtrim(number_format($porcentaje, 2, '.', ''), '0'), '.') . '%'
-                : ((float) $m['MontoDescuentoTotal'] > 0 ? 'CON DESCUENTO' : 'NINGUNO'), $E['dato']);
+            $sexo = (string) SexoModelo::Normalizar($e['Sexo']);
+            $cuenta[$sexo]++;
+            $cuenta[$abandono ? 'ABANDONO' : 'ACTIVO']++;
+            $dato('n', $i + 1, ['negrita' => true]);
+            $dato('nombre', self::Mayus($e['NombreLista']), $izq + ['negrita' => true]);
             $complemento = EstudiantesModelos::ComplementoLimpio($e['Complemento']);
-            $x->Poner($f, 6, $complemento === '' ? (int) $e['Ci'] : $e['Ci'] . '-' . $complemento, $E['datoN']);
-            $x->Combinar($f, 6, $f, 7);
+            $exp = strtoupper(trim((string) $e['Exp']));
+            $dato('ci', $e['Ci'] . ($complemento !== '' ? '-' . $complemento : '') . ($exp !== '' ? ' ' . $exp : ''));
+            $dato('sexo', SexoModelo::Nombre($sexo));
             // Carnet expedido en un departamento de Bolivia; si no, se deja para llenar
-            $x->Poner($f, 8, in_array(strtoupper(trim((string) $e['Exp'])), EstudiantesModelos::CODIGOS_EXPEDIDO, true) ? 'BOLIVIA' : '', $E['dato']);
-            $x->Poner($f, 9, self::Mayus($e['NombreProfesion']), $E['dato']);
-            $x->Poner($f, 10, self::Mayus($e['NombreUniversidad']), $E['dato']);
-            $x->Poner($f, 12, self::Telefono($e['Telefono']), $E['datoN']);
-            $x->Poner($f, 13, self::Telefono($e['Celular']), $E['datoN']);
-            $x->Poner($f, 14, html_entity_decode((string) $e['Correo'], ENT_QUOTES, 'UTF-8'), $E['correo']);
-            $x->Pintar($f, 5, 17, $E['dato']);
+            $dato('pais', in_array($exp, EstudiantesModelos::CODIGOS_EXPEDIDO, true) ? 'BOLIVIA' : '');
+            $dato('nacimiento', LibroExcel::Serie($e['FechaNacimiento']), ['formato' => 'dd/mm/yyyy']);
+            $dato('profesion', self::Mayus($e['NombreProfesion']), $chica);
+            $dato('universidad', self::Mayus($e['NombreUniversidad']), $chica);
+            $dato('telefono', self::Telefono($e['Telefono']), ['formato' => '0']);
+            $dato('celular', self::Telefono($e['Celular']), ['formato' => '0']);
+            $dato('correo', self::Texto($e['Correo']), $chica + ['color' => '0563C1']);
+            $dato('direccion', self::Mayus($e['Direccion']), $chica);
+            $dato('situacion', $abandono ? trim('ABANDONO ' . self::Mayus($e['ModuloAbandono'])) : 'ACTIVO',
+                $abandono ? ['negrita' => true, 'color' => 'C00000'] : []);
+            $porcentaje = (float) $m['PorcentajeDescuento'];
+            $dato('beca', $porcentaje > 0 ? 'DESC. ' . rtrim(rtrim(number_format($porcentaje, 2, '.', ''), '0'), '.') . '%'
+                : ((float) $m['MontoDescuentoTotal'] > 0 ? 'CON DESCUENTO' : 'NINGUNO'));
+            foreach (['categoria', 'resacad', 'resecon'] as $vacia) $dato($vacia, null);
 
             // Requisitos entregados
             $entregado = [];
             foreach (RequisitoModelo::ListarPorInscripcionModelo($e['idInscripcion']) as $r) $entregado[(int) $r['IdRequisito']] = !empty($r['Entregado']);
-            foreach ($requisitos as $k => $r) $x->Poner($f, $cReq + $k, !empty($entregado[(int) $r['IdRequisito']]) ? 'SI' : 'NO', $E['sino']);
-            $x->Pintar($f, $cReq, $cReq + $nR - 1, $E['sino']);
+            foreach ($requisitos as $k => $r) $dato('req' . $k, !empty($entregado[(int) $r['IdRequisito']]) ? 'SI' : 'NO');
 
-            // Certificados emitidos (y el derecho de trámite pagado)
+            // Pagos del programa y clínicas: monto, voucher y fecha, uno debajo del otro
+            foreach (self::DETALLE as $k => $texto) {
+                $x->Poner($f + $k, $C['detalle'], $texto, $st(['letra' => 9, 'h' => 'right', 'negrita' => !$k, 'color' => $k ? '666666' : '000000']));
+            }
+            $pago = function ($clave, $c) use ($x, $f, $C, $st, $bs) {
+                $monto = (float) ($c['Monto'] ?? 0);
+                $x->Poner($f, $C[$clave], $monto > 0 ? $monto : null, $st($bs + ['letra' => 11]));
+                $x->Poner($f + 1, $C[$clave], (string) ($c['NumeroVoucher'] ?? ''), $st(['h' => 'right', 'letra' => 9, 'color' => '666666', 'ajustar' => false]));
+                $x->Poner($f + 2, $C[$clave], LibroExcel::Serie($c['FechaPago'] ?? null), $st(['h' => 'right', 'letra' => 9, 'color' => '666666', 'formato' => 'dd/mm/yyyy']));
+                return $monto;
+            };
+            $montoMat = (float) $m['CostoMatricula'];
+            $h = $e['Historial'] ?: ['nvauchermatricula' => '', 'FechaInscripcion' => null];
+            $lista = [0 => ['Monto' => $montoMat, 'NumeroVoucher' => $h['nvauchermatricula'], 'FechaPago' => $montoMat > 0 ? $h['FechaInscripcion'] : null]] + $cuotas[$i];
+            $pagado = 0.0;
+            for ($k = 0; $k <= $nCuotas; $k++) {
+                $monto = $pago('pago' . $k, $lista[$k] ?? []);
+                $sumas[$k] += $monto;
+                $pagado += $monto;
+            }
+            $pagadoClinicas = 0.0;
+            for ($k = 1; $k <= $nClinicas; $k++) {
+                $monto = $pago('clinica' . $k, $clinicas[$i][$k] ?? []);
+                $sumasClinicas[$k] += $monto;
+                $pagadoClinicas += $monto;
+            }
+
+            // Costo, pagado y deuda de cada uno, con su descuento
+            $pagado = round($pagado, 2);
+            $costo = round((float) $m['CostoTotal'], 2);
+            // Al abandonar, lo que faltaba pagar no se cobra: no cuenta como deuda (igual que los demás reportes)
+            $deuda = $abandono ? 0.0 : max(0, round($costo - $pagado, 2));
+            $fuerte = $bs + ['letra' => 11, 'negrita' => true];
+            $dato('costo', $costo, $bs);
+            $formula('pagado', 'SUM(' . $R($f, $C['pago0']) . ':' . $R($f, $C['pago' . $nCuotas]) . ')', $pagado, $fuerte);
+            if ($abandono) {
+                $dato('deuda', null, $fuerte);
+                $dato('estado', 'ABANDONO');
+            } else {
+                $formula('deuda', 'MAX(0,ROUND(' . $R($f, $C['costo']) . '-' . $R($f, $C['pagado']) . ',2))', $deuda, $fuerte);
+                $formula('estado', 'IF(' . $R($f, $C['deuda']) . '<=0,"PAGO COMPLETO","CON DEUDA")', $deuda <= 0 ? 'PAGO COMPLETO' : 'CON DEUDA');
+            }
+            if ($nClinicas) {
+                $formula('clinicas', 'SUM(' . $R($f, $C['clinica1']) . ':' . $R($f, $C['clinica' . $nClinicas]) . ')', round($pagadoClinicas, 2), $fuerte);
+            }
+
+            // Notas
+            foreach ($modulos as $k => $mod) {
+                $nota = $e['Notas'][(int) $mod['Idmodulo']] ?? null;
+                $dato('mod' . $k, $nota === null ? null : (float) $nota, ['letra' => 11, 'formato' => '0']);
+            }
+            $dato('promedio', $e['Promedio'] === null ? null : (float) $e['Promedio'], ['letra' => 11, 'negrita' => true, 'formato' => '0.00']);
+            $dato('aprobados', $e['Aprobados'] . ' de ' . count($modulos));
+
+            // Certificados emitidos, derecho de trámite pagado y trabajo de grado
             $emitidos = [];
             $tramite = 0.0;
             foreach ($e['Certificados'] as $c) {
@@ -238,217 +290,276 @@ class PlanillaMatriculadosControladores
                 $emitidos[$c['TipoDocumento']] = true;
                 if ($c['TipoDocumento'] === 'TRAMITE') $tramite += (float) $c['Monto'];
             }
-            $sumaTramite += $tramite;
-            $x->Poner($f, $cTram, $tramite > 0 ? $tramite : null, $E['tramite']);
-
-            // Pagos: monto, voucher y fecha
-            $pagado = 0.0;
-            $montoMat = (float) $m['CostoMatricula'];
-            $h = $e['Historial'] ?: ['nvauchermatricula' => '', 'FechaInscripcion' => null];
-            $lista = [0 => ['Monto' => $montoMat, 'NumeroVoucher' => $h['nvauchermatricula'], 'FechaPago' => $montoMat > 0 ? $h['FechaInscripcion'] : null]] + $pagos[$i];
-            foreach ($lista as $k => $c) {
-                $monto = (float) $c['Monto'];
-                $sumas[$k] += $monto;
-                $pagado += $monto;
-                $x->Poner($f, $cMat + $k, $monto > 0 ? $monto : null, $E['monto']);
-                $x->Poner($f + 1, $cMat + $k, (string) $c['NumeroVoucher'], $E['voucher']);
-                $x->Poner($f + 2, $cMat + $k, LibroExcel::Serie($c['FechaPago']), $E['fechaPago']);
-            }
-            $x->Pintar($f, $cMat, $cFinC, $E['monto']);
-
-            // Total pagado, observación y deuda (según el costo de cada uno, con su descuento)
-            $pagado = round($pagado, 2);
-            $costoEst = round((float) $m['CostoTotal'], 2);
-            $deuda = max(0, round($costoEst - $pagado, 2));
-            $x->Formula($f, $cTotal, 'SUM(' . $R($f, $cMat) . ':' . $R($f, $cFinC) . ')', $pagado, $E['total']);
-            if ($e['Estado'] === 'ABANDONO') {
-                // Lo que faltaba pagar no se cobra: no cuenta como deuda (igual que los demás reportes)
-                $x->Poner($f, $cObs, trim('ABANDONO ' . self::Mayus($e['ModuloAbandono'])), $E['obs']);
-                $x->Poner($f, $cDeuda, null, $E['total']);
-            } else {
-                $x->Formula($f, $cObs, 'IF(' . $R($f, $cDeuda) . '<=0,"PAGO COMPLETO","DEUDOR")', $deuda <= 0 ? 'PAGO COMPLETO' : 'DEUDOR', $E['obs']);
-                $referencia = abs($costoEst - $total) < 0.005 ? $R($cab + 1, $cTotal, true) : sprintf('%.2F', $costoEst);
-                $x->Formula($f, $cDeuda, 'MAX(0,ROUND(' . $referencia . '-' . $R($f, $cTotal) . ',2))', $deuda, $E['total']);
-            }
-
-            // Notas, trámites de titulación y trabajo de grado
-            foreach ($modulos as $k => $mod) {
-                $nota = $e['Notas'][(int) $mod['Idmodulo']] ?? null;
-                $x->Poner($f, $cMod + $k, $nota === null ? null : (float) $nota, $E['nota']);
-            }
-            $x->Pintar($f, $cMod, $cFinM, $E['nota']);
-            foreach (['HISTORIAL_ACADEMICO', 'CALIFICACIONES', 'APROBACION_MONOGRAFIA', 'MEDIO_MAGNETICO'] as $k => $tipo) {
-                $x->Poner($f, $cTit + $k, isset($emitidos[$tipo]) ? 'SI' : 'NO', $E['sino']);
-            }
-            $t = $e['Tesis'] ?: [];
+            foreach (['HISTORIAL_ACADEMICO', 'CALIFICACIONES', 'APROBACION_MONOGRAFIA', 'MEDIO_MAGNETICO'] as $tipo) $dato($tipo, isset($emitidos[$tipo]) ? 'SI' : 'NO');
+            $dato('tramite', $tramite > 0 ? $tramite : null, $bs);
+            $tesis = $e['Tesis'] ?: [];
             $defensa = ($e['Defensa'] && !in_array(strtoupper((string) $e['Defensa']['Estado']), ['CANCELADO', 'CANCELADA', 'ANULADO', 'ANULADA', 'INACTIVO'], true))
-                ? $e['Defensa']['FechaDefensa'] : ($t['FechaAprobacion'] ?? null);
-            $x->Poner($f, $cTesis, self::Mayus($t['TituloTrabajo'] ?? ''), $E['titulo']);
-            $x->Poner($f, $cTesis + 1, LibroExcel::Serie($defensa), $E['fecha']);
-            $x->Poner($f, $cTesis + 2, isset($t['CalificacionNumeral']) ? (float) $t['CalificacionNumeral'] : null, $E['calf']);
+                ? $e['Defensa']['FechaDefensa'] : ($tesis['FechaAprobacion'] ?? null);
+            $dato('titulo', self::Mayus($tesis['TituloTrabajo'] ?? ''), $chica);
+            $dato('defensa', LibroExcel::Serie($defensa), ['formato' => 'dd/mm/yyyy']);
+            $dato('calificacion', isset($tesis['CalificacionNumeral']) ? (float) $tesis['CalificacionNumeral'] : null, ['letra' => 11, 'negrita' => true]);
+            $pendientes = array_filter($e['Observaciones'], function ($o) { return $o['Estado'] === 'PENDIENTE'; });
+            $dato('obs', implode(' / ', array_map(function ($o) { return self::Texto($o['Detalle']); }, $pendientes)), $chica);
 
-            // Filas del voucher y de la fecha: solo la cuadrícula
-            foreach ([$f + 1, $f + 2] as $g) {
-                foreach ([[2, 3], [5, 17], [$cReq, $cReq + $nR - 1], [$cMat, $cFinC], [$cTotal, $cTotal], [$cObs, $cObs], [$cDeuda, $cDeuda],
-                          [$cMod, $cFinM], [$cTit, $cTit + 3], [$cTesis, $cTesis + 2]] as list($a, $z)) $x->Pintar($g, $a, $z, $E['chico']);
-                $x->Poner($g, $cTram, null, $E['chicoGris']);
-            }
+            foreach (['deuda' => $deuda, 'clinicas' => $pagadoClinicas, 'tramite' => $tramite] as $k => $v) $t[$k] += $v;
             $f += 3;
         }
-        $fin = $f - 1;
+        $fin = max($f - 1, self::FILA_INICIO);
 
-        // ---- Resaltado naranja: falta requisito, debe, nota baja o sin nota, sin defensa ----
+        // ---- Resaltado naranja: falta documento, debe o nota reprobada (vacío = todavía sin nota) ----
         if ($d['estudiantes']) {
-            // Solo la fila principal de cada estudiante (la columna B tiene su número)
-            $regla = function ($c1, $c2, $cond) use ($x, $R, $ini, $fin) {
-                $x->Resaltar($R($ini, $c1) . ':' . $R($fin, $c2), 'AND(ISNUMBER($B' . $ini . '),' . $cond . ')');
+            $regla = function ($c1, $c2, $cond) use ($x, $R, $fin) {
+                $x->Resaltar($R(self::FILA_INICIO, $c1) . ':' . $R($fin, $c2), $cond);
             };
-            $regla($cReq, $cReq + $nR - 1, $R($ini, $cReq) . '="NO"');
-            $regla($cTit, $cTit + 3, $R($ini, $cTit) . '="NO"');
-            foreach ([$cTotal, $cObs, $cDeuda] as $c) $regla($c, $c, 'N($' . LibroExcel::Letra($cDeuda) . $ini . ')>0');
-            $regla($cMod, $cFinM, $R($ini, $cMod) . '<' . $min);
-            $regla($cTesis + 1, $cTesis + 1, $R($ini, $cTesis + 1) . '=""');
-            $regla($cTesis + 2, $cTesis + 2, $R($ini, $cTesis + 2) . '<' . $min);
+            $primera = function ($c) use ($R) { return $R(self::FILA_INICIO, $c); };
+            $minima = (float) $d['notaMinima'];
+            if ($requisitos) $regla($C['req0'], $C['req' . (count($requisitos) - 1)], $primera($C['req0']) . '="NO"');
+            $regla($C['HISTORIAL_ACADEMICO'], $C['MEDIO_MAGNETICO'], $primera($C['HISTORIAL_ACADEMICO']) . '="NO"');
+            $regla($C['deuda'], $C['estado'], 'N($' . LibroExcel::Letra($C['deuda']) . self::FILA_INICIO . ')>0');
+            foreach (array_merge($modulos ? [['mod0', 'mod' . (count($modulos) - 1)]] : [], [['calificacion', 'calificacion']]) as list($a, $b)) {
+                $regla($C[$a], $C[$b], 'AND(ISNUMBER(' . $primera($C[$a]) . '),' . $primera($C[$a]) . '<' . $minima . ')');
+            }
         }
 
-        self::Totales($x, $ini, $fin, $sumas, $sumaTramite, $cTram, $cMat, $cFinC, $cTotal);
+        $filas = self::Totales($x, $C, $fin, $sumas, $sumasClinicas, $t);
+        $x->Congelar(2, self::FILA_TITULO);
+        $x->TitulosImpresion(self::FILA_GRUPO, self::FILA_TITULO, 1, 2);
 
-        $x->Congelar(3, $cab + 2);
-        $x->TitulosImpresion($cab, $cab + 1, 2, 3);
+        self::Resumen($x, $d, $modulos, $numeroCuotas, $C, $filas, $sumas, $t, $cuenta, $nClinicas);
         return $x->Bytes();
     }
 
-    // Número si son solo dígitos (0 o vacío = sin teléfono)
-    private static function Telefono($t)
+    private static function NombrePrograma(array $p)
     {
-        $t = trim((string) $t);
-        if ($t === '' || $t === '0') return null;
-        return ctype_digit($t) && $t[0] !== '0' && strlen($t) < 15 ? (int) $t : $t;
+        $grado = self::Mayus($p['GradoAcademico']);
+        $nombre = self::Mayus($p['NombrePrograma']);
+        return $grado === '' || strpos($nombre, $grado) === 0 ? $nombre : $grado . ': ' . $nombre;
     }
 
-    /** Cuadro con los datos del programa (C12:O21) */
-    private static function CuadroPrograma(LibroExcel $x, array $d, $matricula, $numeroCuotas)
+    /** Título, leyenda, grupos de color y nombre de cada columna */
+    private static function Cabecera(LibroExcel $x, array $p, array $columnas, array $C)
     {
-        $p = $d['programa'];
-        $finales = array_filter(array_column($d['modulos'], 'FechaFinal'));
-        $conclusion = $finales ? max($finales)
-            : (!empty($p['FechaInicio']) && !empty($p['DuracionMeses']) ? date('Y-m-d', strtotime($p['FechaInicio'] . ' +' . (int) $p['DuracionMeses'] . ' months')) : null);
-        $stmt = Conexion::Conectar()->prepare("SELECT DISTINCT NumeroCuenta FROM programacuenta WHERE ProgramaID = :id AND Estado = 1 AND TipoCuenta = 'CUOTAS' ORDER BY NumeroCuenta");
-        $stmt->execute([':id' => (int) $p['ProgramaID']]);
-        $cuenta = implode(' / ', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        $base = ['fuente' => self::LETRA, 'h' => 'left'];
+        $x->Alto(1, 21);
+        $x->Alto(2, 18);
+        $x->Alto(3, 15);
+        $x->Poner(1, 1, 'PLANILLA DE MATRICULADOS — ' . self::NombrePrograma($p), $x->Estilo($base + ['letra' => 15, 'negrita' => true, 'color' => self::OSCURO]));
+        $x->Poner(2, 1, implode('  |  ', array_filter([self::Mayus(InstitucionModelo::Universidad()), 'DIRECCIÓN DE POSGRADO',
+            'VERSIÓN: ' . self::Mayus($p['Version']), 'SEDE: ' . self::Mayus($p['Sede']), 'CÓDIGO: ' . self::Mayus($p['Codigo'])])),
+            $x->Estilo($base + ['letra' => 11, 'negrita' => true]));
+        $x->Poner(3, 1, 'Fondo naranja: falta el documento, tiene deuda o nota reprobada. Datos del programa, ingresos y módulos: hoja ' . self::HOJA_RESUMEN
+            . '. Generado el ' . date('d/m/Y H:i') . '.', $x->Estilo($base + ['letra' => 9, 'color' => '666666']));
 
-        $tn = ['fuente' => 'Times New Roman'];
-        $grande = $tn + ['letra' => 15, 'negrita' => true];
-        $mes = ['letra' => 12, 'h' => 'left', 'formato' => 'mmm-yy'];
-        $num = ['letra' => 12, 'h' => 'left'];
-        $cuotaExacta = sprintf('%.2F', (float) $p['Costo']) . '/' . $numeroCuotas;
-        // fila => [etiqueta, ¿negrita?, [columna => [valor, estilo, fórmula]]]
-        $filas = [
-            12 => ['GRADO ACADÉMICO:', true, [5 => [self::Mayus($p['GradoAcademico']), $grande]]],
-            13 => ['PROGRAMA POSGRADO:', true, [5 => [self::Mayus($p['NombrePrograma']), $grande]]],
-            14 => ['VERSION:', true, [5 => [self::Mayus($p['Version']), $grande + ['color' => 'FFFFFF', 'fondo' => self::AZUL]]]],
-            15 => ['SEDE:', true, [5 => [self::Mayus($p['Sede']), $tn + ['letra' => 12, 'negrita' => true]]]],
-            16 => ['PERIODO:', true, [5 => ['INICIO:', $tn + ['letra' => 12, 'negrita' => true]], 6 => [LibroExcel::Serie($p['FechaInicio']), $mes],
-                   12 => ['CONCLUSIÓN:', ['letra' => 12, 'negrita' => true, 'h' => 'right']], 13 => [LibroExcel::Serie($conclusion), $mes]]],
-            17 => ['MATRICULA:', false, [5 => [$matricula, $num], 6 => ['Bs.', ['letra' => 12]], 12 => ['RES. CC:', ['letra' => 12, 'h' => 'right']]]],
-            18 => ['PAGO POR CUOTAS:', false, [5 => [(float) $p['Costo'] / $numeroCuotas, ['formato' => '#,##0.00'] + $num, $cuotaExacta], 6 => ['Bs.', ['letra' => 12]],
-                   12 => ['RES. HCU:', ['letra' => 12, 'h' => 'right']]]],
-            19 => ['NUMERO DE CUOTAS:', false, [5 => [$numeroCuotas, $num], 12 => ['RES. CEUB:', ['letra' => 12, 'h' => 'right']]]],
-            20 => ['TOTAL PROGRAMA:', true, [5 => [round($matricula + (float) $p['Costo'], 2), ['letra' => 11, 'negrita' => true] + $num, 'ROUND(E17+(E18*E19),2)'],
-                   6 => ['Bs.', ['letra' => 12, 'negrita' => true]]]],
-            21 => ['CUENTA AUXILIAR:', false, [5 => ['PGAP:', $tn + ['letra' => 12, 'negrita' => true]], 9 => ['CODIGO:', $tn + ['letra' => 12, 'negrita' => true, 'h' => 'right']],
-                   10 => [$cuenta, $tn + ['letra' => 12, 'negrita' => true]]]],
-        ];
-        foreach ($filas as $f => list($etiqueta, $negrita, $celdas)) {
-            $x->Alto($f, $f <= 14 ? 19.5 : 16.5);
-            $celdas[3] = [$etiqueta, $tn + ['letra' => 12, 'negrita' => $negrita]];
-            for ($c = 3; $c <= 15; $c++) {
-                $v = $celdas[$c] ?? [null, $f === 14 && $c >= 6 && $c <= 8 ? ['fondo' => self::AZUL] : ['letra' => 12]];
-                $borde = ($c === 3 ? 'l:medium ' : '') . ($c === 15 ? 'r:medium ' : '')
-                    . ($f === 12 || $f === 21 || ($f === 20 && $c <= 7) ? 't:medium ' : '')
-                    . ($f === 16 || $f === 21 ? 'b:medium ' : '') . ($c === 12 && $f >= 17 && $f <= 19 ? 'l:thin' : '');
-                $estilo = $x->Estilo($v[1] + ['borde' => trim($borde)]);
-                if (isset($v[2])) $x->Formula($f, $c, $v[2], $v[0], $estilo); else $x->Poner($f, $c, $v[0], $estilo);
+        $nombres = ['datos' => 'DATOS DEL ESTUDIANTE', 'documentos' => 'DOCUMENTACIÓN', 'pagos' => 'PAGOS DEL PROGRAMA', 'clinicas' => 'PAGO DE CLÍNICAS',
+                    'notas' => 'NOTAS FINALES POR MÓDULO', 'titulacion' => 'TITULACIÓN Y TRABAJO DE GRADO', 'obs' => 'OBSERVACIONES'];
+        $x->Alto(self::FILA_GRUPO, 21);
+        $x->Alto(self::FILA_TITULO, 135);
+        $tramos = [];
+        foreach ($columnas as $k => list($grupo, $titulo, $ancho, $vertical)) {
+            $c = $k + 1;
+            $tramos[$grupo] = [$tramos[$grupo][0] ?? $c, $c];
+            $x->Ancho($c, $ancho);
+            $x->Poner(self::FILA_TITULO, $c, $titulo, $x->Estilo(['fuente' => self::LETRA, 'letra' => $vertical ? 8 : 10, 'negrita' => true, 'h' => 'center',
+                'ajustar' => true, 'girar' => $vertical, 'borde' => 'todo', 'fondo' => self::COLORES[$grupo][1]]));
+        }
+        foreach ($tramos as $grupo => list($desde, $hasta)) {
+            $estilo = $x->Estilo(['fuente' => self::LETRA, 'letra' => 11, 'negrita' => true, 'color' => 'FFFFFF', 'h' => 'center', 'borde' => 'todo',
+                'ajustar' => true, 'fondo' => self::COLORES[$grupo][0]]);
+            // El primer grupo se parte donde se congelan las columnas: así su título no se corta al desplazarse
+            foreach ($grupo === 'datos' ? [[1, 2, 'ESTUDIANTE'], [3, $hasta, $nombres[$grupo]]] : [[$desde, $hasta, $nombres[$grupo]]] as list($a, $b, $texto)) {
+                $x->Poner(self::FILA_GRUPO, $a, $texto, $estilo);
+                $x->Pintar(self::FILA_GRUPO, $a, $b, $estilo);
+                if ($b > $a) $x->Combinar(self::FILA_GRUPO, $a, self::FILA_GRUPO, $b);
             }
         }
     }
 
-    /** Las dos filas de títulos de la tabla */
-    private static function Cabecera(LibroExcel $x, $cab, array $c, $total)
-    {
-        extract($c);
-        $x->Alto($cab, 21.75);
-        $x->Alto($cab + 1, 27.75);
-        $x->Alto($cab + 2, 12);
-        $t = function ($fondo, $mas = []) use ($x) {
-            return $x->Estilo($mas + ['negrita' => true, 'h' => 'center', 'ajustar' => true, 'borde' => 'todo', 'fondo' => $fondo]);
-        };
-        $verde = $t(self::VERDE);
-        $grupo = function ($desde, $hasta, $texto, $estilo) use ($x, $cab) {
-            $x->Poner($cab, $desde, $texto, $estilo);
-            $x->Pintar($cab, $desde, $hasta, $estilo);
-            if ($hasta > $desde) $x->Combinar($cab, $desde, $cab, $hasta);
-        };
-        $grupo($cReq, $cReq + $nR - 1, 'DOCUMENTACION', $verde);
-        $grupo($cMat, $cFinC, 'INGRESOS', $verde);
-        $grupo($cTotal, $cTotal, 'T. PAGO', $verde);
-        $grupo($cMod, $cFinM, 'CALIF. FINALES MODULO', $verde);
-        $grupo($cTit, $cTit + 3, 'TRAM. TITULACION', $t(self::NARANJA));
-        $grupo($cTesis, $cTesis + 2, 'TESIS DE GRADO', $t(self::NARANJA));
-
-        $chico = $t(self::VERDE, ['letra' => 8]);
-        $x->Poner($cab, $cTram, 'Derecho tramite (Bs)', $chico);
-        $x->Poner($cab + 1, $cTram, null, $chico);
-        $x->Combinar($cab, $cTram, $cab + 1, $cTram);
-
-        $f = $cab + 1;
-        $textos = [2 => 'Nº', 'Apellidos y Nombres', 5 => 'PROG. BECA', 'C.I. y/o DNI', '', 'PAIS', 'PROFESION', 'UNIVERSIDAD', 'CATEGORIA',
-                   'Telf. Fijo', 'Telf. Cel.', 'E-mail', 'GENERO', 'RES. ACAD', 'RES. ECON.', $cMat => 'Matricula', $cObs => 'OBSERVACION', $cDeuda => 'TOTAL DEUDA'];
-        foreach ($textos as $col => $texto) $x->Poner($f, $col, $texto, $verde);
-        $x->Combinar($f, 6, $f, 7);
-        for ($k = 1; $k <= $nR; $k++) $x->Poner($f, $cReq + $k - 1, $k, $verde);
-        for ($k = 1; $k <= $nC; $k++) $x->Poner($f, $cMat + $k, $k, $verde);
-        $x->Formula($f, $cTotal, LibroExcel::Ref(20, $cTotal), $total, $t(self::VERDE, ['letra' => 12]));
-        for ($k = 1; $k <= $nM; $k++) $x->Poner($f, $cMod + $k - 1, 'M-' . $k, $verde);
-        $celeste = $t(self::CELESTE);
-        foreach (['HIS', 'CER', 'ACTA', 'CD'] as $k => $texto) $x->Poner($f, $cTit + $k, $texto, $celeste);
-        foreach (['TITULO', 'FECHA DE DEFENSA', 'CALF.'] as $k => $texto) $x->Poner($f, $cTesis + $k, $texto, $celeste);
-    }
-
-    /** Total de ingresos, descuentos (UTO e IVA-IT) e ingreso útil */
-    private static function Totales(LibroExcel $x, $ini, $fin, array $sumas, $sumaTramite, $cTram, $cMat, $cFinC, $cTotal)
+    /**
+     * Totales al pie de cada columna de pago, con los descuentos (UTO e IVA-IT) del programa.
+     * @return array fila de cada total: total, uto, iva, util
+     */
+    private static function Totales(LibroExcel $x, array $C, $fin, array $sumas, array $sumasClinicas, array $t)
     {
         $R = ['LibroExcel', 'Ref'];
-        $f = max($fin, $ini) + 3;
-        $et = $x->Estilo(['negrita' => true, 'h' => 'right']);
-        $fuerte = $x->Estilo(['letra' => 10, 'negrita' => true, 'h' => 'center', 'borde' => 'todo', 'formato' => '#,##0.00']);
-        $suave = $x->Estilo(['letra' => 9, 'h' => 'center', 'borde' => 'todo', 'formato' => '#,##0.00']);
-        // Solo la fila del monto: es la única con N° en la columna B (las otras son voucher y fecha)
-        $suma = function ($c) use ($R, $ini, $fin) {
-            $fin = max($fin, $ini);
-            return 'SUMIF($B$' . $ini . ':$B$' . $fin . ',">0",' . $R($ini, $c) . ':' . $R($fin, $c) . ')';
+        $n = count($sumas) - 1;
+        $g = ['total' => $fin + 2, 'uto' => $fin + 3, 'iva' => $fin + 4, 'util' => $fin + 5];
+        $estilo = function ($grupo, $fuerte) use ($x) {
+            return $x->Estilo(['fuente' => self::LETRA, 'letra' => $fuerte ? 11 : 10, 'negrita' => $fuerte, 'h' => 'right', 'borde' => 'todo', 'formato' => '#,##0.00']
+                + ($fuerte ? ['fondo' => self::COLORES[$grupo][1]] : []));
         };
-        $x->Poner($f, $cTram - 1, 'TOTAL INGRESOS:', $et);
-        $x->Formula($f, $cTram, $suma($cTram), $sumaTramite, $fuerte);
-        $x->Poner($f + 2, $cTram - 1, 'DESC. INGRESOS A LA UTO (MATRÍCULA ' . self::UTO_MATRICULA * 100 . '%, CUOTAS ' . self::UTO_CUOTAS * 100 . '%):', $et);
-        $x->Poner($f + 3, $cTram - 1, 'DESC. (IVA-IT) ' . self::IVA_IT * 100 . '%:', $et);
-        $x->Poner($f + 5, $cTram - 1, 'TOTAL INGRESOS UTIL:', $et);
-        foreach ([0, 2, 3, 5] as $k) $x->Alto($f + $k, 19.5);
-
-        $t = [0.0, 0.0, 0.0];
-        foreach ($sumas as $k => $s) {
-            $c = $cMat + $k;
-            $uto = $k === 0 ? self::UTO_MATRICULA : self::UTO_CUOTAS;
-            $x->Formula($f, $c, $suma($c), round($s, 2), $fuerte);
-            $x->Formula($f + 2, $c, $R($f, $c) . '*' . $uto, $s * $uto, $suave);
-            $x->Formula($f + 3, $c, $R($f, $c) . '*' . self::IVA_IT, $s * self::IVA_IT, $suave);
-            $x->Formula($f + 5, $c, $R($f, $c) . '-' . $R($f + 2, $c) . '-' . $R($f + 3, $c), $s * (1 - $uto - self::IVA_IT), $fuerte);
-            $t[0] += $s;
-            $t[1] += $s * $uto;
-            $t[2] += $s * self::IVA_IT;
+        // Solo las filas del monto (las otras dos del estudiante son voucher y fecha)
+        $det = $R(self::FILA_INICIO, $C['detalle'], true) . ':' . $R($fin, $C['detalle'], true);
+        $suma = function ($c) use ($R, $det, $fin) {
+            return 'SUMIF(' . $det . ',"' . self::DETALLE[0] . '",' . $R(self::FILA_INICIO, $c) . ':' . $R($fin, $c) . ')';
+        };
+        $textos = ['total' => 'TOTAL INGRESOS (Bs)', 'uto' => 'Descuento UTO (matrícula ' . self::UTO_MATRICULA * 100 . '%, cuotas ' . self::UTO_CUOTAS * 100 . '%)',
+                   'iva' => 'Descuento IVA-IT (' . self::IVA_IT * 100 . '%)', 'util' => 'INGRESO ÚTIL (Bs)'];
+        // En la columna del nombre, que está congelada: se lee aunque se desplace hasta los pagos
+        $desde = $C['nombre'];
+        foreach ($textos as $k => $texto) {
+            $x->Alto($g[$k], 18);
+            $x->Poner($g[$k], $desde, $texto, $x->Estilo(['fuente' => self::LETRA, 'letra' => $k === 'total' || $k === 'util' ? 11 : 9, 'negrita' => $k === 'total' || $k === 'util', 'h' => 'right']));
         }
-        foreach ([$f => $t[0], $f + 2 => $t[1], $f + 3 => $t[2], $f + 5 => $t[0] - $t[1] - $t[2]] as $g => $v) {
-            $x->Formula($g, $cTotal, 'SUM(' . $R($g, $cMat) . ':' . $R($g, $cFinC) . ')', $v, $g === $f + 2 || $g === $f + 3 ? $suave : $fuerte);
+        $x->Formula($g['total'], $C['deuda'], $suma($C['deuda']), round($t['deuda'], 2), $estilo('pagos', true));
+
+        $totalUto = 0.0;
+        foreach ($sumas as $k => $s) {
+            $c = $C['pago' . $k];
+            $uto = $k === 0 ? self::UTO_MATRICULA : self::UTO_CUOTAS;
+            $totalUto += $s * $uto;
+            $x->Formula($g['total'], $c, $suma($c), round($s, 2), $estilo('pagos', true));
+            $x->Formula($g['uto'], $c, $R($g['total'], $c) . '*' . $uto, $s * $uto, $estilo('pagos', false));
+            $x->Formula($g['iva'], $c, $R($g['total'], $c) . '*' . self::IVA_IT, $s * self::IVA_IT, $estilo('pagos', false));
+            $x->Formula($g['util'], $c, $R($g['total'], $c) . '-' . $R($g['uto'], $c) . '-' . $R($g['iva'], $c), $s * (1 - $uto - self::IVA_IT), $estilo('pagos', true));
+        }
+        $total = array_sum($sumas);
+        $valores = ['total' => $total, 'uto' => $totalUto, 'iva' => $total * self::IVA_IT, 'util' => $total * (1 - self::IVA_IT) - $totalUto];
+        foreach ($g as $k => $fila) {
+            $x->Formula($fila, $C['pagado'], 'SUM(' . $R($fila, $C['pago0']) . ':' . $R($fila, $C['pago' . $n]) . ')', $valores[$k], $estilo('pagos', $k === 'total' || $k === 'util'));
+        }
+        foreach ($sumasClinicas as $k => $s) $x->Formula($g['total'], $C['clinica' . $k], $suma($C['clinica' . $k]), round($s, 2), $estilo('clinicas', true));
+        if ($sumasClinicas) $x->Formula($g['total'], $C['clinicas'], $suma($C['clinicas']), round($t['clinicas'], 2), $estilo('clinicas', true));
+        $x->Formula($g['total'], $C['tramite'], $suma($C['tramite']), round($t['tramite'], 2), $estilo('titulacion', true));
+        return $g;
+    }
+
+    /** Hoja RESUMEN: programa, estudiantes, ingresos y módulos */
+    private static function Resumen(LibroExcel $x, array $d, array $modulos, $numeroCuotas, array $C, array $filas, array $sumas, array $t, array $cuenta, $nClinicas)
+    {
+        $p = $d['programa'];
+        $x->NuevaHoja(self::HOJA_RESUMEN);
+        $x->Escala(100, null);
+        foreach ([2, 46, 30, 32, 15, 15, 15, 13, 13, 13, 13] as $k => $ancho) $x->Ancho($k + 1, $ancho);
+        $R = ['LibroExcel', 'Ref'];
+        $fuente = ['fuente' => self::LETRA, 'letra' => 10];
+        $st = function (array $e) use ($x, $fuente) { return $x->Estilo($e + $fuente + ['borde' => 'todo', 'ajustar' => true]); };
+        $seccion = function ($f, $texto, $grupo, $hasta) use ($x, $fuente) {
+            $estilo = $x->Estilo(['letra' => 12, 'negrita' => true, 'color' => 'FFFFFF', 'h' => 'left', 'fondo' => self::COLORES[$grupo][0]] + $fuente);
+            $x->Alto($f, 20);
+            $x->Poner($f, 2, $texto, $estilo);
+            $x->Pintar($f, 2, $hasta, $estilo);
+            $x->Combinar($f, 2, $f, $hasta);
+        };
+        $titulos = function ($f, array $textos, $grupo) use ($x, $st) {
+            $x->Alto($f, 30);
+            foreach (array_values($textos) as $k => $texto) $x->Poner($f, 2 + $k, $texto, $st(['negrita' => true, 'h' => 'center', 'fondo' => self::COLORES[$grupo][1]]));
+        };
+        $bs = ['formato' => '#,##0.00', 'h' => 'right'];
+
+        $x->Alto(1, 24);
+        $x->Poner(1, 2, 'RESUMEN DEL PROGRAMA', $x->Estilo(['letra' => 16, 'negrita' => true, 'color' => self::OSCURO] + $fuente));
+        $x->Poner(2, 2, self::Mayus(InstitucionModelo::Universidad()) . '  |  DIRECCIÓN DE POSGRADO', $x->Estilo(['negrita' => true] + $fuente));
+
+        // ---- Datos del programa: dos datos por fila ----
+        $finales = array_filter(array_column($modulos, 'FechaFinal'));
+        $conclusion = $finales ? max($finales)
+            : (!empty($p['FechaInicio']) && !empty($p['DuracionMeses']) ? date('Y-m-d', strtotime($p['FechaInicio'] . ' +' . (int) $p['DuracionMeses'] . ' months')) : null);
+        $cuentas = ['CUOTAS' => '', 'CLINICA' => ''];
+        $stmt = Conexion::Conectar()->prepare("SELECT DISTINCT TipoCuenta, NumeroCuenta FROM programacuenta WHERE ProgramaID = :id AND Estado = 1 AND TipoCuenta IN ('CUOTAS', 'CLINICA') ORDER BY NumeroCuenta");
+        $stmt->execute([':id' => (int) $p['ProgramaID']]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $c) $cuentas[$c['TipoCuenta']] .= ($cuentas[$c['TipoCuenta']] !== '' ? ' / ' : '') . $c['NumeroCuenta'];
+        $matricula = (float) $p['CostoMatricula'];
+        $costo = (float) $p['Costo'];
+        $fecha = ['formato' => 'dd/mm/yyyy', 'h' => 'left'];
+        $monto = ['formato' => '#,##0.00', 'h' => 'left'];
+        $f = 4;
+        $seccion($f, 'DATOS DEL PROGRAMA', 'datos', 5);
+        $datos = [
+            [['Programa', self::NombrePrograma($p)]],
+            [['Código', self::Mayus($p['Codigo'])], ['Matrícula (Bs)', $matricula, $monto]],
+            [['Versión', self::Mayus($p['Version'])], ['Costo del programa (Bs)', $costo, $monto]],
+            [['Sede', self::Mayus($p['Sede'])], ['N° de cuotas', $numeroCuotas]],
+            [['Fecha de inicio', LibroExcel::Serie($p['FechaInicio']), $fecha], ['Pago por cuota (Bs)', round($costo / $numeroCuotas, 2), $monto]],
+            [['Fecha de conclusión', LibroExcel::Serie($conclusion), $fecha], ['Total: matrícula + programa (Bs)', round($matricula + $costo, 2), $monto + ['negrita' => true]]],
+            [['N° de módulos', count($modulos)], ['Cuenta de cuotas', $cuentas['CUOTAS']]],
+            [['Nota mínima de aprobación', (float) $d['notaMinima']], ['Cuenta de clínicas', $cuentas['CLINICA'] !== '' ? $cuentas['CLINICA'] : ($nClinicas ? '' : 'NO TIENE CLÍNICAS')]],
+            [['Res. CC', null], ['Res. HCU', null]],
+            [['Res. CEUB', null], ['Cuenta auxiliar (PGAP)', null]],
+        ];
+        $etiqueta = $st(['negrita' => true, 'h' => 'left', 'fondo' => self::COLORES['datos'][1]]);
+        foreach ($datos as $par) {
+            $f++;
+            $x->Alto($f, count($par) === 1 ? 24 : 17);
+            foreach ($par as $k => $dato) {
+                $valor = $st(($dato[2] ?? []) + ['h' => 'left', 'negrita' => count($par) === 1]);
+                $x->Poner($f, 2 + 2 * $k, $dato[0], $etiqueta);
+                $x->Poner($f, 3 + 2 * $k, $dato[1], $valor);
+                if (count($par) === 1) { $x->Pintar($f, 4, 5, $valor); $x->Combinar($f, 3, $f, 5); }
+            }
+        }
+
+        // ---- Estudiantes, al lado de los datos del programa ----
+        $lado = $x->Estilo(['letra' => 12, 'negrita' => true, 'color' => 'FFFFFF', 'h' => 'left', 'fondo' => self::COLORES['documentos'][0]] + $fuente);
+        $x->Poner(4, 7, 'ESTUDIANTES', $lado);
+        $x->Pintar(4, 7, 9, $lado);
+        $x->Combinar(4, 7, 4, 9);
+        $total = count($d['estudiantes']);
+        foreach (['Inscritos' => $total, 'Activos' => $cuenta['ACTIVO'], 'Abandonos' => $cuenta['ABANDONO'], 'Masculino' => $cuenta['M'],
+                  'Femenino' => $cuenta['F'], 'Sexo sin registrar' => $cuenta['']] as $texto => $n) {
+            $g = ($g ?? 4) + 1;
+            $x->Poner($g, 7, $texto, $st(['negrita' => true, 'h' => 'left', 'fondo' => self::COLORES['documentos'][1]]));
+            $x->Pintar($g, 8, 8, $etiqueta);
+            $x->Combinar($g, 7, $g, 8);
+            $x->Poner($g, 9, $n, $st(['h' => 'center', 'negrita' => $texto === 'Inscritos']));
+        }
+
+        // ---- Ingresos: enlazados con los totales de la hoja MATRICULADOS ----
+        $f += 2;
+        $seccion($f, 'INGRESOS (Bs)', 'pagos', 6);
+        $f++;
+        $titulos($f, ['Concepto', 'Ingresos', 'Descuento UTO', 'IVA-IT (' . self::IVA_IT * 100 . '%)', 'Ingreso útil'], 'pagos');
+        $hoja = function ($k, $c) use ($R, $filas) { return "'" . self::HOJA . "'!" . $R($filas[$k], $c); };
+        $soloCuotas = array_sum($sumas) - $sumas[0];
+        $fila = function ($texto, array $celdas, $fuerte = false) use ($x, $st, $bs, &$f) {
+            $f++;
+            $x->Alto($f, 17);
+            $mas = $fuerte ? ['negrita' => true, 'fondo' => self::COLORES['pagos'][1]] : [];
+            $x->Poner($f, 2, $texto, $st($mas + ['h' => 'left']));
+            foreach ([0, 1, 2, 3] as $k) {
+                if (isset($celdas[$k])) $x->Formula($f, 3 + $k, $celdas[$k][0], $celdas[$k][1], $st($mas + $bs));
+                else $x->Poner($f, 3 + $k, '—', $st($mas + ['h' => 'right']));
+            }
+            return $f;
+        };
+        $claves = ['total', 'uto', 'iva', 'util'];
+        $partes = function ($s, $uto) { return [$s, $s * $uto, $s * self::IVA_IT, $s * (1 - $uto - self::IVA_IT)]; };
+        $vMat = $partes($sumas[0], self::UTO_MATRICULA);
+        $vCuo = $partes($soloCuotas, self::UTO_CUOTAS);
+        $mat = $cuo = $sub = [];
+        foreach ($claves as $k => $clave) {
+            $mat[$k] = [$hoja($clave, $C['pago0']), $vMat[$k]];
+            $cuo[$k] = [$hoja($clave, $C['pagado']) . '-' . $hoja($clave, $C['pago0']), $vCuo[$k]];
+        }
+        $f1 = $fila('Matrículas', $mat);
+        $f2 = $fila('Cuotas', $cuo);
+        foreach ($claves as $k => $clave) $sub[$k] = [$R($f1, 3 + $k) . '+' . $R($f2, 3 + $k), $vMat[$k] + $vCuo[$k]];
+        $f3 = $fila('Subtotal del programa', $sub, true);
+        $sumar = [$R($f3, 3)];
+        if ($nClinicas) $sumar[] = $R($fila('Clínicas', [[$hoja('total', $C['clinicas']), $t['clinicas']]]), 3);
+        $sumar[] = $R($fila('Derecho de trámite', [[$hoja('total', $C['tramite']), $t['tramite']]]), 3);
+        $fila('TOTAL RECAUDADO', [[implode('+', $sumar), array_sum($sumas) + $t['clinicas'] + $t['tramite']]], true);
+        $fila('Deuda por cobrar del programa', [[$hoja('total', $C['deuda']), $t['deuda']]]);
+
+        // ---- Módulos ----
+        $f += 2;
+        $seccion($f, 'MÓDULOS', 'notas', 11);
+        $f++;
+        $titulos($f, ['Módulo', 'Docente', '', 'Inicio', 'Final', 'Informe de notas', 'Con nota', 'Aprobados', 'Reprobados', 'Promedio'], 'notas');
+        $x->Combinar($f, 3, $f, 4);
+        foreach ($modulos as $k => $m) {
+            $f++;
+            $nombre = 'M-' . ($k + 1) . ' ' . self::Mayus($m['Nombre']);
+            $x->Alto($f, max(20, 14 * ceil(mb_strlen($nombre, 'UTF-8') / 38) + 4)); // según las líneas que ocupa el nombre
+            $izq = $st(['h' => 'left']);
+            $dia = $st(['h' => 'center', 'formato' => 'dd/mm/yyyy']);
+            $num = $st(['h' => 'center']);
+            $x->Poner($f, 2, $nombre, $st(['h' => 'left', 'negrita' => true]));
+            $x->Poner($f, 3, self::Texto($m['DocenteMenciones'] . ' ' . $m['Docente']), $izq);
+            $x->Pintar($f, 4, 4, $izq);
+            $x->Combinar($f, 3, $f, 4);
+            foreach (['FechaInicio', 'FechaFinal', 'FechaAprobacionNotas'] as $j => $campo) $x->Poner($f, 5 + $j, LibroExcel::Serie($m[$campo]), $dia);
+            foreach (['ConNota', 'Aprobados', 'Reprobados'] as $j => $campo) $x->Poner($f, 8 + $j, (int) $m[$campo], $num);
+            $x->Poner($f, 11, $m['Promedio'] === null ? null : (float) $m['Promedio'], $st(['h' => 'center', 'formato' => '0.00']));
         }
     }
 }

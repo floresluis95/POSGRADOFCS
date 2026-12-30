@@ -340,17 +340,25 @@ kt-aside--fixed kt-page--loading">
                                 </div>
                               </div>
                               <div class="row">
-                                <div class="col-md-4 form-group">
+                                <div class="col-md-3 form-group">
+                                  <label for="Sexo">Sexo <span class="ficha-req">*</span></label>
+                                  <select id="Sexo" name="Sexo" class="form-control form-control-sm" form="formPreregistro" required>
+                                      <option value="" disabled selected>Seleccione...</option>
+                                      <option value="M">MASCULINO</option>
+                                      <option value="F">FEMENINO</option>
+                                  </select>
+                                </div>
+                                <div class="col-md-3 form-group">
                                   <label for="fechaNacimiento">Fecha de nacimiento <span class="ficha-req">*</span></label>
                                   <input type="date" id="fechaNacimiento" name="FechaNacimiento" form="formPreregistro" class="form-control form-control-sm" required
                                          max="<?php echo date('Y-m-d'); ?>"
                                          min="<?php echo date('Y-m-d', strtotime('-100 years')); ?>">
                                 </div>
-                                <div class="col-md-4 form-group">
+                                <div class="col-md-3 form-group">
                                   <label for="Edad">Edad <span class="ficha-req">*</span></label>
                                   <input type="number" id="Edad" name="Edad" form="formPreregistro" class="form-control form-control-sm" required>
                                 </div>
-                                <div class="col-md-4 form-group">
+                                <div class="col-md-3 form-group">
                                   <label for="Lugarn">Lugar de nacimiento <span class="ficha-req">*</span></label>
                                   <select class="form-control form-control-sm" id="Lugarn" name="Lugarn" form="formPreregistro" required>
                                     <option value="" disabled selected>Seleccione...</option>
@@ -1069,6 +1077,7 @@ function iniciarPreregistro() {
         $('#inputNombres').val(est.Nombre || '');
         $('#apaterno').val(est.Apaterno || '');
         $('#amaterno').val(est.Amaterno || '');
+        $('#Sexo').val(est.Sexo || '').trigger('change.select2');
         $('#fechaNacimiento').val(est.FechaNacimiento ? est.FechaNacimiento.substring(0, 10) : '');
         $('#Edad').val(est.Edad || '');
         $('#Lugarn').val(est.Lugarn || '');
@@ -1103,6 +1112,7 @@ function iniciarPreregistro() {
         $('#inputNombres').val(d.Nombre || '');
         $('#apaterno').val(d.Apaterno || '');
         $('#amaterno').val(d.Amaterno || '');
+        if (d.Sexo) $('#Sexo').val(d.Sexo).trigger('change');
         if (d.FechaNacimiento) $('#fechaNacimiento').val(String(d.FechaNacimiento).substring(0, 10)).trigger('change');
         $('#emailInput').val(d.Correo || '');
         $('#inputTelefono').val(d.Telefono || '');
@@ -2074,6 +2084,7 @@ function iniciarPreregistro() {
                 Nombre: $('#inputNombres').val(),
                 Apaterno: $('#apaterno').val(),
                 Amaterno: $('#amaterno').val(),
+                Sexo: $('#Sexo').val(),
                 FechaNacimiento: $('#fechaNacimiento').val(),
                 Edad: $('#Edad').val(),
                 Lugarn: $('#Lugarn').val(),

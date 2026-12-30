@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { sql, valor, unico, ingresar, estudianteInscrito, generarOrdenCuota, pagarCuota, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { sql, valor, unico, ingresar, ajax, estudianteInscrito, generarOrdenCuota, pagarCuota, IMAGEN_VOUCHER, PROGRAMA_ID } from './ayudantes-proceso.js';
 
 // Pantalla Reportes: categorías en pestañas y los reportes nuevos (estado de cuenta, saldos,
 // consolidado de notas, movimientos e ingresos por mes) responden con un PDF.
@@ -60,12 +60,35 @@ test('programas y fechas de módulos: tarjeta y PDF con y sin filtros', async ({
   await esPdf(page, { tipo_reporte: 'gestion', programa_id: String(PROGRAMA_ID) }); // comparte el salto de página
 });
 
+test('reporte final de gestión: se puede sacar por sexo', async ({ page }) => {
+  await ingresar(page, 'sec');
+  await page.goto('reportes');
+  await page.locator('.rp-tab[data-panel="rp-programas"]').click();
+  const tarjeta = page.locator('#rp-programas .rp-card').filter({ hasText: 'Reporte final de gestión' });
+  await expect(tarjeta.locator('#sexo_gestion option')).toHaveText(['Todos', 'Masculino', 'Femenino']);
+  await expect(tarjeta.locator('input[value="sexo"]')).toBeChecked();
+  for (const sexo of ['', 'M', 'F', 'X']) {
+    await esPdf(page, { tipo_reporte: 'gestion', programa_id: String(PROGRAMA_ID), sexo });
+  }
+});
+
 test('planilla de matriculados: descarga un Excel con los pagos y notas del programa', async ({ page }) => {
   await ingresar(page, 'adm');
   const inscrito = await estudianteInscrito(page);
   expect((await generarOrdenCuota(page, inscrito, '1234')).success).toBe(true);
   const voucher = unico() + '-03';
   await pagarCuota(page, inscrito.idInscripcion, '1234', voucher);
+  sql(`UPDATE estudiante SET Sexo = 'F' WHERE EstudianteID = ${inscrito.estudianteID}`);
+  const clinica = await ajax(page, 'pagoclinica.ajax.php', {
+    accion: 'registrarOrden', estudianteID: String(inscrito.estudianteID), idinscripcion: String(inscrito.idInscripcion),
+    programaID: String(PROGRAMA_ID), montoTotal: '376', firma: 'FIRMANTE DE PRUEBA',
+  });
+  expect(clinica.success, clinica.mensaje).toBe(true);
+  const voucherClinica = unico() + '-04';
+  const pagoClinica = await ajax(page, 'pagoclinica.ajax.php', {
+    accion: 'registrarPago', idinscripcion: String(inscrito.idInscripcion), fechaPago: new Date().toISOString().slice(0, 10), numeroVoucher: voucherClinica,
+  }, { fotoVoucher: IMAGEN_VOUCHER });
+  expect(pagoClinica.success, pagoClinica.mensaje).toBe(true);
 
   await page.goto('reportes');
   await page.locator('.rp-tab[data-panel="rp-programas"]').click();
@@ -82,7 +105,21 @@ test('planilla de matriculados: descarga un Excel con los pagos y notas del prog
   expect(hoja).toContain('<v>1234</v>');
   expect(hoja).toContain(voucher);
   const inscritos = Number(valor(`SELECT COUNT(*) FROM estudianteprograma WHERE ProgramaID = ${PROGRAMA_ID} AND Estado IN ('ACTIVO', 'ABANDONO')`));
-  expect((hoja.match(/ht="24\.95"/g) || []).length).toBe(inscritos); // una fila principal por estudiante
+  expect((hoja.match(/>N° voucher</g) || []).length).toBe(inscritos); // un bloque de tres filas por estudiante
+  expect(hoja).toContain('FEMENINO');
+  expect(hoja).toContain('PAGO DE CLÍNICAS');
+  expect(hoja).toContain('<v>376</v>');
+  expect(hoja).toContain(voucherClinica);
+  expect(hoja).toContain('<sheet name="RESUMEN"');
+
+  // Un programa sin cuenta ni pagos de clínicas no lleva esas columnas
+  const sinClinica = valor(`SELECT p.ProgramaID FROM programa p
+    WHERE NOT EXISTS (SELECT 1 FROM programacuenta c WHERE c.ProgramaID = p.ProgramaID AND c.TipoCuenta = 'CLINICA')
+      AND NOT EXISTS (SELECT 1 FROM pagoclinica pc JOIN estudianteprograma ep ON ep.idInscripcion = pc.idinscripcion WHERE ep.ProgramaID = p.ProgramaID) LIMIT 1`);
+  if (sinClinica) {
+    const otra = await page.request.post('ajax/reportes.ajax.php', { form: { tipo_reporte: 'planilla_excel', programa_id: String(sinClinica) } });
+    expect((await otra.body()).toString('utf8')).not.toContain('PAGO DE CLÍNICAS');
+  }
 
   // Sin programa no descarga nada; sin permiso, tampoco
   expect((await page.request.post('ajax/reportes.ajax.php', { form: { tipo_reporte: 'planilla_excel' } })).status()).toBe(404);

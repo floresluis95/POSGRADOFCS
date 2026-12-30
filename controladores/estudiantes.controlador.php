@@ -160,7 +160,7 @@ class EstudiantesControladores
   private static function AvisoErrorNuevoEstudiante($mensaje)
   {
       $ids = ['Ci' => 'inputCi', 'Complemento' => 'inputComplemento', 'Exp' => 'selectExpedido', 'Nombre' => 'inputNombres',
-          'Apaterno' => 'apaterno', 'Amaterno' => 'amaterno', 'FechaNacimiento' => 'fechaNacimiento', 'Edad' => 'Edad',
+          'Apaterno' => 'apaterno', 'Amaterno' => 'amaterno', 'Sexo' => 'Sexo', 'FechaNacimiento' => 'fechaNacimiento', 'Edad' => 'Edad',
           'Lugarn' => 'Lugarn', 'Correo' => 'emailInput', 'IdProfesion' => 'IdProfesion', 'Trabajo' => 'Trabajo',
           'Direccion' => 'direccionInput', 'Telefono' => 'inputTelefono', 'Celular' => 'inputCelular',
           'IdUniversidad' => 'IdUniversidad', 'FechaEgreso' => 'FechaEgreso'];
@@ -210,6 +210,7 @@ class EstudiantesControladores
             "Nombre"          => mb_strtoupper(htmlspecialchars(trim($_POST['Nombre'])), 'UTF-8'),
             "Apaterno"        => mb_strtoupper(htmlspecialchars(trim($_POST['Apaterno'])), 'UTF-8'),
             "Amaterno"        => mb_strtoupper(htmlspecialchars(trim($_POST['Amaterno'])), 'UTF-8'),
+            "Sexo"            => $_POST['Sexo'] ?? null, // M, F o vacío (SexoModelo lo normaliza)
             "FechaNacimiento" => htmlspecialchars(trim($_POST['FechaNacimiento'])),
             "Edad"            => (int)htmlspecialchars(trim($_POST['Edad'])),
             "Lugarn"          => mb_strtoupper(htmlspecialchars(trim($_POST['Lugarn'])), 'UTF-8'),
@@ -290,6 +291,7 @@ class EstudiantesControladores
             "Nombre"          => mb_strtoupper(htmlspecialchars(trim($_POST['Nombre'])), 'UTF-8'),
             "Apaterno"        => mb_strtoupper(htmlspecialchars(trim($_POST['Apaterno'])), 'UTF-8'),
             "Amaterno"        => mb_strtoupper(htmlspecialchars(trim($_POST['Amaterno'])), 'UTF-8'),
+            "Sexo"            => $_POST['Sexo'] ?? null, // M, F o vacío (SexoModelo lo normaliza)
             "FechaNacimiento" => htmlspecialchars(trim($_POST['FechaNacimiento'])),
             "Edad"            => (int)htmlspecialchars(trim($_POST['Edad'])),
             "Lugarn"          => mb_strtoupper(htmlspecialchars(trim($_POST['Lugarn'])), 'UTF-8'),

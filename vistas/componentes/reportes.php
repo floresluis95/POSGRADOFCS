@@ -310,17 +310,19 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
         <div class="rp-grid">
           <?php
           // Reporte final de gestión: todo el programa en un solo PDF (se eligen las secciones)
-          $seccionesGestion = ['modulos' => 'Módulos y docentes', 'notas' => 'Calificaciones', 'pagos' => 'Pagos',
+          $seccionesGestion = ['sexo' => 'Estudiantes por sexo', 'modulos' => 'Módulos y docentes', 'notas' => 'Calificaciones', 'pagos' => 'Pagos',
               'tesis' => 'Trabajos de grado y tribunales', 'certificados' => 'Certificados generados', 'observaciones' => 'Observaciones',
               'fichas' => 'Detalle por estudiante (una hoja por estudiante)'];
+          $filtroSexo = '<div class="rp-campos"><div class="rp-campo"><label for="sexo_gestion">Sexo</label><select name="sexo" id="sexo_gestion" class="form-control">'
+              . '<option value="">Todos</option><option value="M">Masculino</option><option value="F">Femenino</option></select></div></div>';
           $casillasGestion = '<div class="rp-secciones">';
           foreach ($seccionesGestion as $clave => $texto) {
               $casillasGestion .= '<label class="rp-check"><input type="checkbox" name="secciones[]" value="' . $clave . '" checked> ' . $texto . '</label>';
           }
           $casillasGestion .= '</div>';
           echo rpTarjeta('gestion', 'fa-book', 'Reporte final de gestión',
-              'Todo el programa en un solo informe: datos e indicadores, módulos y docentes, calificaciones, pagos, trabajos de grado con su tribunal, certificados generados y observaciones, con firmas. Al final, una hoja por estudiante con todo lo suyo.',
-              rpFiltroSedePrograma('gestion', $sedesDisponibles, $programas, true) . $casillasGestion);
+              'Todo el programa en un solo informe: datos e indicadores, cuadro por sexo, módulos y docentes, calificaciones, pagos, trabajos de grado con su tribunal, certificados generados y observaciones, con firmas. Al final, una hoja por estudiante con todo lo suyo.',
+              rpFiltroSedePrograma('gestion', $sedesDisponibles, $programas, true) . $filtroSexo . $casillasGestion);
           echo rpTarjeta('planilla_excel', 'fa-file-excel', 'Planilla de matriculados (Excel)',
               'La planilla de registro de Posgrado en Excel: datos de cada estudiante, documentación, pagos con voucher y fecha, deuda, notas por módulo, trámites de titulación y trabajo de grado, con los totales de ingresos.',
               rpFiltroSedePrograma('planilla_excel', $sedesDisponibles, $programas, true), false, true);

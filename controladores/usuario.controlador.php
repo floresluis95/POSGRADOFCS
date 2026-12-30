@@ -154,6 +154,7 @@
                             Celular="'.$Usuario["Celular"].'"
                             Telefono="'.$Usuario["Telefono"].'"
                             Correo="'.htmlspecialchars($Usuario["Correo"] ?? '').'"
+                            Sexo="'.htmlspecialchars($Usuario["Sexo"] ?? '').'"
                             CargoPersonal="'.htmlspecialchars($Usuario["Cargo"] ?? '').'"
                             IdUsuario="'.(int)$Usuario["ID"].'"
                             Tipo="'.htmlspecialchars($Usuario["Tipo"]).'"
@@ -248,7 +249,8 @@
                         "Direccion" => self::Recortar(mb_strtoupper($_POST['direccion'] ?? '', 'UTF-8'), 200),
                         "Celular" => $celular,
                         "Telefono" => $telefono,
-                        "Correo" => $correo
+                        "Correo" => $correo,
+                        "Sexo" => $_POST['sexo'] ?? null // M o F (SexoModelo lo normaliza)
                     );
 
                     // Contraseña escrita por el administrador en el formulario (no se genera)
@@ -365,6 +367,7 @@
                     "Celular" => $celularEditado,
                     "Telefono" => $telefonoEditado,
                     "Correo" => self::CorreoValido($correoEditado),
+                    "Sexo" => $_POST['editarsexo'] ?? null,
                     // Cargo que sale en los reportes junto al nombre (vacío = el nombre del rol)
                     "Cargo" => self::Recortar(preg_replace('/\s+/', ' ', $_POST['editarcargopersonal'] ?? ''), PersonalCargoModelo::MAXIMO) ?: null
                 );

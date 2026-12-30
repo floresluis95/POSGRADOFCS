@@ -53,6 +53,7 @@ test.describe('Proceso completo: del registro a los informes', () => {
     await expect(paso1.locator('#estadoBusquedaEstudiante')).toContainText('No existe');
     await expect(paso1.locator('#inputCi')).toHaveValue(ci);
     await paso1.locator('#selectExpedido').selectOption('OR');
+    await paso1.locator('#Sexo').selectOption('F');
     await paso1.locator('#fechaNacimiento').fill('1994-03-15');
     await paso1.locator('#fechaNacimiento').dispatchEvent('change');
     await paso1.locator('#inputNombres').fill(estudiante.nombre);

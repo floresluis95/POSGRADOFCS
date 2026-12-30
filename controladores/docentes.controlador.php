@@ -179,6 +179,7 @@ private function ConstruirFilaDocente($Docente, $numero)
                             data-nombre="' . htmlspecialchars($Docente['Nombre'] ?? '') . '"
                             data-apaterno="' . htmlspecialchars($Docente['Apaterno'] ?? '') . '"
                             data-amaterno="' . htmlspecialchars($Docente['Amaterno'] ?? '') . '"
+                            data-sexo="' . htmlspecialchars($Docente['Sexo'] ?? '') . '"
                             data-fecha-nacimiento="' . htmlspecialchars($Docente['FechaNacimiento'] ?? '') . '"
                             data-cedula="' . htmlspecialchars($Docente['CedulaProfesional'] ?? '') . '"
                             data-matricula-nacional="' . htmlspecialchars($Docente['MatriculaNacional'] ?? '') . '"
@@ -222,6 +223,7 @@ private function ConstruirFilaDocente($Docente, $numero)
             "Nombre"            => mb_strtoupper(htmlspecialchars(trim($_POST['Nombre'])), 'UTF-8'),
             "Apaterno"          => mb_strtoupper(htmlspecialchars(trim($_POST['Apaterno'])), 'UTF-8'),
             "Amaterno"          => mb_strtoupper(htmlspecialchars(trim($_POST['Amaterno'])), 'UTF-8'),
+            "Sexo"              => $_POST['Sexo'] ?? null, // M, F o vacío (SexoModelo lo normaliza)
             // Opcional: vacía se guarda como NULL (MySQL estricto rechaza '' en una fecha)
             "FechaNacimiento"   => trim($_POST['FechaNacimiento'] ?? '') !== '' ? htmlspecialchars(trim($_POST['FechaNacimiento'])) : null,
             // Ya no es obligatoria; se guarda como NULL si queda vacía (tiene indice
@@ -339,6 +341,7 @@ private function ConstruirFilaDocente($Docente, $numero)
                 "Nombre"            => mb_strtoupper(htmlspecialchars(trim($_POST['editNombre'])), 'UTF-8'),
                 "Apaterno"          => mb_strtoupper(htmlspecialchars(trim($_POST['editApaterno'])), 'UTF-8'),
                 "Amaterno"          => mb_strtoupper(htmlspecialchars(trim($_POST['editAmaterno'])), 'UTF-8'),
+                "Sexo"              => $_POST['editSexo'] ?? null,
                 "FechaNacimiento"   => trim($_POST['editFechaNacimiento'] ?? '') !== '' ? htmlspecialchars(trim($_POST['editFechaNacimiento'])) : null,
                 "CedulaProfesional" => !empty(trim($_POST['editCedulaProfesional'] ?? '')) ? mb_strtoupper(htmlspecialchars(trim($_POST['editCedulaProfesional'])), 'UTF-8') : null,
                 "MatriculaNacional" => !empty(trim($_POST['editMatriculaNacional'] ?? '')) ? mb_strtoupper(htmlspecialchars(trim($_POST['editMatriculaNacional'])), 'UTF-8') : null,

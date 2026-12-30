@@ -138,9 +138,9 @@ if (isset($_POST['tipo_reporte'])) {
 
         case 'gestion':
             // Reporte final de gestión de un programa (secciones elegidas en la tarjeta)
-            $todas = ['modulos', 'notas', 'pagos', 'tesis', 'certificados', 'observaciones', 'fichas'];
+            $todas = ['sexo', 'modulos', 'notas', 'pagos', 'tesis', 'certificados', 'observaciones', 'fichas'];
             $elegidas = array_values(array_intersect($todas, (array)($_POST['secciones'] ?? [])));
-            ReportesControladores::GenerarReporteGestion($programaID, $elegidas ?: $todas);
+            ReportesControladores::GenerarReporteGestion($programaID, $elegidas ?: $todas, SexoModelo::Normalizar($_POST['sexo'] ?? ''));
             break;
 
         case 'planilla_excel':

@@ -1,6 +1,6 @@
 <?php
 /**
- * Arma un .xlsx de una sola hoja, con estilos, fórmulas, celdas combinadas y formato
+ * Arma un .xlsx de una o más hojas, con estilos, fórmulas, celdas combinadas y formato
  * condicional. Se escribe a mano (XML + ZIP sin comprimir) para no depender de la
  * extensión zip de PHP ni de librerías nuevas en el servidor.
  *
@@ -21,17 +21,51 @@ class LibroExcel
     private $titulos = null;      // [fila inicial, fila final, columna inicial, columna final]
     private $congelar = null;     // [columnas, filas]
     private $nombreHoja;
+    private $escala = 70;         // zoom en pantalla
+    private $impresion = 40;      // % al imprimir; null = ajustar al ancho de una página
+    private $terminadas = [];     // hojas anteriores: [nombre, xml, títulos de impresión]
 
     public function __construct($nombreHoja)
     {
-        // Excel no acepta : \ / ? * [ ] en el nombre, ni más de 31 letras
-        $this->nombreHoja = mb_substr(trim(preg_replace('~[:\\\\/?*\[\]\']~u', ' ', $nombreHoja)), 0, 31, 'UTF-8') ?: 'Hoja1';
+        $this->nombreHoja = self::NombreValido($nombreHoja);
         $this->Indice($this->fuentes, self::XmlFuente([]));
         $this->Indice($this->rellenos, '<fill><patternFill patternType="none"/></fill>');
         $this->Indice($this->rellenos, '<fill><patternFill patternType="gray125"/></fill>'); // Excel exige estos dos
         $this->Indice($this->bordes, self::XmlBorde(''));
         $this->Estilo([]);
     }
+
+    // Excel no acepta : \ / ? * [ ] en el nombre, ni más de 31 letras
+    private static function NombreValido($nombre)
+    {
+        return mb_substr(trim(preg_replace('~[:\\\\/?*\[\]\']~u', ' ', $nombre)), 0, 31, 'UTF-8') ?: 'Hoja1';
+    }
+
+    /** Termina la hoja actual y empieza otra (los estilos se comparten) */
+    public function NuevaHoja($nombre)
+    {
+        $this->CerrarHoja();
+        $this->nombreHoja = self::NombreValido($nombre);
+        $this->celdas = $this->anchos = $this->altos = $this->combinadas = $this->condicionales = [];
+        $this->titulos = $this->congelar = null;
+        $this->escala = 70;
+        $this->impresion = 40;
+    }
+
+    private function CerrarHoja()
+    {
+        $titulos = '';
+        if ($this->titulos) {
+            list($f1, $f2, $c1, $c2) = $this->titulos;
+            $hoja = "'" . $this->nombreHoja . "'!";
+            $titulos = '<definedName name="_xlnm.Print_Titles" localSheetId="' . count($this->terminadas) . '">' . self::X($hoja . '$' . self::Letra($c1) . ':$' . self::Letra($c2)
+                . ',' . $hoja . '$' . $f1 . ':$' . $f2) . '</definedName>';
+        }
+        $this->terminadas[] = [$this->nombreHoja, $this->XmlHoja(), $titulos];
+    }
+
+    /** Zoom en pantalla y % al imprimir (null = todo el ancho en una página) */
+    public function Escala($pantalla, $impresion) { $this->escala = $pantalla; $this->impresion = $impresion; }
 
     /** 1 → A, 27 → AA */
     public static function Letra($n)
@@ -89,7 +123,7 @@ class LibroExcel
     }
 
     /**
-     * @param array $e fuente, letra, negrita, color, fondo, borde, h (left/center/right), v, ajustar, formato
+     * @param array $e fuente, letra, negrita, color, fondo, borde, h (left/center/right), v, ajustar, girar (texto vertical), formato
      * @return int número de estilo para Poner()
      */
     public function Estilo(array $e)
@@ -105,7 +139,7 @@ class LibroExcel
             . '" fillId="' . $fondo . '" borderId="' . $this->Indice($this->bordes, self::XmlBorde($e['borde'] ?? ''))
             . '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment'
             . (!empty($e['h']) ? ' horizontal="' . $e['h'] . '"' : '') . ' vertical="' . ($e['v'] ?? 'center') . '"'
-            . (!empty($e['ajustar']) ? ' wrapText="1"' : '') . '/></xf>');
+            . (!empty($e['girar']) ? ' textRotation="90"' : '') . (!empty($e['ajustar']) ? ' wrapText="1"' : '') . '/></xf>');
     }
 
     /** Número si el valor es int/float; texto en otro caso; null o '' = celda vacía con su estilo */
@@ -142,7 +176,9 @@ class LibroExcel
     {
         $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            . '<sheetViews><sheetView showGridLines="0" zoomScale="70" zoomScaleNormal="70" workbookViewId="0">';
+            . ($this->impresion === null ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : '')
+            . '<sheetViews><sheetView showGridLines="0"' . ($this->terminadas ? '' : ' tabSelected="1"')
+            . ' zoomScale="' . $this->escala . '" zoomScaleNormal="' . $this->escala . '" workbookViewId="0">';
         if ($this->congelar) {
             list($c, $f) = $this->congelar;
             $xml .= '<pane xSplit="' . $c . '" ySplit="' . $f . '" topLeftCell="' . self::Ref($f + 1, $c + 1)
@@ -187,7 +223,7 @@ class LibroExcel
                 . self::X($formula) . '</formula></cfRule></conditionalFormatting>';
         }
         return $xml . '<pageMargins left="0.32" right="0.12" top="0.4" bottom="0.4" header="0" footer="0.15"/>'
-            . '<pageSetup scale="40" pageOrder="overThenDown" orientation="landscape"/>'
+            . '<pageSetup ' . ($this->impresion === null ? 'fitToHeight="0"' : 'scale="' . $this->impresion . '"') . ' pageOrder="overThenDown" orientation="landscape"/>'
             . '<headerFooter><oddFooter>&amp;R&amp;8Página &amp;P de &amp;N</oddFooter></headerFooter></worksheet>';
     }
 
@@ -208,27 +244,30 @@ class LibroExcel
         $lista = function ($etiqueta, array $xml) {
             return '<' . $etiqueta . ' count="' . count($xml) . '">' . implode('', array_keys($xml)) . '</' . $etiqueta . '>';
         };
-        $titulos = '';
-        if ($this->titulos) {
-            list($f1, $f2, $c1, $c2) = $this->titulos;
-            $hoja = "'" . $this->nombreHoja . "'!";
-            $titulos = '<definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">' . self::X($hoja . '$' . self::Letra($c1) . ':$' . self::Letra($c2)
-                . ',' . $hoja . '$' . $f1 . ':$' . $f2) . '</definedName></definedNames>';
+        $this->CerrarHoja();
+        $tipos = $hojas = $relaciones = $titulos = '';
+        $archivos = [];
+        foreach ($this->terminadas as $k => list($nombre, $xml, $titulo)) {
+            $n = $k + 1;
+            $tipos .= '<Override PartName="/xl/worksheets/sheet' . $n . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+            $hojas .= '<sheet name="' . self::X($nombre) . '" sheetId="' . $n . '" r:id="rId' . $n . '"/>';
+            $relaciones .= '<Relationship Id="rId' . $n . '" Type="' . $rel . '/worksheet" Target="worksheets/sheet' . $n . '.xml"/>';
+            $titulos .= $titulo;
+            $archivos['xl/worksheets/sheet' . $n . '.xml'] = $xml;
         }
         return self::Zip([
             '[Content_Types].xml' => $cab . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                 . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
                 . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-                . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+                . $tipos
                 . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
             '_rels/.rels' => $cab . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                 . '<Relationship Id="rId1" Type="' . $rel . '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-            'xl/workbook.xml' => $cab . '<workbook xmlns="' . $ns . '" xmlns:r="' . $rel . '"><sheets><sheet name="' . self::X($this->nombreHoja)
-                . '" sheetId="1" r:id="rId1"/></sheets>' . $titulos . '<calcPr calcId="0" fullCalcOnLoad="1"/></workbook>',
-            'xl/_rels/workbook.xml.rels' => $cab . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                . '<Relationship Id="rId1" Type="' . $rel . '/worksheet" Target="worksheets/sheet1.xml"/>'
-                . '<Relationship Id="rId2" Type="' . $rel . '/styles" Target="styles.xml"/></Relationships>',
-            'xl/worksheets/sheet1.xml' => $this->XmlHoja(),
+            'xl/workbook.xml' => $cab . '<workbook xmlns="' . $ns . '" xmlns:r="' . $rel . '"><sheets>' . $hojas . '</sheets>'
+                . ($titulos !== '' ? '<definedNames>' . $titulos . '</definedNames>' : '') . '<calcPr calcId="0" fullCalcOnLoad="1"/></workbook>',
+            'xl/_rels/workbook.xml.rels' => $cab . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $relaciones
+                . '<Relationship Id="rId' . (count($this->terminadas) + 1) . '" Type="' . $rel . '/styles" Target="styles.xml"/></Relationships>',
+        ] + $archivos + [
             'xl/styles.xml' => $cab . '<styleSheet xmlns="' . $ns . '">'
                 . ($formatos ? '<numFmts count="' . count($this->formatos) . '">' . $formatos . '</numFmts>' : '')
                 . $lista('fonts', $this->fuentes) . $lista('fills', $this->rellenos) . $lista('borders', $this->bordes)

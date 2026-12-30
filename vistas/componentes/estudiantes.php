@@ -258,7 +258,17 @@ $csrf_token = bin2hex(random_bytes(32));
                     </div>
 
                     <div class="row">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label for="Sexo"><i class="fas fa-venus-mars text-info"></i> Sexo *</label>
+                                <select id="Sexo" name="Sexo" class="form-control" required>
+                                    <option value="" disabled selected>Seleccione...</option>
+                                    <option value="M">MASCULINO</option>
+                                    <option value="F">FEMENINO</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
                             <div class="form-group">
                                 <label for="fechaNacimiento"><i class="fas fa-calendar text-info"></i> Fecha Nacimiento *</label>
                                 <input type="date" id="fechaNacimiento" name="FechaNacimiento" class="form-control" required
@@ -266,14 +276,14 @@ $csrf_token = bin2hex(random_bytes(32));
                                        min="<?php echo date('Y-m-d', strtotime('-100 years')); ?>">
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <div class="form-group">
                                 <label for="Edad"><i class="fas fa-hashtag text-info"></i> Edad *</label>
                                 <input type="number" id="Edad" name="Edad" class="form-control" required min="15" max="100">
                                 <div class="invalid-feedback">Ingrese una edad válida (mínimo 15 años).</div>
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <div class="form-group">
                                 <label for="Lugarn"><i class="fas fa-map-marker-alt text-info"></i> Lugar de nacimiento *</label>
                                 <select class="form-control" id="Lugarn" name="Lugarn" required>
@@ -527,7 +537,17 @@ $csrf_token = bin2hex(random_bytes(32));
                     </div>
 
                     <div class="row">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label for="SexoEditar"><i class="fas fa-venus-mars text-info"></i> Sexo</label>
+                                <select id="SexoEditar" name="Sexo" class="form-control">
+                                    <option value="">Sin registrar</option>
+                                    <option value="M">MASCULINO</option>
+                                    <option value="F">FEMENINO</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
                             <div class="form-group">
                                 <label for="fechaNacimientoEditar"><i class="fas fa-calendar text-info"></i> Fecha Nacimiento *</label>
                                 <input type="date" id="fechaNacimientoEditar" name="FechaNacimiento" class="form-control" required
@@ -535,14 +555,14 @@ $csrf_token = bin2hex(random_bytes(32));
                                        min="<?php echo date('Y-m-d', strtotime('-100 years')); ?>">
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <div class="form-group">
                                 <label for="EdadEditar"><i class="fas fa-hashtag text-info"></i> Edad *</label>
                                 <input type="number" id="EdadEditar" name="Edad" class="form-control" required min="15" max="100">
                                 <div class="invalid-feedback">Ingrese una edad válida (mínimo 15 años).</div>
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <div class="form-group">
                                 <label for="LugarnEditar"><i class="fas fa-map-marker-alt text-info"></i> Lugar de nacimiento *</label>
                                 <select class="form-control" id="LugarnEditar" name="Lugarn" required>
@@ -1071,6 +1091,7 @@ window.addEventListener('load', function() {
         jQuery('#inputNombres').val(d.Nombre || '');
         jQuery('#apaterno').val(d.Apaterno || '');
         jQuery('#amaterno').val(d.Amaterno || '');
+        if (d.Sexo) jQuery('#Sexo').val(d.Sexo).trigger('change');
         if (d.FechaNacimiento) jQuery('#fechaNacimiento').val(String(d.FechaNacimiento).substring(0, 10)).trigger('change');
         jQuery('#emailInput').val(d.Correo || '');
         jQuery('#inputTelefono').val(d.Telefono || '');
@@ -1370,6 +1391,7 @@ window.addEventListener('load', function() {
                 jQuery('#inputNombresEditar').val(est.Nombre || '');
                 jQuery('#apaternoEditar').val(est.Apaterno || '');
                 jQuery('#amaternoEditar').val(est.Amaterno || '');
+                jQuery('#SexoEditar').val(est.Sexo || '').trigger('change.select2');
                 jQuery('#fechaNacimientoEditar').val(est.FechaNacimiento ? est.FechaNacimiento.substring(0, 10) : '');
                 jQuery('#EdadEditar').val(est.Edad || '');
                 jQuery('#LugarnEditar').val(est.Lugarn || '');

@@ -456,6 +456,7 @@ function registrarEstudianteRapido()
             "Nombre"          => mb_strtoupper(htmlspecialchars(trim($_POST['Nombre'])), 'UTF-8'),
             "Apaterno"        => mb_strtoupper(htmlspecialchars(trim($_POST['Apaterno'])), 'UTF-8'),
             "Amaterno"        => mb_strtoupper(htmlspecialchars(trim($_POST['Amaterno'] ?? '')), 'UTF-8'),
+            "Sexo"            => $_POST['Sexo'] ?? null, // M, F o vacío (SexoModelo lo normaliza)
             "FechaNacimiento" => htmlspecialchars(trim($_POST['FechaNacimiento'])),
             "Edad"            => (int)$_POST['Edad'],
             "Lugarn"          => mb_strtoupper(htmlspecialchars(trim($_POST['Lugarn'])), 'UTF-8'),
@@ -543,6 +544,7 @@ function actualizarEstudiante()
             "Nombre"          => mb_strtoupper(htmlspecialchars(trim($_POST['Nombre'])), 'UTF-8'),
             "Apaterno"        => mb_strtoupper(htmlspecialchars(trim($_POST['Apaterno'])), 'UTF-8'),
             "Amaterno"        => mb_strtoupper(htmlspecialchars(trim($_POST['Amaterno'] ?? '')), 'UTF-8'),
+            "Sexo"            => $_POST['Sexo'] ?? null, // M, F o vacío (SexoModelo lo normaliza)
             "FechaNacimiento" => htmlspecialchars(trim($_POST['FechaNacimiento'])),
             "Edad"            => (int)$_POST['Edad'],
             "Lugarn"          => mb_strtoupper(htmlspecialchars(trim($_POST['Lugarn'])), 'UTF-8'),

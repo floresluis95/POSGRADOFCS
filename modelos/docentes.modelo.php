@@ -1,5 +1,6 @@
 <?php
   require_once __DIR__ . '/../core/conexion.modelo.php';
+  require_once __DIR__ . '/sexo.modelo.php'; // M / F (migración 58)
   //docentes
   class DocentesModelo{
     /** Mensaje del último error al guardar (lo muestra el controlador). */
@@ -118,6 +119,7 @@
         self::$UltimoError = '';
         try {
             if ($stmt->execute()) {
+                if (array_key_exists('Sexo', $DatosDocentes)) SexoModelo::Guardar('docente', $DatosDocentes['Ci'], $DatosDocentes['Sexo']);
                 return 'exitoso';
             }
             self::$UltimoError = (string)($stmt->errorInfo()[2] ?? '');
@@ -148,7 +150,7 @@
         // estudiante.Ci es numérico: se compara como texto para no confundir "0123" con "123"
         $stmt = $db->prepare(
             "SELECT EstudianteID, Ci, Complemento, Exp, Nombre, Apaterno, Amaterno, FechaNacimiento,
-                    Correo, Direccion, Telefono, Celular
+                    Correo, Direccion, Telefono, Celular, " . SexoModelo::Campo('estudiante', 'estudiante') . "
              FROM estudiante WHERE CAST(Ci AS CHAR) = :ci ORDER BY EstudianteID DESC LIMIT 1"
         );
         $stmt->execute([':ci' => $ci]);
@@ -221,6 +223,7 @@
         self::$UltimoError = '';
         try {
             if ($stmt->execute()) {
+                if (array_key_exists('Sexo', $DatosDocente)) SexoModelo::Guardar('docente', $DatosDocente['Ci'], $DatosDocente['Sexo']);
                 return 'exitoso';
             }
             self::$UltimoError = (string)($stmt->errorInfo()[2] ?? '');

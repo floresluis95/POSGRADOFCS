@@ -11,6 +11,7 @@ require_once __DIR__ . '/../modelos/institucion.modelo.php'; // datos y logos de
 require_once __DIR__ . '/../modelos/matricula.modelo.php'; // reporte de abandonos
 require_once __DIR__ . '/../modelos/observacion.modelo.php'; // informe de observaciones
 require_once __DIR__ . '/../modelos/reportegestion.modelo.php'; // reporte final de gestión
+require_once __DIR__ . '/../modelos/sexo.modelo.php';
 require_once __DIR__ . '/../modelos/planpagos.modelo.php'; // plan de pagos con fechas de módulos
 require_once __DIR__ . '/../modelos/personalcargo.modelo.php'; // nombre y cargo de quien imprime
 
@@ -1520,10 +1521,11 @@ class ReportesControladores extends TCPDF
     // calificaciones, pagos, trabajos de grado y tribunales, certificados y observaciones
     // (ReporteGestionModelo). $secciones: claves que se incluyen.
     // =====================================================================
-    public static function GenerarReporteGestion($programaID, array $secciones)
+    // $sexo: 'M' o 'F' deja solo a esos estudiantes en todo el informe; null = todos.
+    public static function GenerarReporteGestion($programaID, array $secciones, $sexo = null)
     {
         $pdf = self::NuevoPdf('Reporte Final de Gestión', 'L');
-        $d = $programaID ? ReporteGestionModelo::DatosModelo($programaID) : null;
+        $d = $programaID ? ReporteGestionModelo::DatosModelo($programaID, $sexo) : null;
         if (!$d) {
             self::Titulo($pdf, 'REPORTE FINAL DE GESTIÓN DEL PROGRAMA');
             self::SinDatos($pdf, 'Seleccione un programa', 'Reporte_Gestion');
@@ -1534,7 +1536,7 @@ class ReportesControladores extends TCPDF
         $estudiantes = $d['estudiantes'];
         $min = $d['notaMinima'];
         $nombreProg = mb_strtoupper($p['NombrePrograma']) . (!empty($p['Version']) ? ' - ' . $p['Version'] : '');
-        self::Titulo($pdf, 'REPORTE FINAL DE GESTIÓN DEL PROGRAMA', $nombreProg);
+        self::Titulo($pdf, 'REPORTE FINAL DE GESTIÓN DEL PROGRAMA', $nombreProg . ($sexo ? '  ·  SOLO SEXO ' . SexoModelo::Nombre($sexo) : ''));
 
         // ---- 1. Datos del programa ----
         $fin = !empty($p['FechaInicio']) && !empty($p['DuracionMeses'])
@@ -1602,6 +1604,9 @@ class ReportesControladores extends TCPDF
         }
         $pdf->Ln(2);
 
+        // ---- Estudiantes por sexo (con el filtro ya elegido sería una sola fila: no hace falta) ----
+        if (!$sexo && in_array('sexo', $secciones, true) && $estudiantes) self::CuadroPorSexo($pdf, $estudiantes);
+
         // ---- 3. Módulos y docentes ----
         if (in_array('modulos', $secciones, true)) {
             self::Subtitulo($pdf, 'MÓDULOS Y DOCENTES', true);
@@ -1629,9 +1634,9 @@ class ReportesControladores extends TCPDF
         // ---- 4. Calificaciones (estudiantes × módulos) ----
         if (in_array('notas', $secciones, true) && $modulos && $estudiantes) {
             self::Subtitulo($pdf, 'CALIFICACIONES  (nota mínima de aprobación: ' . $min . ')', true);
-            $fijo = 8 + 62 + 20 + 16 + 16 + 24;
+            $fijo = 8 + 56 + 20 + 10 + 16 + 16 + 24;
             $wm = min(18, (277 - $fijo) / count($modulos));
-            $col = [[8, 'Nº', 'C'], [62, 'Estudiante', 'L'], [20, 'C.I.', 'C']];
+            $col = [[8, 'Nº', 'C'], [56, 'Estudiante', 'L'], [20, 'C.I.', 'C'], [10, 'Sexo', 'C']];
             foreach ($modulos as $k => $m) $col[] = [$wm, 'M' . ($k + 1), 'C'];
             $col[] = [16, 'Promedio', 'C'];
             $col[] = [16, 'Aprob.', 'C'];
@@ -1642,8 +1647,9 @@ class ReportesControladores extends TCPDF
                 if ($pdf->GetY() > 180) { $pdf->AddPage('L'); $cab(); }
                 self::Rayado($pdf, $k % 2 === 1);
                 $pdf->Cell(8, 6, $k + 1, 1, 0, 'C', true);
-                $pdf->Cell(62, 6, mb_strtoupper($e['NombreLista']), 1, 0, 'L', true, '', 1);
+                $pdf->Cell(56, 6, mb_strtoupper($e['NombreLista']), 1, 0, 'L', true, '', 1);
                 $pdf->Cell(20, 6, self::CiCompleto($e), 1, 0, 'C', true, '', 1);
+                $pdf->Cell(10, 6, $e['Sexo'] ?: '-', 1, 0, 'C', true);
                 foreach ($modulos as $m) {
                     $mid = (int) $m['Idmodulo'];
                     $tiene = array_key_exists($mid, $e['Notas']);
@@ -1810,6 +1816,46 @@ class ReportesControladores extends TCPDF
         $pdf->Output('Reporte_Gestion_' . preg_replace('/[^A-Za-z0-9-]/', '', $p['Codigo'] ?: (string) $programaID) . '_' . date('Ymd_His') . '.pdf', 'I');
     }
 
+    // Cuadro comparativo por sexo del Reporte final de gestión. Montos con la misma regla que
+    // los indicadores: de quien abandonó se suma lo que pagó, pero no su saldo.
+    private static function CuadroPorSexo($pdf, array $estudiantes)
+    {
+        $grupos = ['M' => 'MASCULINO', 'F' => 'FEMENINO', '' => 'SIN REGISTRAR'];
+        $vacia = ['n' => 0, 'activos' => 0, 'abandonos' => 0, 'aprobaron' => 0, 'tesis' => 0, 'suma' => 0.0, 'conProm' => 0, 'pagado' => 0.0, 'saldo' => 0.0];
+        $t = ['M' => $vacia, 'F' => $vacia, '' => $vacia, 'total' => $vacia];
+        foreach ($estudiantes as $e) {
+            $activo = $e['Estado'] === 'ACTIVO';
+            foreach ([(string) SexoModelo::Normalizar($e['Sexo']), 'total'] as $g) {
+                $t[$g]['n']++;
+                $t[$g][$activo ? 'activos' : 'abandonos']++;
+                if ($e['Situacion'] === 'APROBADO') $t[$g]['aprobaron']++;
+                if (!empty($e['Tesis']['TituloTrabajo'])) $t[$g]['tesis']++;
+                if ($e['Promedio'] !== null) { $t[$g]['suma'] += $e['Promedio']; $t[$g]['conProm']++; }
+                if ($e['Montos']) {
+                    $t[$g]['pagado'] += $e['Montos']['TotalPagado'];
+                    if ($activo) $t[$g]['saldo'] += $e['Montos']['SaldoPendiente'];
+                }
+            }
+        }
+        $total = count($estudiantes);
+        $celdas = function ($texto, array $g) use ($total) {
+            return [[47, $texto, 'L'], [22, $g['n'], 'C'], [20, number_format($g['n'] * 100 / $total, 1) . '%', 'C'], [22, $g['activos'], 'C'], [24, $g['abandonos'], 'C'],
+                    [34, $g['aprobaron'], 'C'], [32, $g['tesis'], 'C'], [22, $g['conProm'] ? number_format($g['suma'] / $g['conProm'], 1) : '-', 'C'],
+                    [27, self::Bs($g['pagado']), 'R'], [27, self::Bs($g['saldo']), 'R']];
+        };
+        self::Subtitulo($pdf, 'ESTUDIANTES POR SEXO', true);
+        self::CabeceraTabla($pdf, [[47, 'Sexo', 'L'], [22, 'Inscritos', 'C'], [20, '%', 'C'], [22, 'Activos', 'C'], [24, 'Abandonos', 'C'],
+            [34, 'Aprobaron todo', 'C'], [32, 'Con trab. de grado', 'C'], [22, 'Promedio', 'C'], [27, 'Pagado (Bs.)', 'R'], [27, 'Saldo (Bs.)', 'R']]);
+        $par = 0;
+        foreach ($grupos as $clave => $texto) {
+            if ($clave === '' && !$t['']['n']) continue; // todos tienen el sexo registrado
+            self::Rayado($pdf, $par++ % 2 === 1);
+            self::FilaTabla($pdf, $celdas($texto, $t[$clave]), true);
+        }
+        self::TotalTabla($pdf, $celdas('TOTAL', $t['total']));
+        $pdf->Ln(4);
+    }
+
     // Detalle de un estudiante en el Reporte final de gestión: datos, notas por módulo con su
     // docente, pagos uno por uno, trabajo de grado y tribunal, certificados y observaciones
     private static function FichaEstudiante($pdf, array $e, array $modulos, $min, $nombreProg, $numero, $total)
@@ -1825,6 +1871,7 @@ class ReportesControladores extends TCPDF
         $mo = $e['Montos'];
         $datos = [
             ['C.I.', trim(self::CiCompleto($e) . ' ' . ($e['Exp'] ?? '')), 'Celular', $e['Celular'] ?: '-', 'Correo', $e['Correo'] ?: '-'],
+            ['Sexo', SexoModelo::Nombre($e['Sexo']) ?: '-', 'F. nacimiento', self::Fecha($e['FechaNacimiento']), 'Dirección', mb_strtoupper($e['Direccion'] ?: '-')],
             ['Profesión', $e['NombreProfesion'] ?: '-', 'Universidad', $e['NombreUniversidad'] ?: '-', 'Inscripción', self::Fecha($e['FechaInscripcion'])],
             ['Estado', $e['Estado'], 'Plan de pagos', $mo && $mo['TipoPlan'] ? $mo['TipoPlan'] . ((int) $mo['NumeroCuotas'] ? ' en ' . (int) $mo['NumeroCuotas'] . ' cuotas' : '') : 'Sin plan',
              'Situación académica', $e['Situacion'] . ($e['Promedio'] !== null ? '  (promedio ' . number_format($e['Promedio'], 1) . ')' : '')],

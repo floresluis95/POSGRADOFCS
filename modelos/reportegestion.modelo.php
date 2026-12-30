@@ -12,14 +12,18 @@
 require_once file_exists(__DIR__ . '/conexion.modelo.php') ? __DIR__ . '/conexion.modelo.php' : __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/reportemodulos.modelo.php';
 require_once __DIR__ . '/configuracion.modelo.php';
+require_once __DIR__ . '/sexo.modelo.php';
 require_once __DIR__ . '/certificado.modelo.php';
 require_once __DIR__ . '/observacion.modelo.php';
 require_once __DIR__ . '/historialpagos.modelo.php'; // pagos uno por uno (igual que Historial de Pagos)
 
 class ReporteGestionModelo
 {
-    /** @return array|null null si el programa no existe */
-    public static function DatosModelo($programaID)
+    /**
+     * @param string|null $sexo 'M' o 'F': solo esos estudiantes (también en los promedios de los módulos)
+     * @return array|null null si el programa no existe
+     */
+    public static function DatosModelo($programaID, $sexo = null)
     {
         $db = Conexion::Conectar();
         $id = (int) $programaID;
@@ -46,7 +50,7 @@ class ReporteGestionModelo
             "SELECT ep.idInscripcion, ep.EstudianteID, ep.Estado, ep.FechaInscripcion, ep.IdModuloAbandono,
                     ep.MotivoAbandono, ep.FechaAbandono,
                     (SELECT ma.codigomodulo FROM modulos ma WHERE ma.Idmodulo = ep.IdModuloAbandono) AS ModuloAbandono,
-                    e.Ci, e.Complemento, e.Exp, e.Telefono, e.Celular, e.Correo, pf.NombreProfesion, u.NombreUniversidad, TRIM(CONCAT_WS(' ', e.Apaterno, e.Amaterno, e.Nombre)) AS NombreLista
+                    e.Ci, e.Complemento, e.Exp, e.Telefono, e.Celular, e.Correo, e.FechaNacimiento, e.Direccion, e.Trabajo, " . SexoModelo::Campo('estudiante', 'e') . ", pf.NombreProfesion, u.NombreUniversidad, TRIM(CONCAT_WS(' ', e.Apaterno, e.Amaterno, e.Nombre)) AS NombreLista
              FROM estudianteprograma ep
              INNER JOIN estudiante e ON e.EstudianteID = ep.EstudianteID
              LEFT JOIN profesion pf ON pf.IdProfesion = e.IdProfesion
@@ -56,6 +60,9 @@ class ReporteGestionModelo
         );
         $stmt->execute([':id' => $id]);
         $estudiantes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($sexo !== null) {
+            $estudiantes = array_values(array_filter($estudiantes, function ($e) use ($sexo) { return $e['Sexo'] === $sexo; }));
+        }
 
         // Notas: EstudianteID => Idmodulo => nota
         $stmt = $db->prepare("SELECT EstudianteID, Idmodulo, Nota FROM calificacion WHERE ProgramaId = :id AND Nota IS NOT NULL");
@@ -151,6 +158,10 @@ class ReporteGestionModelo
 
         // Observaciones de cada inscripción y pagos uno por uno (matrícula, cuotas, órdenes sin pagar, clínicas)
         $observaciones = ObservacionModelo::InformeModelo(['programaID' => $id]);
+        if ($sexo !== null) {
+            $inscripciones = array_column($estudiantes, 'idInscripcion', 'idInscripcion');
+            $observaciones = array_values(array_filter($observaciones, function ($o) use ($inscripciones) { return isset($inscripciones[$o['idInscripcion']]); }));
+        }
         $obsPorInscripcion = [];
         foreach ($observaciones as $o) $obsPorInscripcion[(int) $o['idInscripcion']][] = $o;
         foreach ($estudiantes as &$e) {

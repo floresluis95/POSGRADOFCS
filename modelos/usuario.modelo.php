@@ -1,5 +1,6 @@
 <?php
     require_once __DIR__ . '/../core/conexion.modelo.php';
+    require_once __DIR__ . '/sexo.modelo.php'; // M / F (migración 58)
     require_once __DIR__ . '/personalcargo.modelo.php'; // cargo que sale en los reportes
 
     class UsuarioModelos
@@ -90,6 +91,7 @@
                 $stmt->bindValue(":Telefono", $DatosPersonal['Telefono'], PDO::PARAM_STR);
                 $stmt->bindValue(":Correo", $DatosPersonal['Correo'], $DatosPersonal['Correo'] === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
                 $stmt->execute();
+                SexoModelo::Guardar('personal', $idPersonal, $DatosPersonal['Sexo'] ?? null, $pdo);
 
                 $stmt = $pdo->prepare("INSERT INTO `usuario` (`IdPersonal`, `Usuario`, `Password`, `Tipo`)
                     VALUES (:IdPersonal, :Usuario, :Password, :Tipo)");
@@ -138,6 +140,7 @@
             {
                 return 'error';
             }
+            if (array_key_exists('Sexo', $DatosModelo)) SexoModelo::Guardar('personal', $DatosModelo['IdPersonal'], $DatosModelo['Sexo']);
             // Cargo que sale en los reportes (migración 48); sin la columna se omite
             if (array_key_exists('Cargo', $DatosModelo) && PersonalCargoModelo::ColumnaExiste()) {
                 $cargo = Conexion::Conectar()->prepare("UPDATE `personal` SET `Cargo` = :Cargo WHERE `IdPersonal` = :IdPersonal");
