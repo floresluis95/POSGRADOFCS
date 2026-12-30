@@ -327,7 +327,10 @@ class MatriculaModelos
                     COALESCE(pagado.TotalPagado, 0) AS CuotasCobrado,
                     (" . ReporteModulosModelo::SqlMontoPrograma() . " + COALESCE(ep.costomatricula, 0)) AS CostoTotal,
                     (COALESCE(pagado.TotalPagado, 0) + COALESCE(ep.costomatricula, 0)) AS TotalPagado,
-                    GREATEST(" . ReporteModulosModelo::SqlMontoPrograma() . " - COALESCE(pagado.TotalPagado, 0), 0) AS SaldoPendiente
+                    GREATEST(" . ReporteModulosModelo::SqlMontoPrograma() . " - COALESCE(pagado.TotalPagado, 0), 0) AS SaldoPendiente,
+                    -- Clínicas pagadas: aparte de matrícula y cuotas
+                    (SELECT COALESCE(SUM(pcl.Monto), 0) FROM pagoclinica pcl
+                     WHERE pcl.idinscripcion = ep.idInscripcion AND pcl.Estado = 'PAGADO') AS ClinicaCobrado
              FROM estudianteprograma ep
              INNER JOIN estudiante e ON e.EstudianteID = ep.EstudianteID
              INNER JOIN programa p ON p.ProgramaID = ep.ProgramaID

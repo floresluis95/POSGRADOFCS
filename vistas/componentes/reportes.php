@@ -362,7 +362,7 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
               . '<div class="rp-campo"><label for="gestion_fechas_programas" title="Año en que empezó el programa">Gestión (año)</label><select name="gestion" id="gestion_fechas_programas" class="form-control"><option value="">Todas</option>' . $opcionesGestionFechas . '</select></div>'
               . '</div><div class="rp-campos">' . rpCampoPrograma('fechas_programas', $programas) . '</div>');
           echo rpTarjeta('saldos', 'fa-balance-scale', 'Saldos por estudiante',
-              'Costo, pagado y saldo de cada estudiante, programa por programa. Sirve para el seguimiento de cobranza.',
+              'Costo, pagado y saldo de cada estudiante, programa por programa, con las clínicas en columnas aparte. Sirve para el seguimiento de cobranza.',
               rpFiltroSedePrograma('saldos', $sedesDisponibles, $programas)
               . '<label class="rp-check"><input type="checkbox" name="solo_con_saldo" value="1"> Solo estudiantes con saldo pendiente</label>');
           $opcionesGrado = '';
@@ -370,7 +370,7 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
               $opcionesGrado .= '<option value="' . htmlspecialchars($g) . '">' . htmlspecialchars($g) . '</option>';
           }
           echo rpTarjeta('abandonos', 'fa-user-times', 'Abandonos',
-              'Lo que representaban los estudiantes que abandonaron: costo, lo que pagaron y lo que quedó sin cobrar. Resumen por sede, grado y programa, y detalle por estudiante con el módulo y el motivo.',
+              'Lo que representaban los estudiantes que abandonaron: costo, lo que pagaron, lo que quedó sin cobrar y, aparte, lo que pagaron por clínicas. Resumen por sede, grado y programa, y detalle por estudiante con el módulo y el motivo.',
               rpFiltroSedePrograma('abandonos', $sedesDisponibles, $programas)
               . '<div class="rp-campos">'
               . '<div class="rp-campo"><label for="grado_abandonos">Grado</label><select name="grado" id="grado_abandonos" class="form-control"><option value="">Todos</option>' . $opcionesGrado . '</select></div>'
@@ -544,7 +544,7 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
                 }
                 ?>
               </div>
-              <p class="rp-ayuda">Las columnas salen en este mismo orden. Con muchas, la hoja se pone horizontal y la letra se achica. Pagos: mismo cálculo que Saldos por estudiante (sin clínica).</p>
+              <p class="rp-ayuda">Las columnas salen en este mismo orden. Con muchas, la hoja se pone horizontal y la letra se achica. Pagos: mismo cálculo que Saldos por estudiante; las clínicas van en sus propias columnas y no se suman a lo pagado ni al saldo.</p>
             </div>
 
             <div class="rp-pz-bloque">
@@ -621,9 +621,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const PLANTILLAS = {
         contactos: { columnas: ['ci', 'nombre', 'celular', 'telefono', 'correo', 'programa', 'situacion'], agrupar: 'programa', orden: 'apellido' },
-        cobranza:  { columnas: ['ci', 'nombre', 'celular', 'programa', 'plan', 'cuotas', 'costo', 'pagado', 'saldo'], agrupar: 'programa', orden: 'saldo' },
+        cobranza:  { columnas: ['ci', 'nombre', 'celular', 'programa', 'plan', 'cuotas', 'costo', 'pagado', 'saldo', 'clinica', 'clinica_cobrar'], agrupar: 'programa', orden: 'saldo' },
         academico: { columnas: ['ci', 'nombre', 'programa', 'gestion', 'aprobados', 'promedio', 'situacion'], agrupar: 'programa', orden: 'apellido' },
-        abandonos: { columnas: ['ci', 'nombre', 'celular', 'programa', 'gestion', 'abandono_modulo', 'abandono_motivo', 'pagado', 'saldo'], agrupar: 'programa', orden: 'apellido', situacion: 'ABANDONO' },
+        abandonos: { columnas: ['ci', 'nombre', 'celular', 'programa', 'gestion', 'abandono_modulo', 'abandono_motivo', 'pagado', 'saldo', 'clinica'], agrupar: 'programa', orden: 'apellido', situacion: 'ABANDONO' },
         formacion: { columnas: ['ci', 'nombre', 'profesion', 'universidad', 'egreso', 'programa'], agrupar: 'profesion', orden: 'apellido' }
     };
 

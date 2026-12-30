@@ -118,6 +118,8 @@ class ReportesControladores extends TCPDF
             'costo'           => ['Costo (Bs.)', 22, 'R', 'Pagos'],
             'pagado'          => ['Pagado (Bs.)', 22, 'R', 'Pagos'],
             'saldo'           => ['Saldo (Bs.)', 22, 'R', 'Pagos'],
+            'clinica'         => ['Clínica pagada (Bs.)', 24, 'R', 'Pagos'],
+            'clinica_cobrar'  => ['Clínica por cobrar (Bs.)', 26, 'R', 'Pagos'],
         ];
     }
 
@@ -223,6 +225,8 @@ class ReportesControladores extends TCPDF
             case 'costo':       return $m ? self::Bs($m['CostoTotal']) : '-';
             case 'pagado':      return $m ? self::Bs($m['TotalPagado']) : '-';
             case 'saldo':       return $m ? self::Bs($m['SaldoPendiente']) : '-';
+            case 'clinica':     return self::BsClinica($m['ClinicaCobrado'] ?? 0);
+            case 'clinica_cobrar': return self::BsClinica($m['ClinicaPorCobrar'] ?? 0);
         }
         return '';
     }
@@ -326,7 +330,7 @@ class ReportesControladores extends TCPDF
         $letra = $escala < 0.8 ? 6 : 7;
 
         // Montos solo si hacen falta (columnas de pago, filtro de saldo u orden por saldo)
-        $conMontos = $soloConSaldo || $orden === 'saldo' || array_intersect($claves, ['plan', 'cuotas', 'costo', 'pagado', 'saldo']);
+        $conMontos = $soloConSaldo || $orden === 'saldo' || array_intersect($claves, ['plan', 'cuotas', 'costo', 'pagado', 'saldo', 'clinica', 'clinica_cobrar']);
         list($filas, $montos) = self::FilasEstudiantes($f, $soloConSaldo, (bool)$conMontos);
         $monto = function ($r) use ($montos) { return $montos[(int)$r['idInscripcion']] ?? null; };
 
@@ -366,9 +370,10 @@ class ReportesControladores extends TCPDF
             $pdf->Ln(2);
         }
 
-        $sumables = array_values(array_intersect($claves, ['costo', 'pagado', 'saldo']));
+        $sumables = array_values(array_intersect($claves, ['costo', 'pagado', 'saldo', 'clinica', 'clinica_cobrar']));
+        $deClinica = ['clinica', 'clinica_cobrar'];
         $cabecera = [[$anchoN, 'Nº', 'C']];
-        foreach ($claves as $k) $cabecera[] = [$anchos[$k], $catalogo[$k][0], 'C'];
+        foreach ($claves as $k) $cabecera[] = [$anchos[$k], $catalogo[$k][0], 'C', in_array($k, $deClinica, true)];
         $ponerCabecera = function () use ($pdf, $cabecera, $letra) {
             self::CabeceraTabla($pdf, $cabecera);
             $pdf->SetFont('helvetica', '', $letra);
@@ -382,18 +387,20 @@ class ReportesControladores extends TCPDF
         };
 
         // Fila de totales: el texto ocupa las columnas anteriores a la primera sumable
-        $filaTotal = function ($texto, array $grupo) use ($pdf, $claves, $anchos, $anchoN, $sumables, $monto, $letra, $limite) {
+        $filaTotal = function ($texto, array $grupo) use ($pdf, $claves, $anchos, $anchoN, $sumables, $deClinica, $monto, $letra, $limite) {
             $suma = array_fill_keys($sumables, 0.0);
-            $campo = ['costo' => 'CostoTotal', 'pagado' => 'TotalPagado', 'saldo' => 'SaldoPendiente'];
+            $campo = ['costo' => 'CostoTotal', 'pagado' => 'TotalPagado', 'saldo' => 'SaldoPendiente',
+                      'clinica' => 'ClinicaCobrado', 'clinica_cobrar' => 'ClinicaPorCobrar'];
             // Costo y saldo sin abandonos; lo pagado sí incluye lo que pagaron antes de
-            // abandonar (igual que el Reporte General, Por cuenta y Pagos recibidos)
+            // abandonar (igual que el Reporte General, Por cuenta y Pagos recibidos). Las
+            // clínicas se suman todas, como en el Reporte General
             foreach ($grupo as $r) {
                 if (!($m = $monto($r))) continue;
                 foreach ($sumables as $k) {
-                    if ($r['Situacion'] === 'ACTIVO' || $k === 'pagado') $suma[$k] += (float)$m[$campo[$k]];
+                    if ($r['Situacion'] === 'ACTIVO' || !in_array($k, ['costo', 'saldo'], true)) $suma[$k] += (float)$m[$campo[$k]];
                 }
             }
-            if ($sumables && self::ContarSituacion($grupo, 'ABANDONO') > 0) $texto .= ' - costo y saldo sin abandonos';
+            if (array_intersect($sumables, ['costo', 'saldo']) && self::ContarSituacion($grupo, 'ABANDONO') > 0) $texto .= ' - costo y saldo sin abandonos';
             $columnas = [];
             $acumulado = $anchoN;
             foreach ($claves as $k) {
@@ -401,7 +408,7 @@ class ReportesControladores extends TCPDF
                     if ($acumulado > 0) $columnas[] = [$acumulado, $texto, 'R'];
                     $texto = '';
                     $acumulado = 0;
-                    $columnas[] = [$anchos[$k], self::Bs($suma[$k]), 'R'];
+                    $columnas[] = [$anchos[$k], self::Bs($suma[$k]), 'R', in_array($k, $deClinica, true)];
                 } else {
                     $acumulado += $anchos[$k];
                 }
@@ -459,7 +466,8 @@ class ReportesControladores extends TCPDF
         $pdf->MultiCell(0, 5, 'Estudiantes distintos: ' . $estudiantes
             . '   |   Inscripciones activas: ' . self::ContarSituacion($filas, 'ACTIVO')
             . '   |   Abandonos: ' . self::ContarSituacion($filas, 'ABANDONO')
-            . ($estudiantes < count($filas) ? '   (un estudiante inscrito en varios programas aparece una vez por programa)' : ''), 0, 'L');
+            . ($estudiantes < count($filas) ? '   (un estudiante inscrito en varios programas aparece una vez por programa)' : '')
+            . (array_intersect($claves, $deClinica) ? "\n" . self::NOTA_CLINICA : ''), 0, 'L');
 
         $pdf->Output($archivo . '_' . date('Ymd_His') . '.pdf', 'I');
     }
@@ -746,14 +754,17 @@ class ReportesControladores extends TCPDF
         $pdf->Cell(50, 9, 'Programa', 1, 0, 'C', true);
         $pdf->Cell(22, 9, 'Sede', 1, 0, 'C', true);
         $pdf->Cell(24, 9, 'Grado', 1, 0, 'C', true);
-        $pdf->Cell(20, 9, 'Matric.', 1, 0, 'C', true);
+        $pdf->Cell(14, 9, 'Matric.', 1, 0, 'C', true);
         $pdf->Cell(28, 9, 'Comprometido (Bs.)', 1, 0, 'C', true);
         $pdf->Cell(28, 9, 'Recaudado (Bs.)', 1, 0, 'C', true);
-        $pdf->Cell(18, 9, '% Cobro', 1, 0, 'C', true);
-        $pdf->Cell(18, 9, 'Módulos', 1, 0, 'C', true);
-        $pdf->Cell(20, 9, 'Validados', 1, 0, 'C', true);
-        $pdf->Cell(18, 9, 'Docentes', 1, 0, 'C', true);
-        $pdf->Cell(24, 9, '% Aprobación', 1, 1, 'C', true);
+        $pdf->Cell(16, 9, '% Cobro', 1, 0, 'C', true);
+        $pdf->SetFillColorArray(self::COLOR_CLINICA);
+        $pdf->Cell(25, 9, 'Clínicas (Bs.)', 1, 0, 'C', true);
+        $pdf->SetFillColor(30, 60, 114);
+        $pdf->Cell(15, 9, 'Módulos', 1, 0, 'C', true);
+        $pdf->Cell(17, 9, 'Validados', 1, 0, 'C', true);
+        $pdf->Cell(16, 9, 'Docentes', 1, 0, 'C', true);
+        $pdf->Cell(22, 9, '% Aprobación', 1, 1, 'C', true);
 
         $pdf->SetFont('helvetica', '', 7);
         $pdf->SetTextColor(51, 51, 51);
@@ -764,6 +775,7 @@ class ReportesControladores extends TCPDF
         $sumComprometido = 0;
         $sumRecaudado = 0;
         $sumRecaudadoActivos = 0;
+        $sumClinicas = 0;
         $sumModulos = 0;
         $sumValidados = 0;
         $sumCalificados = 0;
@@ -786,19 +798,21 @@ class ReportesControladores extends TCPDF
             $pdf->Cell(50, 6, mb_strtoupper(substr($prog['NombrePrograma'], 0, 26)), 1, 0, 'L', true);
             $pdf->Cell(22, 6, $prog['Sede'], 1, 0, 'C', true);
             $pdf->Cell(24, 6, $prog['GradoAcademico'], 1, 0, 'C', true);
-            $pdf->Cell(20, 6, $prog['TotalMatriculados'], 1, 0, 'C', true);
+            $pdf->Cell(14, 6, $prog['TotalMatriculados'], 1, 0, 'C', true);
             $pdf->Cell(28, 6, number_format($prog['MontoComprometido'], 2), 1, 0, 'R', true);
             $pdf->Cell(28, 6, number_format($prog['MontoRecaudado'], 2), 1, 0, 'R', true);
-            $pdf->Cell(18, 6, number_format($pctCobro, 0) . '%', 1, 0, 'C', true);
-            $pdf->Cell(18, 6, $prog['TotalModulos'], 1, 0, 'C', true);
-            $pdf->Cell(20, 6, $prog['ModulosValidados'], 1, 0, 'C', true);
-            $pdf->Cell(18, 6, $prog['TotalDocentes'], 1, 0, 'C', true);
-            $pdf->Cell(24, 6, $prog['TotalCalificados'] > 0 ? number_format($pctAprobacion, 0) . '%' : '-', 1, 1, 'C', true);
+            $pdf->Cell(16, 6, number_format($pctCobro, 0) . '%', 1, 0, 'C', true);
+            $pdf->Cell(25, 6, self::BsClinica($prog['ClinicaCobrado']), 1, 0, 'R', true);
+            $pdf->Cell(15, 6, $prog['TotalModulos'], 1, 0, 'C', true);
+            $pdf->Cell(17, 6, $prog['ModulosValidados'], 1, 0, 'C', true);
+            $pdf->Cell(16, 6, $prog['TotalDocentes'], 1, 0, 'C', true);
+            $pdf->Cell(22, 6, $prog['TotalCalificados'] > 0 ? number_format($pctAprobacion, 0) . '%' : '-', 1, 1, 'C', true);
 
             $sumMatriculados += $prog['TotalMatriculados'];
             $sumComprometido += $prog['MontoComprometido'];
             $sumRecaudado += $prog['MontoRecaudado'];
             $sumRecaudadoActivos += $prog['RecaudadoActivos'];
+            $sumClinicas += $prog['ClinicaCobrado'];
             $sumModulos += $prog['TotalModulos'];
             $sumValidados += $prog['ModulosValidados'];
             $sumCalificados += $prog['TotalCalificados'];
@@ -814,14 +828,17 @@ class ReportesControladores extends TCPDF
         $pdf->SetFillColor(30, 60, 114);
         $pdf->SetTextColor(255);
         $pdf->Cell(96, 7, 'TOTALES / PROMEDIO GENERAL:', 1, 0, 'R', true);
-        $pdf->Cell(20, 7, $sumMatriculados, 1, 0, 'C', true);
+        $pdf->Cell(14, 7, $sumMatriculados, 1, 0, 'C', true);
         $pdf->Cell(28, 7, number_format($sumComprometido, 2), 1, 0, 'R', true);
         $pdf->Cell(28, 7, number_format($sumRecaudado, 2), 1, 0, 'R', true);
-        $pdf->Cell(18, 7, number_format($pctCobroTotal, 0) . '%', 1, 0, 'C', true);
-        $pdf->Cell(18, 7, $sumModulos, 1, 0, 'C', true);
-        $pdf->Cell(20, 7, $sumValidados, 1, 0, 'C', true);
-        $pdf->Cell(18, 7, '', 1, 0, 'C', true);
-        $pdf->Cell(24, 7, $sumCalificados > 0 ? number_format($pctAprobTotal, 0) . '%' : '-', 1, 1, 'C', true);
+        $pdf->Cell(16, 7, number_format($pctCobroTotal, 0) . '%', 1, 0, 'C', true);
+        $pdf->SetFillColorArray(self::COLOR_CLINICA);
+        $pdf->Cell(25, 7, self::Bs($sumClinicas), 1, 0, 'R', true);
+        $pdf->SetFillColor(30, 60, 114);
+        $pdf->Cell(15, 7, $sumModulos, 1, 0, 'C', true);
+        $pdf->Cell(17, 7, $sumValidados, 1, 0, 'C', true);
+        $pdf->Cell(16, 7, '', 1, 0, 'C', true);
+        $pdf->Cell(22, 7, $sumCalificados > 0 ? number_format($pctAprobTotal, 0) . '%' : '-', 1, 1, 'C', true);
 
         // Leyenda
         $pdf->Ln(4);
@@ -836,7 +853,8 @@ class ReportesControladores extends TCPDF
         $pdf->Ln(1);
         $pdf->MultiCell(0, 4, 'Comprometido: matrícula + monto pactado del programa de los estudiantes que siguen (sin abandonos). '
             . 'Recaudado: matrícula + cuotas pagadas, incluido lo que pagaron los que abandonaron. '
-            . '% Cobro: lo recaudado de los que siguen sobre lo comprometido. Las clínicas y los certificados van aparte.', 0, 'L');
+            . '% Cobro: lo recaudado de los que siguen sobre lo comprometido. '
+            . 'Clínicas: lo pagado por clínicas, aparte; no se suma a lo recaudado ni al % de cobro. Los certificados no se incluyen.', 0, 'L');
 
         $pdf->Output('Reporte_Ejecutivo_' . date('Ymd_His') . '.pdf', 'I');
     }
@@ -1034,7 +1052,16 @@ class ReportesControladores extends TCPDF
         $pdf->Output($archivo . '_' . date('Ymd') . '.pdf', 'I');
     }
 
-    // Fila de encabezado de tabla: [[ancho, texto, alineación], ...]
+    // Clínicas: columna aparte (violeta), nunca sumada a lo de matrícula y cuotas
+    const COLOR_CLINICA = [106, 61, 143];
+    const NOTA_CLINICA = 'Clínicas (columnas violeta): pagos aparte, no se suman al costo, a lo pagado ni al saldo de matrícula y cuotas.';
+
+    private static function BsClinica($monto)
+    {
+        return (float)$monto > 0 ? self::Bs($monto) : '-';
+    }
+
+    // Fila de encabezado de tabla: [[ancho, texto, alineación, esClinica], ...]
     private static function CabeceraTabla($pdf, array $columnas, $alto = 8)
     {
         $pdf->SetFont('helvetica', 'B', 7.5);
@@ -1042,6 +1069,7 @@ class ReportesControladores extends TCPDF
         $pdf->SetTextColor(255);
         $pdf->SetDrawColor(30, 60, 114);
         foreach ($columnas as $i => $c) {
+            $pdf->SetFillColorArray(!empty($c[3]) ? self::COLOR_CLINICA : [30, 60, 114]);
             $pdf->Cell($c[0], $alto, $c[1], 1, $i === count($columnas) - 1 ? 1 : 0, 'C', true, '', 1);
         }
         $pdf->SetFont('helvetica', '', 7);
@@ -1057,13 +1085,15 @@ class ReportesControladores extends TCPDF
         }
     }
 
-    // Fila de totales (fondo azul): [[ancho, texto, alineación], ...]
+    // Fila de totales (fondo azul; violeta en las clínicas): [[ancho, texto, alineación, esClinica], ...]
     private static function TotalTabla($pdf, array $columnas, $alto = 7)
     {
         $pdf->SetFont('helvetica', 'B', 7.5);
-        $pdf->SetFillColor(30, 60, 114);
         $pdf->SetTextColor(255);
-        self::FilaTabla($pdf, $columnas, true, $alto);
+        foreach ($columnas as $i => $c) {
+            $pdf->SetFillColorArray(!empty($c[3]) ? self::COLOR_CLINICA : [30, 60, 114]);
+            $pdf->Cell($c[0], $alto, (string)$c[1], 1, $i === count($columnas) - 1 ? 1 : 0, $c[2] ?? 'L', true, '', 1);
+        }
         $pdf->SetFont('helvetica', '', 7);
         $pdf->SetTextColor(51, 51, 51);
     }
@@ -1229,7 +1259,7 @@ class ReportesControladores extends TCPDF
     {
         $pdf = self::NuevoPdf('Saldos por Estudiante', 'L');
         self::Titulo($pdf, 'SALDOS POR ESTUDIANTE', self::TextoFiltros(['sede' => $sede, 'programaID' => $programaID])
-            . ($soloConSaldo ? '  |  Solo estudiantes con saldo pendiente' : '') . '  |  Montos de matrícula y cuotas (sin clínica)');
+            . ($soloConSaldo ? '  |  Solo estudiantes con saldo pendiente' : '') . '  |  Costo, pagado y saldo: matrícula y cuotas');
 
         $programas = ReportesModelos::SaldosPorPrograma($sede, $programaID, $soloConSaldo);
         if (empty($programas)) {
@@ -1237,9 +1267,25 @@ class ReportesControladores extends TCPDF
             return;
         }
 
-        $columnas = [[8, 'Nº', 'C'], [72, 'Estudiante', 'L'], [24, 'C.I.', 'C'], [22, 'Celular', 'C'], [24, 'Plan', 'C'], [17, 'Cuotas', 'C'],
-                     [28, 'Costo total (Bs.)', 'R'], [28, 'Pagado (Bs.)', 'R'], [28, 'Saldo (Bs.)', 'R'], [26, 'Estado', 'C']];
-        $general = ['costo' => 0, 'pagado' => 0, 'saldo' => 0, 'n' => 0];
+        // Las columnas de clínica salen solo si algún estudiante del reporte tiene pagos u órdenes de clínica
+        $conClinica = false;
+        foreach ($programas as $bloque) {
+            foreach ($bloque['estudiantes'] as $e) $conClinica = $conClinica || $e['ClinicaCobrado'] > 0 || $e['ClinicaPorCobrar'] > 0;
+        }
+        $clinica = function ($pagada, $porCobrar, $esTotal = true) use ($conClinica) {
+            return $conClinica ? [[22, $pagada, 'R', $esTotal], [22, $porCobrar, 'R', $esTotal]] : [];
+        };
+        // Nº, estudiante, C.I., celular, plan, cuotas, montos (x3) y estado; suman 277 con o sin clínica
+        list($wN, $wE, $wCi, $wCel, $wP, $wC, $wM, $wEst) = $conClinica ? [8, 56, 20, 19, 21, 13, 25, 21] : [8, 72, 24, 22, 24, 17, 28, 26];
+        $wTexto = $wN + $wE + $wCi + $wCel + $wP + $wC;
+        $columnas = array_merge([[$wN, 'Nº', 'C'], [$wE, 'Estudiante', 'L'], [$wCi, 'C.I.', 'C'], [$wCel, 'Celular', 'C'], [$wP, 'Plan', 'C'], [$wC, 'Cuotas', 'C'],
+                     [$wM, 'Costo total (Bs.)', 'R'], [$wM, 'Pagado (Bs.)', 'R'], [$wM, 'Saldo (Bs.)', 'R']],
+                     $clinica('Clínica pagada', 'Clín. por cobrar'), [[$wEst, 'Estado', 'C']]);
+        $filaTotal = function ($texto, $t) use ($pdf, $wTexto, $wM, $wEst, $clinica) {
+            self::TotalTabla($pdf, array_merge([[$wTexto, $texto, 'R'], [$wM, self::Bs($t['costo']), 'R'], [$wM, self::Bs($t['pagado']), 'R'], [$wM, self::Bs($t['saldo']), 'R']],
+                $clinica(self::Bs($t['clinica']), self::Bs($t['clinicaCobrar'])), [[$wEst, '', 'C']]));
+        };
+        $general = ['costo' => 0, 'pagado' => 0, 'saldo' => 0, 'clinica' => 0, 'clinicaCobrar' => 0, 'n' => 0];
 
         foreach ($programas as $bloque) {
             $prog = $bloque['programa'];
@@ -1251,33 +1297,41 @@ class ReportesControladores extends TCPDF
             $pdf->Ln(1);
             self::CabeceraTabla($pdf, $columnas);
 
-            $sub = ['costo' => 0, 'pagado' => 0, 'saldo' => 0];
+            $sub = ['costo' => 0, 'pagado' => 0, 'saldo' => 0, 'clinica' => 0, 'clinicaCobrar' => 0];
             foreach ($bloque['estudiantes'] as $i => $e) {
                 $abandono = $e['EstadoInscripcion'] === 'ABANDONO';
                 self::Rayado($pdf, $i % 2 === 1);
                 $pdf->SetTextColor($abandono ? 150 : 51);
-                self::FilaTabla($pdf, [
-                    [8, $i + 1, 'C'], [72, mb_strtoupper($e['NombreLista']), 'L'], [24, $e['Ci'], 'C'], [22, $e['Celular'] ?: '-', 'C'],
-                    [24, $e['TipoPlan'] ?: 'SIN PLAN', 'C'], [17, (int)$e['CuotasPagadas'] . ((int)$e['NumeroCuotas'] > 0 ? '/' . (int)$e['NumeroCuotas'] : ''), 'C'],
-                    [28, self::Bs($e['CostoTotal']), 'R'], [28, self::Bs($e['TotalPagado']), 'R'], [28, self::Bs($e['SaldoPendiente']), 'R'],
-                    [26, $abandono ? 'ABANDONO' : ((float)$e['SaldoPendiente'] > 0 ? 'CON SALDO' : 'AL DÍA'), 'C'],
-                ], true);
+                self::FilaTabla($pdf, array_merge([
+                    [$wN, $i + 1, 'C'], [$wE, mb_strtoupper($e['NombreLista']), 'L'], [$wCi, $e['Ci'], 'C'], [$wCel, $e['Celular'] ?: '-', 'C'],
+                    [$wP, $e['TipoPlan'] ?: 'SIN PLAN', 'C'], [$wC, (int)$e['CuotasPagadas'] . ((int)$e['NumeroCuotas'] > 0 ? '/' . (int)$e['NumeroCuotas'] : ''), 'C'],
+                    [$wM, self::Bs($e['CostoTotal']), 'R'], [$wM, self::Bs($e['TotalPagado']), 'R'], [$wM, self::Bs($e['SaldoPendiente']), 'R'],
+                ], $clinica(self::BsClinica($e['ClinicaCobrado']), self::BsClinica($e['ClinicaPorCobrar'])), [
+                    [$wEst, $abandono ? 'ABANDONO' : ((float)$e['SaldoPendiente'] > 0 ? 'CON SALDO' : 'AL DÍA'), 'C'],
+                ]), true);
                 $pdf->SetTextColor(51);
                 // Lo pagado por quien abandonó sí entró; su costo y saldo ya no se cuentan
                 $sub['pagado'] += $e['TotalPagado'];
+                $sub['clinica'] += $e['ClinicaCobrado'];
+                $sub['clinicaCobrar'] += $e['ClinicaPorCobrar'];
                 if (!$abandono) {
                     $sub['costo'] += $e['CostoTotal'];
                     $sub['saldo'] += $e['SaldoPendiente'];
                 }
             }
-            self::TotalTabla($pdf, [[167, 'SUBTOTAL (costo y saldo sin abandonos):', 'R'], [28, self::Bs($sub['costo']), 'R'], [28, self::Bs($sub['pagado']), 'R'], [28, self::Bs($sub['saldo']), 'R'], [26, '', 'C']]);
+            $filaTotal('SUBTOTAL (costo y saldo sin abandonos):', $sub);
             $pdf->Ln(5);
             foreach ($sub as $k => $v) $general[$k] += $v;
             $general['n'] += count($bloque['estudiantes']);
         }
 
         if (count($programas) > 1) {
-            self::TotalTabla($pdf, [[167, 'TOTAL GENERAL (' . count($programas) . ' programas):', 'R'], [28, self::Bs($general['costo']), 'R'], [28, self::Bs($general['pagado']), 'R'], [28, self::Bs($general['saldo']), 'R'], [26, '', 'C']]);
+            $filaTotal('TOTAL GENERAL (' . count($programas) . ' programas):', $general);
+        }
+        if ($conClinica) {
+            $pdf->Ln(2);
+            $pdf->SetFont('helvetica', 'I', 7.5);
+            $pdf->MultiCell(0, 4, self::NOTA_CLINICA . ' Por cobrar: órdenes de clínica generadas y sin pagar.', 0, 'L');
         }
         $pdf->Output('Saldos_Estudiantes_' . date('Ymd_His') . '.pdf', 'I');
     }
@@ -1286,7 +1340,8 @@ class ReportesControladores extends TCPDF
      * Abandonos: cuánto representaba cada inscripción abandonada (costo pactado), cuánto
      * llegó a pagar y cuánto quedó sin cobrar. Resumen por sede, grado y programa, y
      * detalle por estudiante (módulo desde el que abandonó y motivo).
-     * Montos de matrícula y cuotas, igual que Saldos por estudiante (sin clínica).
+     * Montos de matrícula y cuotas, igual que Saldos por estudiante; lo pagado por
+     * clínicas sale en su propia columna (solo si alguno pagó clínica).
      */
     public static function GenerarReporteAbandonos(array $f)
     {
@@ -1294,7 +1349,7 @@ class ReportesControladores extends TCPDF
         $subtitulo = self::TextoFiltros($f)
             . (!empty($f['grado']) ? '  |  Grado: ' . $f['grado'] : '')
             . (!empty($f['ci']) ? '  |  C.I.: ' . $f['ci'] : '')
-            . '  |  Montos de matrícula y cuotas (sin clínica)';
+            . '  |  Costo, pagado y sin cobrar: matrícula y cuotas';
         self::Titulo($pdf, 'REPORTE DE ABANDONOS', $subtitulo);
 
         $filas = MatriculaModelos::ListarAbandonosModelo($f);
@@ -1303,14 +1358,23 @@ class ReportesControladores extends TCPDF
             return;
         }
 
+        $conClinica = array_sum(array_column($filas, 'ClinicaCobrado')) > 0;
+        $clinica = function ($texto, $esTotal = true) use ($conClinica) {
+            return $conClinica ? [[24, $texto, 'R', $esTotal]] : [];
+        };
+        $wPrograma = $conClinica ? 86 : 110; // la columna de clínica (24) sale del nombre del programa
+        $wEst = $conClinica ? 50 : 60;       // y, en el detalle, del estudiante y el motivo
+        $wMotivo = $conClinica ? 39 : 53;
+
         // Agrupar por programa (la consulta viene ordenada por sede, grado y programa)
         $programas = [];
         foreach ($filas as $e) {
             $id = $e['ProgramaID'];
             if (!isset($programas[$id])) {
-                $programas[$id] = ['datos' => $e, 'estudiantes' => [], 'costo' => 0, 'pagado' => 0, 'saldo' => 0];
+                $programas[$id] = ['datos' => $e, 'estudiantes' => [], 'costo' => 0, 'pagado' => 0, 'saldo' => 0, 'clinica' => 0];
             }
             $programas[$id]['estudiantes'][] = $e;
+            $programas[$id]['clinica'] += $e['ClinicaCobrado'];
             $programas[$id]['costo'] += $e['CostoTotal'];
             $programas[$id]['pagado'] += $e['TotalPagado'];
             $programas[$id]['saldo'] += $e['SaldoPendiente'];
@@ -1319,19 +1383,19 @@ class ReportesControladores extends TCPDF
         // RESUMEN: programa por programa, con subtotal por grado y por sede
         $pdf->SetFont('helvetica', 'B', 10);
         $pdf->Cell(0, 7, 'RESUMEN POR SEDE, GRADO Y PROGRAMA', 0, 1, 'L');
-        $colRes = [[30, 'Sede', 'C'], [35, 'Grado', 'C'], [110, 'Programa', 'L'], [20, 'Abandonos', 'C'],
-                   [27, 'Costo total (Bs.)', 'R'], [27, 'Pagado (Bs.)', 'R'], [28, 'Sin cobrar (Bs.)', 'R']];
+        $colRes = array_merge([[30, 'Sede', 'C'], [35, 'Grado', 'C'], [$wPrograma, 'Programa', 'L'], [20, 'Abandonos', 'C'],
+                   [27, 'Costo total (Bs.)', 'R'], [27, 'Pagado (Bs.)', 'R'], [28, 'Sin cobrar (Bs.)', 'R']], $clinica('Clínica pagada'));
         self::CabeceraTabla($pdf, $colRes);
-        $vacio = ['n' => 0, 'costo' => 0, 'pagado' => 0, 'saldo' => 0];
+        $vacio = ['n' => 0, 'costo' => 0, 'pagado' => 0, 'saldo' => 0, 'clinica' => 0];
         $total = $vacio;
         $porSede = [];
         $porGrado = [];
         $i = 0;
-        $filaSubtotal = function ($texto, $t) use ($pdf) {
+        $filaSubtotal = function ($texto, $t) use ($pdf, $wPrograma, $clinica) {
             $pdf->SetFont('helvetica', 'B', 7);
             $pdf->SetFillColor(230, 236, 246);
-            self::FilaTabla($pdf, [[175, $texto, 'R'], [20, $t['n'], 'C'], [27, self::Bs($t['costo']), 'R'],
-                                   [27, self::Bs($t['pagado']), 'R'], [28, self::Bs($t['saldo']), 'R']], true);
+            self::FilaTabla($pdf, array_merge([[65 + $wPrograma, $texto, 'R'], [20, $t['n'], 'C'], [27, self::Bs($t['costo']), 'R'],
+                                   [27, self::Bs($t['pagado']), 'R'], [28, self::Bs($t['saldo']), 'R']], $clinica(self::BsClinica($t['clinica']))), true);
             $pdf->SetFont('helvetica', '', 7);
         };
         $lista = array_values($programas);
@@ -1339,14 +1403,15 @@ class ReportesControladores extends TCPDF
             $p = $bloque['datos'];
             $n = count($bloque['estudiantes']);
             self::Rayado($pdf, $i++ % 2 === 1);
-            self::FilaTabla($pdf, [[30, mb_strtoupper($p['Sede'] ?? ''), 'C'], [35, $p['GradoAcademico'], 'C'],
-                                   [110, mb_strtoupper($p['NombrePrograma']) . (!empty($p['Version']) ? ' - ' . $p['Version'] : ''), 'L'], [20, $n, 'C'],
-                                   [27, self::Bs($bloque['costo']), 'R'], [27, self::Bs($bloque['pagado']), 'R'], [28, self::Bs($bloque['saldo']), 'R']], true);
+            self::FilaTabla($pdf, array_merge([[30, mb_strtoupper($p['Sede'] ?? ''), 'C'], [35, $p['GradoAcademico'], 'C'],
+                                   [$wPrograma, mb_strtoupper($p['NombrePrograma']) . (!empty($p['Version']) ? ' - ' . $p['Version'] : ''), 'L'], [20, $n, 'C'],
+                                   [27, self::Bs($bloque['costo']), 'R'], [27, self::Bs($bloque['pagado']), 'R'], [28, self::Bs($bloque['saldo']), 'R']],
+                                   $clinica(self::BsClinica($bloque['clinica']))), true);
             $claveSede = $p['Sede'] ?? '';
             $claveGrado = $claveSede . '|' . $p['GradoAcademico'];
             $porSede[$claveSede] = $porSede[$claveSede] ?? $vacio;
             $porGrado[$claveGrado] = $porGrado[$claveGrado] ?? $vacio;
-            foreach (['n' => $n, 'costo' => $bloque['costo'], 'pagado' => $bloque['pagado'], 'saldo' => $bloque['saldo']] as $campo => $monto) {
+            foreach (['n' => $n, 'costo' => $bloque['costo'], 'pagado' => $bloque['pagado'], 'saldo' => $bloque['saldo'], 'clinica' => $bloque['clinica']] as $campo => $monto) {
                 $porSede[$claveSede][$campo] += $monto;
                 $porGrado[$claveGrado][$campo] += $monto;
                 $total[$campo] += $monto;
@@ -1362,13 +1427,13 @@ class ReportesControladores extends TCPDF
                 $filaSubtotal('Subtotal sede ' . mb_strtoupper($claveSede) . ':', $porSede[$claveSede]);
             }
         }
-        self::TotalTabla($pdf, [[175, 'TOTAL GENERAL:', 'R'], [20, $total['n'], 'C'], [27, self::Bs($total['costo']), 'R'],
-                                [27, self::Bs($total['pagado']), 'R'], [28, self::Bs($total['saldo']), 'R']]);
+        self::TotalTabla($pdf, array_merge([[65 + $wPrograma, 'TOTAL GENERAL:', 'R'], [20, $total['n'], 'C'], [27, self::Bs($total['costo']), 'R'],
+                                [27, self::Bs($total['pagado']), 'R'], [28, self::Bs($total['saldo']), 'R']], $clinica(self::Bs($total['clinica']))));
         $pdf->Ln(6);
 
         // DETALLE POR ESTUDIANTE, programa por programa
-        $colDet = [[8, 'Nº', 'C'], [60, 'Estudiante', 'L'], [20, 'C.I.', 'C'], [19, 'Fecha', 'C'], [22, 'Desde módulo', 'C'],
-                   [16, 'Con nota', 'C'], [53, 'Motivo', 'L'], [26, 'Costo total (Bs.)', 'R'], [26, 'Pagado (Bs.)', 'R'], [27, 'Sin cobrar (Bs.)', 'R']];
+        $colDet = array_merge([[8, 'Nº', 'C'], [$wEst, 'Estudiante', 'L'], [20, 'C.I.', 'C'], [19, 'Fecha', 'C'], [22, 'Desde módulo', 'C'],
+                   [16, 'Con nota', 'C'], [$wMotivo, 'Motivo', 'L'], [26, 'Costo total (Bs.)', 'R'], [26, 'Pagado (Bs.)', 'R'], [27, 'Sin cobrar (Bs.)', 'R']], $clinica('Clínica pagada'));
         foreach ($programas as $bloque) {
             $p = $bloque['datos'];
             if ($pdf->GetY() > 160) $pdf->AddPage('L');
@@ -1380,21 +1445,22 @@ class ReportesControladores extends TCPDF
             self::CabeceraTabla($pdf, $colDet);
             foreach ($bloque['estudiantes'] as $j => $e) {
                 self::Rayado($pdf, $j % 2 === 1);
-                self::FilaTabla($pdf, [
-                    [8, $j + 1, 'C'], [60, mb_strtoupper($e['NombreLista']), 'L'], [20, $e['Ci'], 'C'],
+                self::FilaTabla($pdf, array_merge([
+                    [8, $j + 1, 'C'], [$wEst, mb_strtoupper($e['NombreLista']), 'L'], [20, $e['Ci'], 'C'],
                     [19, self::Fecha($e['FechaAbandono']), 'C'], [22, $e['CodigoModuloAbandono'] ?: 'DESDE EL INICIO', 'C'],
-                    [16, (int)$e['ModulosConNota'] . '/' . (int)$e['ModulosPrograma'], 'C'], [53, $e['MotivoAbandono'] ?: '-', 'L'],
+                    [16, (int)$e['ModulosConNota'] . '/' . (int)$e['ModulosPrograma'], 'C'], [$wMotivo, $e['MotivoAbandono'] ?: '-', 'L'],
                     [26, self::Bs($e['CostoTotal']), 'R'], [26, self::Bs($e['TotalPagado']), 'R'], [27, self::Bs($e['SaldoPendiente']), 'R'],
-                ], true);
+                ], $clinica(self::BsClinica($e['ClinicaCobrado']))), true);
             }
-            self::TotalTabla($pdf, [[198, 'SUBTOTAL (' . count($bloque['estudiantes']) . ' abandonos):', 'R'], [26, self::Bs($bloque['costo']), 'R'],
-                                    [26, self::Bs($bloque['pagado']), 'R'], [27, self::Bs($bloque['saldo']), 'R']]);
+            self::TotalTabla($pdf, array_merge([[$conClinica ? 174 : 198, 'SUBTOTAL (' . count($bloque['estudiantes']) . ' abandonos):', 'R'], [26, self::Bs($bloque['costo']), 'R'],
+                                    [26, self::Bs($bloque['pagado']), 'R'], [27, self::Bs($bloque['saldo']), 'R']], $clinica(self::Bs($bloque['clinica']))));
             $pdf->Ln(5);
         }
 
         $pdf->SetFont('helvetica', 'I', 7.5);
         $pdf->MultiCell(0, 4, 'Costo total = matrícula + programa según el plan pactado. Pagado = matrícula + cuotas pagadas. '
-            . 'Sin cobrar = lo que faltaba pagar del programa al abandonar. "Con nota" = módulos calificados / módulos del programa.', 0, 'L');
+            . 'Sin cobrar = lo que faltaba pagar del programa al abandonar. "Con nota" = módulos calificados / módulos del programa.'
+            . ($conClinica ? ' ' . self::NOTA_CLINICA : ''), 0, 'L');
         $pdf->Output('Reporte_Abandonos_' . date('Ymd_His') . '.pdf', 'I');
     }
 
@@ -1683,7 +1749,7 @@ class ReportesControladores extends TCPDF
         if (in_array('pagos', $secciones, true) && $estudiantes) {
             self::Subtitulo($pdf, 'PAGOS POR ESTUDIANTE  (matrícula y programa; la clínica va aparte)', true);
             $col = [[8, 'Nº', 'C'], [62, 'Estudiante', 'L'], [20, 'C.I.', 'C'], [26, 'Plan', 'C'], [22, 'Cuotas pag.', 'C'],
-                    [28, 'Costo total', 'R'], [28, 'Pagado', 'R'], [28, 'Saldo', 'R'], [25, 'Clínica', 'R'], [30, 'Estado', 'C']];
+                    [28, 'Costo total', 'R'], [28, 'Pagado', 'R'], [28, 'Saldo', 'R'], [25, 'Clínica pagada', 'R', true], [30, 'Estado', 'C']];
             $cab = function () use ($pdf, $col) { self::CabeceraTabla($pdf, $col); };
             $cab();
             $tot = ['c' => 0, 'p' => 0, 's' => 0, 'cl' => 0];
@@ -1701,7 +1767,7 @@ class ReportesControladores extends TCPDF
                 $tot['p'] += $mo['TotalPagado']; $tot['s'] += $saldo; $tot['cl'] += $mo['ClinicaCobrado'];
             }
             self::TotalTabla($pdf, [[138, 'TOTALES (Bs.):', 'R'], [28, self::Bs($tot['c']), 'R'], [28, self::Bs($tot['p']), 'R'],
-                [28, self::Bs($tot['s']), 'R'], [25, self::Bs($tot['cl']), 'R'], [30, '', 'C']]);
+                [28, self::Bs($tot['s']), 'R'], [25, self::Bs($tot['cl']), 'R', true], [30, '', 'C']]);
             $pdf->SetFont('helvetica', 'I', 7);
             $pdf->Cell(0, 5, 'Pagado = matrícula + cuotas pagadas. De quien abandonó, el total suma lo que pagó pero no su costo ni su saldo.', 0, 1);
             $pdf->Ln(3);

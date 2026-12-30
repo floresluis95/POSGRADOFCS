@@ -1,4 +1,5 @@
 // @ts-check
+import zlib from 'node:zlib';
 import { test, expect } from '@playwright/test';
 import { sql, valor, unico, ingresar, ajax, estudianteInscrito, generarOrdenCuota, pagarCuota, IMAGEN_VOUCHER, PROGRAMA_ID } from './ayudantes-proceso.js';
 
@@ -220,6 +221,55 @@ test('lista general con filtros y reporte personalizado generan PDF (con abandon
   sql(`UPDATE estudianteprograma SET Estado = 'ACTIVO', MotivoAbandono = NULL WHERE idInscripcion = ${inscrito.idInscripcion}`);
 });
 
+// Texto del PDF: se descomprimen sus partes y se leen las letras (los paréntesis y barras van escapados)
+const textoPdf = async (page, form) => {
+  const r = await page.request.post('ajax/reportes.ajax.php', { form });
+  const crudo = (await r.body()).toString('latin1');
+  let texto = '';
+  for (const m of crudo.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    try { texto += zlib.inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1'); } catch { /* imagen u otra cosa */ }
+  }
+  return texto;
+};
+
+test('las clínicas salen aparte en saldos, abandonos, ejecutivo y personalizado', async ({ page }) => {
+  await ingresar(page, 'adm');
+  const inscrito = await estudianteInscrito(page);
+  const orden = (monto) => ajax(page, 'pagoclinica.ajax.php', {
+    accion: 'registrarOrden', estudianteID: String(inscrito.estudianteID), idinscripcion: String(inscrito.idInscripcion),
+    programaID: String(PROGRAMA_ID), montoTotal: monto, firma: 'FIRMANTE DE PRUEBA',
+  });
+  expect((await orden('417')).success).toBe(true);
+  const pago = await ajax(page, 'pagoclinica.ajax.php', {
+    accion: 'registrarPago', idinscripcion: String(inscrito.idInscripcion), fechaPago: new Date().toISOString().slice(0, 10), numeroVoucher: unico() + '-07',
+  }, { fotoVoucher: IMAGEN_VOUCHER });
+  expect(pago.success, pago.mensaje).toBe(true);
+  expect((await orden('523')).success).toBe(true); // queda por cobrar
+
+  const programa = String(PROGRAMA_ID);
+  const saldos = await textoPdf(page, { tipo_reporte: 'saldos', programa_id: programa });
+  expect(saldos).toContain('Clínica pagada');
+  expect(saldos).toContain('417.00');
+  expect(saldos).toContain('523.00');
+  const personalizado = await textoPdf(page, { tipo_reporte: 'personalizado', programa_id: programa,
+    'columnas[0]': 'nombre', 'columnas[1]': 'pagado', 'columnas[2]': 'clinica', 'columnas[3]': 'clinica_cobrar' });
+  expect(personalizado).toContain('417.00');
+  expect(personalizado).toContain('523.00');
+  const total = Number(valor(`SELECT SUM(pc.Monto) FROM pagoclinica pc JOIN ordenpago op ON op.IdOrdenPago = pc.IdOrdenPago
+    WHERE op.ProgramaID = ${PROGRAMA_ID} AND pc.Estado = 'PAGADO'`)).toLocaleString('en-US', { minimumFractionDigits: 2 });
+  for (const t of [saldos, personalizado]) expect(t).toContain(total);
+  const ejecutivo = await textoPdf(page, { tipo_reporte: 'ejecutivo', programa_id: programa });
+  expect(ejecutivo).toContain('Clínicas');
+  expect(ejecutivo).toContain(total);
+
+  sql(`UPDATE estudianteprograma SET Estado = 'ABANDONO', MotivoAbandono = 'PRUEBA' WHERE idInscripcion = ${inscrito.idInscripcion}`);
+  const ci = String(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${inscrito.estudianteID}`));
+  const abandonos = await textoPdf(page, { tipo_reporte: 'abandonos', ci });
+  expect(abandonos).toContain('Clínica pagada');
+  expect(abandonos).toContain('417.00');
+  sql(`UPDATE estudianteprograma SET Estado = 'ACTIVO', MotivoAbandono = NULL WHERE idInscripcion = ${inscrito.idInscripcion}`);
+});
+
 test('pestaña Personalizado: plantillas y columnas', async ({ page }) => {
   await ingresar(page, 'sec');
   await page.goto('reportes');
@@ -228,7 +278,7 @@ test('pestaña Personalizado: plantillas y columnas', async ({ page }) => {
   await page.locator('[data-plantilla="cobranza"]').click();
   await expect(page.locator('#rpPersonalizado input[value="saldo"]')).toBeChecked();
   await expect(page.locator('#orden_pz')).toHaveValue('saldo');
-  await expect(page.locator('#rpPzContador')).toHaveText('(9 elegidas)');
+  await expect(page.locator('#rpPzContador')).toHaveText('(11 elegidas)');
 });
 
 test('personalizado por sexo: columna, filtro (con "Sin registrar") y separar por sexo', async ({ page }) => {

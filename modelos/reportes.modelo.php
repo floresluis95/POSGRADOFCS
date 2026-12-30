@@ -252,6 +252,7 @@ class ReportesModelos
             $prog['MontoComprometido'] = $m ? (float)$m['CostoTotalProgramado'] : 0.0;
             $prog['MontoRecaudado'] = $m ? (float)$m['TotalPagado'] : 0.0;
             $prog['RecaudadoActivos'] = $m ? (float)$m['PagadoActivos'] : 0.0;
+            $prog['ClinicaCobrado'] = $m ? (float)$m['ClinicaCobrado'] : 0.0; // aparte, no suma a lo recaudado
         }
         unset($prog);
         return $programas;
