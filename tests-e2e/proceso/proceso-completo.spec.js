@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sql, valor, unico, ingresar, IMAGEN_VOUCHER, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { sql, valor, unico, ingresar, IMAGEN_VOUCHER, PROGRAMA_ID, irAMatriculados, usarFotoSinRecortar } from './ayudantes-proceso.js';
 
 // Recorrido completo por la PANTALLA, como lo haría la secretaría, de punta a punta:
 // pre-registro de un estudiante nuevo → validación del voucher de matrícula (inscripción) →
@@ -129,7 +129,7 @@ test.describe('Proceso completo: del registro a los informes', () => {
     await modal.locator('#voucherFecha').fill(hoy);
     await modal.locator('#voucherFoto').setInputFiles(IMAGEN_VOUCHER);
     // Al elegir la foto se abre la ventana de recorte (captura-foto.js)
-    await page.locator('#capturaRecorteSinCambios').click();
+    await usarFotoSinRecortar(page);
     await expect(page.locator('#modalCapturaRecorte')).toBeHidden();
     const marcarTodos = modal.locator('#btnMarcarTodosRequisitos');
     if (await marcarTodos.isVisible()) await marcarTodos.click();
@@ -172,7 +172,7 @@ test.describe('Proceso completo: del registro a los informes', () => {
     // La orden se imprime en una pestaña nueva: no hace falta revisarla aquí
     page.context().on('page', (nueva) => nueva.close().catch(() => {}));
 
-    await page.goto('matriculados');
+    await irAMatriculados(page, datos.idInscripcion);
     await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), datos.idInscripcion);
     const modal = page.locator('#modalInscribirModulo');
     await expect(modal).toBeVisible();
@@ -200,7 +200,7 @@ test.describe('Proceso completo: del registro a los informes', () => {
     await modal.locator('#numeroVaucher_largo').fill(voucherCuota);
     await modal.locator('#fmodulo').setInputFiles(IMAGEN_VOUCHER);
     // Al elegir la foto se abre la ventana de recorte (captura-foto.js)
-    await page.locator('#capturaRecorteSinCambios').click();
+    await usarFotoSinRecortar(page);
     await expect(page.locator('#modalCapturaRecorte')).toBeHidden();
     await modal.locator('#btnGuardarPagoCuota').click();
     // Resumen antes de guardar: monto, N° de voucher y aviso de revisar la fecha (es la de hoy)

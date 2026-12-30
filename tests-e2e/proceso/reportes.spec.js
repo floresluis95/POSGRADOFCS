@@ -149,7 +149,7 @@ test('lista general con filtros y reporte personalizado generan PDF (con abandon
   await esPdf(page, { tipo_reporte: 'estudiantes', situacion: 'SIN_INSCRIPCION' });
   await esPdf(page, { tipo_reporte: 'estudiantes', gestion: '1990' }); // gestión inexistente: se ignora
 
-  const columnas = ['ci', 'nombre', 'edad', 'correo', 'profesion', 'universidad', 'programa', 'gestion', 'situacion',
+  const columnas = ['ci', 'nombre', 'sexo', 'edad', 'correo', 'profesion', 'universidad', 'programa', 'gestion', 'situacion',
     'abandono_modulo', 'abandono_motivo', 'aprobados', 'promedio', 'plan', 'cuotas', 'costo', 'pagado', 'saldo'];
   const r = await page.request.post('ajax/reportes.ajax.php', {
     multipart: { tipo_reporte: 'personalizado', titulo: 'Prueba personalizada', agrupar: 'programa', orden_personalizado: 'saldo',
@@ -170,6 +170,34 @@ test('pestaña Personalizado: plantillas y columnas', async ({ page }) => {
   await expect(page.locator('#rpPersonalizado input[value="saldo"]')).toBeChecked();
   await expect(page.locator('#orden_pz')).toHaveValue('saldo');
   await expect(page.locator('#rpPzContador')).toHaveText('(9 elegidas)');
+});
+
+test('personalizado por sexo: columna, filtro (con "Sin registrar") y separar por sexo', async ({ page }) => {
+  await ingresar(page, 'adm');
+  const { estudianteID } = await estudianteInscrito(page);
+  sql(`UPDATE estudiante SET Sexo = 'F' WHERE EstudianteID = ${estudianteID}`);
+  const contar = async (sexo) => (await (await page.request.get(`ajax/reportes.ajax.php?tipo_reporte=contar_estudiantes&sexo=${sexo}`)).json()).registros;
+  const enBase = (condicion) => Number(valor(`SELECT COUNT(*) FROM estudianteprograma ep JOIN estudiante e ON e.EstudianteID = ep.EstudianteID
+    JOIN programa p ON p.ProgramaID = ep.ProgramaID WHERE e.Estado = 1 AND p.Estado = 1 AND ep.Estado IN ('ACTIVO','CONFIRMADO','ABANDONO') AND ${condicion}`));
+  expect(await contar('F')).toBe(enBase("e.Sexo = 'F'"));
+  expect(await contar('M')).toBe(enBase("e.Sexo = 'M'"));
+  expect(await contar('SIN_REGISTRAR')).toBe(enBase('e.Sexo IS NULL'));
+  expect(await contar('X')).toBe(enBase('1 = 1')); // valor desconocido: no filtra
+
+  for (const sexo of ['', 'F', 'SIN_REGISTRAR']) {
+    await esPdf(page, { tipo_reporte: 'personalizado', 'columnas[0]': 'nombre', 'columnas[1]': 'sexo', agrupar: 'sexo', sexo });
+  }
+
+  await page.goto('reportes');
+  await page.locator('.rp-tab[data-panel="rp-personalizado"]').click();
+  const form = page.locator('#rpPersonalizado');
+  await expect(form.locator('input[name="columnas[]"][value="sexo"]')).toHaveCount(1);
+  await expect(form.locator('#agrupar_pz option[value="sexo"]')).toHaveText('Sexo');
+  await page.locator('#rpPzMas summary').click();
+  await page.locator('#sexo_pz').selectOption('F');
+  await expect(form.locator('.rp-contador')).toContainText(`Saldrán ${enBase("e.Sexo = 'F'")}`, { timeout: 15_000 });
+  await form.locator('.rp-limpiar').click();
+  await expect(page.locator('#sexo_pz')).toHaveValue('');
 });
 
 test('el pie de página no queda fijo encima del contenido al cambiar de pestaña', async ({ page }) => {

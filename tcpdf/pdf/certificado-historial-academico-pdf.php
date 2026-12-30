@@ -34,7 +34,7 @@ date_default_timezone_set('America/La_Paz');
 $estudianteID = intval($_POST['estudianteID'] ?? 0);
 $programaID = intval($_POST['programaID'] ?? 0);
 $nombre = $_POST['nombre'] ?? '';
-$programa = $_POST['programa'] ?? '';
+$programa = CertificadoModelo::ProgramaSinGrado($_POST['programa'] ?? ''); // el grado va aparte, en NIVEL
 $nivel = CertificadoModelo::GradoLegible($_POST['nivel'] ?? ''); // MAESTRIA → MAESTRÍA
 $vaucher = CertificadoModelo::NormalizarVoucher($_POST['vaucher'] ?? '');
 if ($vaucher === false) {

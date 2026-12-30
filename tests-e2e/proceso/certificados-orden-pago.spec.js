@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { sql, valor, unico, ingresar, ajax, estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { sql, valor, unico, ingresar, ajax, estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID, usarFotoSinRecortar } from './ayudantes-proceso.js';
 
 // Otros certificados "Con orden de pago" (Costos de certificados, migración 49): se cobran
 // en Matriculados > Gestión de pagos > Certificados con la misma secuencia que las
@@ -84,7 +84,7 @@ test('orden, voucher y registro del certificado desde Gestión de pagos', async 
   const voucher = unico() + '-08';
   await modal.locator('#ceNumeroVoucher_largo').fill(voucher);
   await modal.locator('#ceFotoVoucher').setInputFiles(IMAGEN_VOUCHER);
-  await page.locator('#capturaRecorteSinCambios').click();
+  await usarFotoSinRecortar(page);
   await expect(page.locator('#modalCapturaRecorte')).toBeHidden();
   await modal.locator('#ceBtnGuardarPago').click();
   const confirmar = page.locator('.swal2-popup.vc-confirmar');

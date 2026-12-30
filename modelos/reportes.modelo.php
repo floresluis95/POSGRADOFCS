@@ -1,5 +1,6 @@
 <?php
 require_once file_exists(__DIR__ . '/conexion.modelo.php') ? __DIR__ . '/conexion.modelo.php' : __DIR__ . '/../core/conexion.modelo.php';
+require_once __DIR__ . '/sexo.modelo.php';
 require_once __DIR__ . '/configuracion.modelo.php'; // nota mínima de aprobación
 require_once __DIR__ . '/reportemodulos.modelo.php'; // saldos por estudiante (mismo cálculo que el Reporte General)
 require_once __DIR__ . '/historialpagos.modelo.php'; // estado de cuenta (mismo armado que Historial de Pagos)
@@ -684,7 +685,7 @@ class ReportesModelos
      * Una fila por inscripción (estudiante × programa) con los datos del estudiante, del
      * programa (con la gestión = año de inicio) y de la situación (activo o abandono).
      * Filtros opcionales: sede, programaID, grado, gestion, situacion (ACTIVO | ABANDONO |
-     * SIN_INSCRIPCION), profesionID, universidadID, desde/hasta (fecha de inscripción).
+     * SIN_INSCRIPCION), sexo (M | F | SIN_REGISTRAR), profesionID, universidadID, desde/hasta (fecha de inscripción).
      * Con situacion = SIN_INSCRIPCION devuelve los estudiantes que no tienen ninguna
      * inscripción (los filtros del programa no se aplican).
      */
@@ -693,9 +694,18 @@ class ReportesModelos
         $camposEstudiante = "e.EstudianteID, e.Ci, e.Complemento, e.Exp, e.Nombre, e.Apaterno, e.Amaterno,
                 TRIM(CONCAT_WS(' ', e.Apaterno, e.Amaterno, e.Nombre)) AS NombreLista,
                 e.FechaNacimiento, e.Edad, e.Lugarn, e.Correo, e.Celular, e.Telefono, e.Direccion, e.Trabajo, e.FechaEgreso,
-                pf.NombreProfesion, u.NombreUniversidad";
+                pf.NombreProfesion, u.NombreUniversidad, " . SexoModelo::Campo('estudiante', 'e');
         $condiciones = ['e.Estado = 1'];
         $params = [];
+        if (!empty($f['sexo'])) {
+            $columna = SexoModelo::ColumnaExiste('estudiante') ? 'e.Sexo' : 'NULL';
+            if ($f['sexo'] === 'SIN_REGISTRAR') {
+                $condiciones[] = "$columna IS NULL";
+            } else {
+                $condiciones[] = "$columna = :sexo";
+                $params[':sexo'] = $f['sexo'];
+            }
+        }
         if (!empty($f['profesionID'])) {
             $condiciones[] = 'e.IdProfesion = :profesion';
             $params[':profesion'] = (int)$f['profesionID'];

@@ -16,6 +16,7 @@
  *                                registrarlo). "Generar e imprimir" envía el formulario.
  *
  *  Certificado.textoGrado(g)     "MAESTRIA" → "MAESTRÍA" (la BD guarda el grado sin tilde)
+ *  Certificado.programaSinGrado(p)  "MAESTRIA EN ORTODONCIA" → "ORTODONCIA"
  *  Certificado.cursoRealizado(grado, programa)  "ESPECIALIDAD EN ..." sin repetir el grado
  *
  * Las pantallas cargan su propia copia de jQuery antes que la plantilla; por eso aquí
@@ -38,6 +39,12 @@
     function textoGrado(grado) {
         const clave = claveGrado(grado);
         return NOMBRES_GRADO[clave] ? NOMBRES_GRADO[clave].toLocaleUpperCase('es') : String(grado || '').toLocaleUpperCase('es').trim();
+    }
+
+    // Para los certificados que llevan el grado en su propia línea (misma regla que
+    // CertificadoModelo::ProgramaSinGrado)
+    function programaSinGrado(programa) {
+        return String(programa || '').trim().replace(/^(ESPECIALIDAD|MAESTR[IÍ]A|DIPLOMADO|DOCTORADO)\s+(DE|EN)\s+/i, '');
     }
 
     // "Ha realizado el curso de:" ESPECIALIDAD EN ARMONIZACIÓN OROFACIAL. Si el nombre del
@@ -677,6 +684,7 @@
         buscador: buscador,
         confirmar: confirmar,
         textoGrado: textoGrado,
+        programaSinGrado: programaSinGrado,
         cursoRealizado: cursoRealizado,
         formatoBs: formatoBs,
         aviso: aviso,

@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, unico, ingresar, ajax, estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { valor, unico, ingresar, ajax, estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID, irAMatriculados, usarFotoSinRecortar } from './ayudantes-proceso.js';
 
 // N° de voucher en dos partes (voucher-partes.js): largo - corto. El guion lo pone el
 // sistema; la parte corta es opcional; en la base se guarda en un solo campo.
@@ -19,7 +19,7 @@ async function abrirCuotaPendiente(page) {
     idinscripcion: String(inscrito.idInscripcion), programaID: String(PROGRAMA_ID), montoTotal: '1000',
   });
   expect(orden.success, orden.mensaje).toBe(true);
-  await page.goto('matriculados');
+  await irAMatriculados(page, inscrito.idInscripcion);
   await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
   const modal = page.locator('#modalInscribirModulo');
   await modal.locator('#tab-pago-modulos-link').click();
@@ -108,7 +108,7 @@ test('el resumen muestra el voucher unido y se guarda en un solo campo', async (
   await modal.locator('#numeroVaucher_largo').fill(largo);
   await modal.locator('#numeroVaucher_corto').fill(c);
   await modal.locator('#fmodulo').setInputFiles(IMAGEN_VOUCHER);
-  await page.locator('#capturaRecorteSinCambios').click();
+  await usarFotoSinRecortar(page);
   await expect(page.locator('#modalCapturaRecorte')).toBeHidden();
   await modal.locator('#btnGuardarPagoCuota').click();
 

@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { sql, valor, unico, ingresar, estudianteInscrito, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { sql, valor, unico, ingresar, estudianteInscrito, PROGRAMA_ID, abrirNuevoCertificado } from './ayudantes-proceso.js';
 
 // Certificado de Aprobación: el tribunal se elige de un select con los docentes y las
 // personas escritas a mano en tribunales anteriores.
@@ -11,14 +11,14 @@ test.beforeEach(async ({ page }) => {
 
 test('tribunal: select con docentes y personas de tribunales anteriores', async ({ page }) => {
   const { estudianteID } = await estudianteInscrito(page);
-  const manual = `M.Sc. Ing. Persona Externa ${unico()}`;
+  const manual = `M.Sc. Ing. PERSONA EXTERNA ${unico()}`; // los nombres salen en MAYÚSCULAS
   sql(`INSERT INTO trabajogrado (EstudianteID, ProgramaID, TituloTrabajo, Tribunal)
        VALUES (${estudianteID}, ${PROGRAMA_ID}, 'TRABAJO DE PRUEBA', 'Presidente: ${manual}')`);
   const docentes = Number(valor('SELECT COUNT(*) FROM docente WHERE Estado = 1'));
 
   await page.goto('certificadoaprobacionmonografia');
   await page.locator('#cert-termino').fill(String(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${estudianteID}`)));
-  await expect(page.locator('#card-monografia')).toBeVisible({ timeout: 15_000 });
+  await abrirNuevoCertificado(page, '#card-monografia');
   // Cada fila tiene un select con los docentes y los de tribunales anteriores
   const fila = page.locator('#contenedor-tribunal .fila-tribunal').first();
   const select = fila.locator('.select-docente-tribunal');
@@ -49,7 +49,7 @@ test('tribunal: la misma persona no puede estar dos veces', async ({ page }) => 
   const { estudianteID } = await estudianteInscrito(page);
   await page.goto('certificadoaprobacionmonografia');
   await page.locator('#cert-termino').fill(String(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${estudianteID}`)));
-  await expect(page.locator('#card-monografia')).toBeVisible({ timeout: 15_000 });
+  await abrirNuevoCertificado(page, '#card-monografia');
 
   // El docente elegido como presidente queda deshabilitado en la otra fila
   const filas = page.locator('#contenedor-tribunal .fila-tribunal');

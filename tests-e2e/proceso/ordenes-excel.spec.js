@@ -1,7 +1,7 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
-import { valor, ingresar, ajax, estudianteInscrito, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { valor, ingresar, ajax, estudianteInscrito, PROGRAMA_ID, cuotasDelPlan } from './ayudantes-proceso.js';
 
 // Órdenes de Pago: N° correlativo, tipo diferenciado (matrícula / cuota N° x de y /
 // clínica) y exportación a Excel (.xlsx real, con montos como números).
@@ -31,7 +31,7 @@ test('la tabla numera las órdenes, distingue el tipo y exporta a Excel', async 
   await expect(page.locator('#op_cuerpo .op-tipo-matricula')).toHaveCount(1);
   await expect(page.locator('#op_cuerpo .op-tipo-clinica')).toHaveCount(1);
   const filaCuota = page.locator('#op_cuerpo tr', { has: page.locator('.op-tipo-cuota') });
-  await expect(filaCuota).toContainText('N° 1 de 10');
+  await expect(filaCuota).toContainText(`N° 1 de ${cuotasDelPlan(inscrito.idInscripcion)}`);
 
   // Excel: se descarga un .xlsx con una fila por orden, montos numéricos y total
   const [descarga] = await Promise.all([page.waitForEvent('download'), page.locator('#op_exportar').click()]);
@@ -42,7 +42,7 @@ test('la tabla numera las órdenes, distingue el tipo y exporta a Excel', async 
     const zip = await window.JSZip.loadAsync(b64, { base64: true });
     return zip.file('xl/worksheets/sheet1.xml').async('string');
   }, base64);
-  expect(hoja).toContain('Cuota 1 de 10');
+  expect(hoja).toContain(`Cuota 1 de ${cuotasDelPlan(inscrito.idInscripcion)}`);
   expect(hoja).toContain('Clínica');
   expect(hoja).toContain(cuota.numeroOrden);
   expect(hoja).toContain('<v>1250.5</v>'); // monto como número, no texto
@@ -80,7 +80,7 @@ test('sin escribir un estudiante, "Buscar" lista con los filtros (tipo, estado, 
   await page.locator('#op_tipo').selectOption('MATRICULA');
   await page.locator('#op_programa').selectOption(String(PROGRAMA_ID));
   await page.locator('#op_estado').selectOption('PAGADA');
-  const matriculasPagadas = Number(valor(`SELECT COUNT(*) FROM ordenpago WHERE ProgramaID = ${PROGRAMA_ID} AND Estado = 'CONFIRMADO' AND ListaModulos IS NULL AND COALESCE(Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA')`));
+  const matriculasPagadas = Number(valor(`SELECT COUNT(*) FROM ordenpago WHERE ProgramaID = ${PROGRAMA_ID} AND Estado = 'CONFIRMADO' AND ListaModulos IS NULL AND COALESCE(Observaciones, '') NOT IN ('CUOTA PROGRAMA', 'CLINICA', 'CERTIFICADO')`));
   await expect(page.locator('#op_mostrando')).toContainText(`de ${matriculasPagadas} órdenes`);
 
   // Limpiar vuelve al estado inicial (no lista nada)

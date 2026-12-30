@@ -181,7 +181,7 @@ if ($apellidos === '') {
 
 // El grado va en su propia línea ("ESPECIALIDAD"): del nombre del programa se quita
 // el "ESPECIALIDAD DE" / "MAESTRÍA EN" del inicio
-$programaTexto = preg_replace('/^(ESPECIALIDAD|MAESTR[IÍ]A|DIPLOMADO|DOCTORADO)\s+(DE|EN)\s+/iu', '', trim($programa));
+$programaTexto = CertificadoModelo::ProgramaSinGrado($programa);
 
 // Fecha y hora: "26 de marzo de 2026, a horas 08:30"
 $mesesCertificado = [1 => 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];

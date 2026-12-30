@@ -447,8 +447,11 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
               }
               ?>
               <details class="rp-mas" id="rpPzMas">
-                <summary>Más filtros <small>(profesión, universidad, fecha de inscripción, saldo)</small></summary>
+                <summary>Más filtros <small>(sexo, profesión, universidad, fecha de inscripción, saldo)</small></summary>
                 <?php
+                echo '<div class="rp-campos"><div class="rp-campo"><label for="sexo_pz">Sexo</label><select name="sexo" id="sexo_pz" class="form-control">'
+                    . '<option value="">Todos</option><option value="M">Masculino</option><option value="F">Femenino</option>'
+                    . '<option value="SIN_REGISTRAR">Sin registrar</option></select></div></div>';
                 echo '<div class="rp-campos">'
                     . '<div class="rp-campo rp-campo-ancho"><label for="profesion_pz">Profesión</label><select name="profesion_id" id="profesion_pz" class="form-control select2-uniforme"><option value="">Todas</option>' . $opProfesion . '</select></div>'
                     . '<div class="rp-campo rp-campo-ancho"><label for="universidad_pz">Universidad</label><select name="universidad_id" id="universidad_pz" class="form-control select2-uniforme"><option value="">Todas</option>' . $opUniversidad . '</select></div>'
@@ -582,7 +585,7 @@ document.addEventListener('DOMContentLoaded', function () {
             agrupar: form.agrupar.value, orden: form.orden_personalizado.value, orientacion: form.orientacion.value,
             marcar: form.marcar_abandonos.checked, soloConSaldo: form.solo_con_saldo.checked,
             sede: form.sede.value, programa: form.programa_id.value, grado: form.grado.value, gestion: form.gestion.value,
-            situacion: form.situacion.value, profesion: form.profesion_id.value, universidad: form.universidad_id.value
+            situacion: form.situacion.value, sexo: form.sexo.value, profesion: form.profesion_id.value, universidad: form.universidad_id.value
         };
     }
     function aplicar(p) {
@@ -598,10 +601,11 @@ document.addEventListener('DOMContentLoaded', function () {
         setSelect('grado_pz', p.grado);
         setSelect('gestion_pz', p.gestion);
         setSelect('situacion_pz', p.situacion);
+        setSelect('sexo_pz', p.sexo);
         setSelect('profesion_pz', p.profesion);
         setSelect('universidad_pz', p.universidad);
         // Si la plantilla usa algún filtro de "Más filtros", se abre para que se vea
-        if (p.profesion || p.universidad || p.soloConSaldo) document.getElementById('rpPzMas').open = true;
+        if (p.sexo || p.profesion || p.universidad || p.soloConSaldo) document.getElementById('rpPzMas').open = true;
         contar();
     }
     document.getElementById('rpPzTodas').addEventListener('click', function () {
@@ -781,14 +785,14 @@ document.addEventListener('DOMContentLoaded', function() {
             }, 350);
         }
 
-        const FILTROS = '[name="situacion"], [name="sede"], [name="grado"], [name="gestion"], [name="programa_id"], [name="profesion_id"], '
+        const FILTROS = '[name="situacion"], [name="sexo"], [name="sede"], [name="grado"], [name="gestion"], [name="programa_id"], [name="profesion_id"], '
             + '[name="universidad_id"], [name="fecha_desde"], [name="fecha_hasta"], [name="solo_con_saldo"]';
         $form.on('change', FILTROS, function() {
             ajustarDisponibles();
             contar();
         });
         $form.find('.rp-limpiar').on('click', function() {
-            $form.find('select[name="situacion"], select[name="sede"], select[name="grado"], select[name="gestion"], select[name="profesion_id"], select[name="universidad_id"]')
+            $form.find('select[name="situacion"], select[name="sexo"], select[name="sede"], select[name="grado"], select[name="gestion"], select[name="profesion_id"], select[name="universidad_id"]')
                 .val('').trigger('change');
             $form.find('select[name="programa_id"]').val('').trigger('change');
             $form.find('input[name="fecha_desde"], input[name="fecha_hasta"]').val('');
@@ -808,7 +812,7 @@ document.addEventListener('DOMContentLoaded', function() {
 // Va en document (después de los avisos propios de cada tarjeta, como "elija una columna").
 document.addEventListener('DOMContentLoaded', function() {
     const FILTROS = ['sede', 'programa_id', 'grado', 'gestion', 'situacion', 'fecha_desde', 'fecha_hasta', 'numero_cuenta',
-        'concepto', 'ci', 'estado', 'tipo', 'profesion_id', 'universidad_id', 'solo_con_saldo'];
+        'concepto', 'ci', 'estado', 'tipo', 'sexo', 'profesion_id', 'universidad_id', 'solo_con_saldo'];
 
     function mensaje(opciones) {
         if (!(window.Swal && Swal.fire)) return null;

@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../core/conexion.modelo.php';
 require_once __DIR__ . '/certificado.modelo.php';
 require_once __DIR__ . '/voucher.modelo.php'; // voucher único en todo el sistema
+require_once __DIR__ . '/sexo.modelo.php';
 
 // Complemento del C.I. sin el expedido (OR, LP...): escrito ahí, el carnet salía doble.
 // Misma regla que EstudiantesModelos::ComplementoLimpio.
@@ -82,7 +83,7 @@ class CargaMasivaModelo
 
     /**
      * Valida (y si $aplicar, registra) las filas leídas del Excel.
-     * @param array $filas Cada una: fila, ci, complemento, exp, nombre, apaterno, amaterno, fechaNacimiento,
+     * @param array $filas Cada una: fila, ci, complemento, exp, nombre, apaterno, amaterno, sexo, fechaNacimiento,
      *                     correo, celular, profesion, universidad, fechaEgreso, fechaInscripcion,
      *                     notas {Idmodulo: nota}, titulo, fechaEntrega, fechaAprobacion, calificacionTesis,
      *                     presidente, tribunal1, tribunal2, secretaria
@@ -217,6 +218,10 @@ class CargaMasivaModelo
                 if ($universidad === null) $errores[] = 'La universidad "' . trim($f['universidad']) . '" no está en el catálogo del sistema (elíjala de la lista)';
             }
 
+            // Opcional: las plantillas descargadas antes no traen la columna
+            $sexo = SexoModelo::Normalizar($f['sexo'] ?? '');
+            if ($sexo === null && trim((string) ($f['sexo'] ?? '')) !== '') $errores[] = 'Sexo no válido (use MASCULINO o FEMENINO)';
+
             $fechaNac = self::Fecha($f['fechaNacimiento'] ?? '', 'fecha de nacimiento', $errores);
             $fechaEgreso = self::Fecha($f['fechaEgreso'] ?? '', 'fecha de egreso', $errores);
             $correo = trim((string) ($f['correo'] ?? ''));
@@ -240,7 +245,7 @@ class CargaMasivaModelo
                 'FechaNacimiento' => $fechaNac, 'Edad' => $fechaNac ? (int) date_diff(date_create($fechaNac), date_create('today'))->y : 0,
                 'Correo' => $correo !== '' ? $correo : null, 'IdProfesion' => $profesion,
                 'IdUniversidad' => $universidad, 'FechaEgreso' => $fechaEgreso,
-                'Celular' => $celular !== '' ? (int) $celular : 0,
+                'Celular' => $celular !== '' ? (int) $celular : 0, 'Sexo' => $sexo,
             ];
             $res['acciones'][] = 'Estudiante nuevo';
         }
@@ -396,6 +401,7 @@ class CargaMasivaModelo
                        $e['FechaNacimiento'], $e['Edad'], $e['Correo'], $e['IdProfesion'], $e['Celular'],
                        $e['IdUniversidad'], $e['FechaEgreso']]);
                 $estudianteID = (int) $db->lastInsertId();
+                if ($e['Sexo']) SexoModelo::Guardar('estudiante', $e['Ci'], $e['Sexo'], $db);
             }
             $inscripcionID = $plan['inscripcionID'];
             if (!$inscripcionID) {

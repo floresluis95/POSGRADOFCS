@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, unico, ingresar, ajax, estudianteInscrito, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { valor, unico, ingresar, ajax, estudianteInscrito, PROGRAMA_ID, abrirNuevoCertificado } from './ayudantes-proceso.js';
 
 // El N° de voucher de un certificado sigue la regla de todo el sistema: no puede estar
 // ya usado en otro certificado ni en una matrícula, cuota o clínica. Al reimprimir un
@@ -71,7 +71,7 @@ test('en pantalla: al generar con un voucher ya usado aparece el aviso y no se a
   const ci = String(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${estudianteID}`));
   await page.goto('certificadomediomagnetico');
   await page.locator('#cert-termino').fill(ci);
-  await expect(page.locator('#card-carta')).toBeVisible({ timeout: 15_000 });
+  await abrirNuevoCertificado(page, '#card-carta');
   await page.locator('#input-titulo').fill('título de prueba');
   await page.locator('#input-vaucher_largo').fill(largo);
   await page.locator('#input-vaucher_corto').fill('033');

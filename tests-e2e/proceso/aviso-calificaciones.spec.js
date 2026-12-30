@@ -41,6 +41,7 @@ test('el ADM ve los pendientes marcados y el docente recibe el aviso', async ({ 
     await expect(filas).toHaveCount(esperados, { timeout: 15_000 });
 
     // Solo el módulo de prueba marcado → enviar aviso
+    await adm.locator('#rnPendToggle').click(); // la lista empieza plegada
     await adm.locator('#rnPendTodos').uncheck();
     await adm.locator(`.rn-pend-check[value="${idModulo}"]`).check();
     await expect(adm.locator('#rnPendNotificar')).toContainText('(1 módulo)');

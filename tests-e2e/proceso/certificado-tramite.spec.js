@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, unico, ingresar, estudianteInscrito, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { valor, unico, ingresar, estudianteInscrito, PROGRAMA_ID, abrirNuevoCertificado } from './ayudantes-proceso.js';
 
 // Trámite A/B: formulario pre-impreso de la UTO. Se busca al solicitante, se llenan los
 // datos, la vista previa (con el formulario de fondo) no registra nada y "Generar e
@@ -19,14 +19,14 @@ test('pantalla: busca al solicitante, prellena sus datos, vista previa y registr
   await page.goto('certificadotramite');
   await expect(page.locator('body')).not.toContainText(/Fatal error|Warning:|Notice:/);
   await page.locator('#cert-termino').fill(ci);
-  await expect(page.locator('#card-tramite')).toBeVisible({ timeout: 15_000 });
+  await page.locator('input[name="formato-tramite"][value="2"]').check(); // el formato se elige en la página, antes de abrir la ventana
+  await abrirNuevoCertificado(page, '#card-tramite');
   await expect(page.locator('#input-nombre')).toHaveValue(new RegExp('^' + nombre.toUpperCase()));
   await expect(page.locator('#input-ci')).toHaveValue(new RegExp('^' + ci));
   await expect(page.locator('#input-dirigido')).not.toHaveValue('');
   await expect(page.locator('#input-cargo')).not.toHaveValue('');
 
   await page.locator('#input-descripcion').fill('Solicito la emisión de mi certificado de calificaciones para fines de titulación.');
-  await page.locator('input[name="formato-tramite"][value="2"]').check();
   const voucher = 'TR' + unico();
   await page.locator('#input-vaucher_largo').fill(voucher);
   await page.locator('#input-monto').fill('30');

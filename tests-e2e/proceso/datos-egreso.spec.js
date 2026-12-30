@@ -2,8 +2,8 @@
 import { test, expect } from '@playwright/test';
 import { sql, valor, unico, ingresar, ajax, enviarFormulario, registrarEstudiante, preregistrar } from './ayudantes-proceso.js';
 
-// Pre-Registro: la universidad y la fecha de egreso del estudiante son obligatorias,
-// y la fecha de egreso no puede ser posterior a hoy.
+// Pre-Registro: la universidad y la fecha de egreso del estudiante son obligatorias, salvo
+// que se elija "Registrar después" (no trajo su título); la de egreso no puede ser posterior a hoy.
 
 /** Fecha local (YYYY-MM-DD) desplazada `dias` desde hoy. */
 const fechaDesdeHoy = (dias) => {
@@ -43,11 +43,11 @@ test.describe('Universidad y fecha de egreso (Pre-Registro)', () => {
     expect(respuesta.success, respuesta.mensaje).toBe(true);
   });
 
-  test('no se genera el pre-registro de un estudiante existente sin datos de egreso', async ({ page }) => {
+  test('sí se genera el pre-registro de un estudiante con el egreso por registrar ("Registrar después")', async ({ page }) => {
     const estudianteID = (await registrarEstudiante(page)).respuesta.estudianteID;
     sql(`UPDATE estudiante SET FechaEgreso = NULL WHERE EstudianteID = ${estudianteID}`);
     await preregistrar(page, estudianteID);
-    expect(valor(`SELECT COUNT(*) FROM ordenpago WHERE EstudianteID = ${estudianteID}`)).toBe('0');
+    expect(valor(`SELECT COUNT(*) FROM ordenpago WHERE EstudianteID = ${estudianteID}`)).toBe('1');
   });
 });
 

@@ -37,6 +37,10 @@ test('muestra sus órdenes, el comprobante de la matrícula y el recibo de pagos
 
   // Historial de pagos: comprobante de la matrícula (la imagen carga) y recibo de pagos
   await expect(page).toHaveURL(/historialmodulosestudiante/);
+  // Se elige el programa con matrícula pagada: si la inscripción es SIN MATRÍCULA la sección no sale
+  const programaID = String(valor(`SELECT ProgramaID FROM estudianteprograma WHERE idInscripcion = ${idInscripcion}`));
+  await expect(page.locator(`#select_programa_modulos option[value="${programaID}"]`)).toBeAttached({ timeout: 15_000 });
+  await page.evaluate((id) => jQuery('#select_programa_modulos').val(id).trigger('change'), programaID);
   // La matrícula va en su tabla; cuotas y clínicas aparte, sin correlativo (se ve el N° de cuota)
   await expect(page.locator('#tbody_matricula tr')).toHaveCount(1, { timeout: 15_000 });
   await expect(page.locator('#tbody_pagos', { hasText: 'Cargando' })).toHaveCount(0);

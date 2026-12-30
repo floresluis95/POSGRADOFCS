@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import {
   valor, unico, ingresar, ajax, registrarEstudiante, preregistrar, ordenPendiente,
-  estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID,
+  estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID, irAMatriculados, usarFotoSinRecortar,
 } from './ayudantes-proceso.js';
 
 // Fecha de la orden (hoy por defecto, "Modificar fecha" para cambiarla, nunca futura) en
@@ -242,7 +242,7 @@ test.describe('Clínicas (Gestión de Pagos)', () => {
     // Al menos un nombre en el catálogo de firmantes
     await ajax(page, 'ordenpago.ajax.php', { accion: 'registrarFirmante', nombre: 'FIRMANTE CLINICA PRUEBA' });
 
-    await page.goto('matriculados');
+    await irAMatriculados(page, inscrito.idInscripcion);
     await page.evaluate(() => { try { localStorage.removeItem('opUltimaFirma'); } catch (e) {} });
     await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
     const modal = page.locator('#modalInscribirModulo');
@@ -281,7 +281,7 @@ test.describe('Clínicas (Gestión de Pagos)', () => {
     const voucher = unico() + '-07';
     await modal.locator('#clNumeroVoucher_largo').fill(voucher);
     await modal.locator('#clFotoVoucher').setInputFiles(IMAGEN_VOUCHER);
-    await page.locator('#capturaRecorteSinCambios').click();
+    await usarFotoSinRecortar(page);
     await expect(page.locator('#modalCapturaRecorte')).toBeHidden();
     await expect(modal.locator('#clPreviewFoto img')).toHaveCount(1);
     await modal.locator('#clBtnGuardarPago').click();

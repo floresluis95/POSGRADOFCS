@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { sql, valor, ingresar, estudianteInscrito, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { sql, valor, ingresar, estudianteInscrito, PROGRAMA_ID, abrirNuevoCertificado } from './ayudantes-proceso.js';
 
 // Certificado de Calificaciones: sale con los módulos que ya tienen nota (no hace falta
 // tenerlos todos) y "Monto pagado" llega con el precio del grado, editable.
@@ -16,7 +16,7 @@ async function elegirEstudiante(page, estudianteID) {
   const ci = String(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${estudianteID}`));
   await page.goto('certificadocalificaciones');
   await page.locator('#cert-termino').fill(ci);
-  await expect(page.locator('#card-modulos')).toBeVisible({ timeout: 15_000 });
+  await abrirNuevoCertificado(page, '#card-modulos');
 }
 
 test('sin notas avisa; con algunas notas genera y el precio se puede cambiar', async ({ page }) => {
@@ -41,6 +41,10 @@ test('sin notas avisa; con algunas notas genera y el precio se puede cambiar', a
   await expect(page.locator('#tabla-modulos-certificado tbody tr')).toHaveCount(2);
   await expect(page.locator('#btn-generar-certificado')).toBeEnabled();
 
+  // El programa va sin el grado ("ESPECIALIDAD DE ..."): el grado sale abajo, en Nivel
+  const sinGrado = String(valor(`SELECT NombrePrograma FROM programa WHERE ProgramaID = ${PROGRAMA_ID}`)).replace(/^(ESPECIALIDAD|MAESTR[IÍ]A) (DE|EN) /, '');
+  await expect(page.locator('#dato-programa')).toHaveText(sinGrado);
+
   // El monto llega con el precio pero se puede cambiar
   await expect(page.locator('#input-monto')).toHaveValue('150.00');
   await page.locator('#input-monto').fill('120');
@@ -51,7 +55,9 @@ test('sin notas avisa; con algunas notas genera y el precio se puede cambiar', a
   const modal = page.locator('#modalConfirmarCertificado');
   await expect(modal.locator('#certModalDatos')).toContainText('Bs. 120,00');
   await expect(modal.locator('#certModalDatos')).toContainText('2 módulos');
-  expect((await previa).headers()['content-type']).toContain('application/pdf');
+  const respuestaPrevia = await previa;
+  expect(respuestaPrevia.headers()['content-type']).toContain('application/pdf');
+  expect(new URLSearchParams(respuestaPrevia.request().postData() ?? '').get('programa') ?? sinGrado).toBe(sinGrado);
 
   // Al generar: el PDF sale en otra pestaña, queda registrado y la pantalla pasa a Registro
   // de documentos con el estudiante abierto y el documento nuevo resaltado

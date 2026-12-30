@@ -89,6 +89,7 @@ class ReportesControladores extends TCPDF
         return [
             'ci'              => ['C.I.', 24, 'C', 'Datos personales'],
             'nombre'          => ['Estudiante', 60, 'L', 'Datos personales'],
+            'sexo'            => ['Sexo', 20, 'C', 'Datos personales'],
             'fecha_nac'       => ['F. nacimiento', 20, 'C', 'Datos personales'],
             'edad'            => ['Edad', 10, 'C', 'Datos personales'],
             'lugar'           => ['Lugar nac.', 22, 'L', 'Datos personales'],
@@ -124,7 +125,7 @@ class ReportesControladores extends TCPDF
     public static function AgrupacionesPersonalizado()
     {
         return ['' => 'Sin agrupar', 'programa' => 'Programa', 'sede' => 'Sede', 'grado' => 'Grado',
-                'gestion' => 'Gestión', 'situacion' => 'Situación', 'profesion' => 'Profesión', 'universidad' => 'Universidad'];
+                'gestion' => 'Gestión', 'situacion' => 'Situación', 'sexo' => 'Sexo', 'profesion' => 'Profesión', 'universidad' => 'Universidad'];
     }
 
     public static function OrdenesPersonalizado()
@@ -163,6 +164,7 @@ class ReportesControladores extends TCPDF
         }
         $situaciones = ['ACTIVO' => 'Solo activos', 'ABANDONO' => 'Solo abandonos', 'SIN_INSCRIPCION' => 'Estudiantes sin inscripción a ningún programa'];
         $partes[] = $situaciones[$f['situacion'] ?? ''] ?? 'Activos y abandonos';
+        if (!empty($f['sexo'])) $partes[] = 'Sexo: ' . (SexoModelo::Nombre($f['sexo']) ?: 'SIN REGISTRAR');
         if (!empty($f['profesionID'])) {
             foreach (ReportesModelos::ListaProfesionesConEstudiantes() as $p) {
                 if ((int)$p['IdProfesion'] === (int)$f['profesionID']) $partes[] = 'Profesión: ' . mb_strtoupper($p['NombreProfesion']);
@@ -185,6 +187,7 @@ class ReportesControladores extends TCPDF
         switch ($clave) {
             case 'ci':          return trim(self::CiCompleto($r) . ' ' . ($r['Exp'] ?? ''));
             case 'nombre':      return mb_strtoupper($r['NombreLista']);
+            case 'sexo':        return SexoModelo::Nombre($r['Sexo']) ?: '-';
             case 'fecha_nac':   return self::Fecha($r['FechaNacimiento'] ?? null);
             case 'edad':
                 if (!empty($r['FechaNacimiento'])) return (string)(new DateTime($r['FechaNacimiento']))->diff(new DateTime())->y;
@@ -251,6 +254,7 @@ class ReportesControladores extends TCPDF
             case 'grado':       return 'GRADO: ' . ($sinIns ? 'SIN INSCRIPCIÓN' : mb_strtoupper($r['GradoAcademico']));
             case 'gestion':     return 'GESTIÓN ' . ($sinIns ? '-' : $r['Gestion']);
             case 'situacion':   return 'SITUACIÓN: ' . ($sinIns ? 'SIN INSCRIPCIÓN' : $r['Situacion']);
+            case 'sexo':        return 'SEXO: ' . (SexoModelo::Nombre($r['Sexo']) ?: 'SIN REGISTRAR');
             case 'profesion':   return 'PROFESIÓN: ' . mb_strtoupper($r['NombreProfesion'] ?: 'SIN DATO');
             case 'universidad': return 'UNIVERSIDAD: ' . mb_strtoupper($r['NombreUniversidad'] ?: 'SIN DATO');
         }

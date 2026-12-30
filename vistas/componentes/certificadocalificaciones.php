@@ -128,7 +128,7 @@ include __DIR__ . '/modulos/certificado-encabezado.php';
                     .val(insc.EstudianteID)
                     .attr('data-programa-id', insc.ProgramaID)
                     .attr('data-nombre', [insc.Nombre, insc.Apaterno, insc.Amaterno].filter(Boolean).join(' ').toLocaleUpperCase('es'))
-                    .attr('data-programa', insc.NombrePrograma)
+                    .attr('data-programa', Certificado.programaSinGrado(insc.NombrePrograma)) // el grado va en Nivel
                     .attr('data-nivel', Certificado.textoGrado(insc.GradoAcademico))
                     .attr('data-anio', Certificado.anioPrograma(insc));
             }

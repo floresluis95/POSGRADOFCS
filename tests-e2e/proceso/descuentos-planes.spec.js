@@ -133,6 +133,7 @@ test.describe('Plan de pago: matrícula, N° de cuotas y monto de cuota', () => 
       await expect(page.locator(`#programa option[value="${PROGRAMA_ID}"]`)).toBeAttached();
       await page.evaluate((id) => jQuery('#programa').val(String(id)).trigger('change'), PROGRAMA_ID);
       await expect(page.locator('#cuentaPago option').nth(1)).toBeAttached();
+      await page.evaluate(() => jQuery('#modalPasoPago').modal('show')); // el plan de pago se llena en una ventana
       await page.evaluate(() => jQuery('#tipoPagoCodigo').val('REGULAR').trigger('change'));
       await expect(page.locator('#numeroCuotas')).toHaveValue('7');
       await expect(page.locator('#numeroCuotas')).toHaveJSProperty('readOnly', false);

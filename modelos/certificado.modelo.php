@@ -726,6 +726,15 @@ class CertificadoModelo
         return isset(self::GradosAcademicos()[$clave]) ? mb_strtoupper(self::GradosAcademicos()[$clave], 'UTF-8') : $grado;
     }
 
+    /**
+     * Nombre del programa sin el grado del inicio, para los certificados que ya lo llevan en
+     * su propia línea: "ESPECIALIDAD DE ARMONIZACION OROFACIAL" → "ARMONIZACION OROFACIAL".
+     */
+    public static function ProgramaSinGrado($programa)
+    {
+        return preg_replace('/^(ESPECIALIDAD|MAESTR[IÍ]A|DIPLOMADO|DOCTORADO)\s+(DE|EN)\s+/iu', '', trim((string)$programa));
+    }
+
     /* "Maestría" / "MAESTRÍA" / "MAESTRIA" → "MAESTRIA" (clave de la BD) */
     private static function ClaveGrado($grado)
     {

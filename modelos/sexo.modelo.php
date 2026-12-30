@@ -15,11 +15,11 @@ class SexoModelo
 
     private static $existe = [];
 
-    /** Valor del formulario → 'M', 'F' o null */
+    /** Valor del formulario o del Excel (M, F, Masculino, Femenino) → 'M', 'F' o null */
     public static function Normalizar($valor)
     {
         $v = strtoupper(trim((string) $valor));
-        return isset(self::NOMBRES[$v]) ? $v : null;
+        return isset(self::NOMBRES[$v]) ? $v : (array_search($v, self::NOMBRES, true) ?: null);
     }
 
     /** 'M' → 'MASCULINO'; sin registrar → '' */

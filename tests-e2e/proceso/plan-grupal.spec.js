@@ -98,7 +98,7 @@ test.describe('Plan Grupal armado en Pre-Registro', () => {
     expect(plan(segundo, 'MontoTotalPagar')).toBe(total25);
 
     // Matriculados muestra el grupo y ya no tiene el botón para armarlo
-    await page.goto('matriculados');
+    await page.goto(`matriculados?buscar=${valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${segundo}`)}`);
     await expect(page.locator('#btnAbrirPlanGrupal')).toHaveCount(0);
     await expect(page.locator('#tablaMatriculados').getByText(codigo).first()).toBeVisible();
   });

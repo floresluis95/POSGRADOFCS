@@ -170,6 +170,37 @@ export async function pagarCuota(page, idInscripcion, montoCuota, numeroVaucher)
   }, { fmodulo: IMAGEN_VOUCHER });
 }
 
+/**
+ * Abre Matriculados con el buscador puesto en ese estudiante. La tabla muestra 25 por página
+ * (por apellido): sin buscarlo, su fila puede quedar en otra página y no estar en el documento.
+ */
+export async function irAMatriculados(page, idInscripcion) {
+  const ci = valor(`SELECT e.Ci FROM estudianteprograma ep JOIN estudiante e ON e.EstudianteID = ep.EstudianteID WHERE ep.idInscripcion = ${idInscripcion}`);
+  await page.goto(`matriculados?buscar=${ci}`);
+  await expect(page.locator(`.btn-gestionar-pagos[data-idinscripcion="${idInscripcion}"]`).first()).toBeAttached({ timeout: 15_000 });
+}
+
+/** Con el estudiante ya elegido, abre el formulario del certificado ("Nuevo certificado"). */
+export async function abrirNuevoCertificado(page, tarjeta) {
+  await page.locator('#cert-historial .cert-nuevo').click({ timeout: 15_000 });
+  await expect(page.locator(tarjeta)).toBeVisible({ timeout: 15_000 });
+}
+
+/**
+ * "Usar sin recortar" en la ventana de recorte de la foto. Se espera a que termine de abrirse:
+ * mientras dura la animación, Bootstrap no atiende el cierre y la ventana se queda abierta.
+ */
+export async function usarFotoSinRecortar(page) {
+  await expect(page.locator('#modalCapturaRecorte')).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => page.evaluate(() => jQuery('#modalCapturaRecorte').data('bs.modal')?._isTransitioning)).toBe(false);
+  await page.locator('#capturaRecorteSinCambios').click();
+}
+
+/** N° de cuotas del plan de una inscripción (viene de Plan de pagos o de los módulos del programa). */
+export function cuotasDelPlan(idInscripcion) {
+  return Number(valor(`SELECT NumeroCuotas FROM pagoprograma WHERE idInscripcion = ${idInscripcion}`));
+}
+
 /** Estudiante nuevo ya inscrito en el programa de prueba (Plan Regular). Devuelve sus ids. */
 export async function estudianteInscrito(page) {
   const { respuesta } = await registrarEstudiante(page);

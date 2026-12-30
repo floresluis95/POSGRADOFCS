@@ -66,7 +66,7 @@ test('plantilla, revisión y registro de estudiantes, notas y trabajo de grado',
   // La plantilla se puede leer de vuelta y trae una columna de nota por módulo
   const notas = Object.fromEntries(modulos.map((id, i) => [`nota:${id}`, i === 0 ? 100 : 80 + (i % 15)]));
   const correcta = {
-    ci, exp: 'OR', nombre: 'Prueba Carga', apaterno: 'Masiva', amaterno: 'Excel', profesion: profesion.toLowerCase(),
+    ci, exp: 'OR', nombre: 'Prueba Carga', apaterno: 'Masiva', amaterno: 'Excel', sexo: 'FEMENINO', profesion: profesion.toLowerCase(),
     fechaNacimiento: 32874 /* 01/01/1990 como fecha de Excel */, fechaInscripcion: '15/03/2024', celular: '71234567',
     ...notas,
     titulo: 'evaluación de la carga masiva', fechaAprobacion: '20/11/2025', calificacionTesis: '95,5',
@@ -76,6 +76,7 @@ test('plantilla, revisión y registro de estudiantes, notas y trabajo de grado',
     correcta,
     { ci: existente, exp: 'LP', nombre: 'OTRA', apaterno: 'PERSONA DISTINTA', profesion, fechaInscripcion: '01/01/2024' },
     { ci: unico(), exp: 'LP', nombre: 'FECHA', apaterno: 'MALA', profesion, fechaInscripcion: '31/02/2024' },
+    { ci: unico(), exp: 'LP', nombre: 'SEXO', apaterno: 'MALO', sexo: 'OTRO', profesion, fechaInscripcion: '15/03/2024' },
     { ci, exp: 'OR', nombre: 'REPETIDO', apaterno: 'MASIVA', profesion, fechaInscripcion: '15/03/2024' },
   ];
   const { buffer, columnas } = await llenarPlantilla(page, rutaPlantilla, filas);
@@ -84,12 +85,13 @@ test('plantilla, revisión y registro de estudiantes, notas y trabajo de grado',
   // Revisar: no guarda nada
   await page.locator('#cm-archivo').setInputFiles({ name: 'carga.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
   await page.locator('#cm-revisar').click();
-  await expect(page.locator('#cm-resultado .cm-tabla tbody tr')).toHaveCount(4, { timeout: 20_000 });
+  await expect(page.locator('#cm-resultado .cm-tabla tbody tr')).toHaveCount(5, { timeout: 20_000 });
   await expect(page.locator('#cm-resultado .cm-cifra.ok b')).toHaveText('1');
-  await expect(page.locator('#cm-resultado .cm-cifra.error b')).toHaveText('3');
+  await expect(page.locator('#cm-resultado .cm-cifra.error b')).toHaveText('4');
   const tabla = page.locator('#cm-resultado .cm-tabla');
   await expect(tabla).toContainText('ya está registrado a nombre de');
   await expect(tabla).toContainText('no es una fecha válida');
+  await expect(tabla).toContainText('Sexo no válido (use MASCULINO o FEMENINO)');
   await expect(tabla).toContainText('repetido en el Excel (fila 3)');
   expect(valor(`SELECT COUNT(*) FROM estudiante WHERE Ci = ${ci}`)).toBe('0');
 
@@ -99,14 +101,14 @@ test('plantilla, revisión y registro de estudiantes, notas y trabajo de grado',
   await expect(page.locator('#cm-resultado .cm-badge.ok')).toHaveCount(1, { timeout: 30_000 });
 
   const estudianteID = String(valor(`SELECT EstudianteID FROM estudiante WHERE Ci = ${ci}`));
-  expect(valor(`SELECT CONCAT_WS('|', Nombre, Apaterno, Amaterno, Exp, FechaNacimiento, Celular) FROM estudiante WHERE EstudianteID = ${estudianteID}`))
-    .toBe('PRUEBA CARGA|MASIVA|EXCEL|OR|1990-01-01|71234567');
+  expect(valor(`SELECT CONCAT_WS('|', Nombre, Apaterno, Amaterno, Exp, FechaNacimiento, Celular, Sexo) FROM estudiante WHERE EstudianteID = ${estudianteID}`))
+    .toBe('PRUEBA CARGA|MASIVA|EXCEL|OR|1990-01-01|71234567|F');
   expect(valor(`SELECT CONCAT_WS('|', Estado, nvauchermatricula, pagoCompleto, FechaInscripcion) FROM estudianteprograma WHERE EstudianteID = ${estudianteID} AND ProgramaID = ${programaID}`))
     .toBe('ACTIVO|CARGA HISTÓRICA|1|2024-03-15');
   expect(valor(`SELECT COUNT(*) FROM calificacion WHERE EstudianteID = ${estudianteID} AND ProgramaId = ${programaID}`)).toBe(String(modulos.length));
   expect(valor(`SELECT Nota FROM calificacion WHERE EstudianteID = ${estudianteID} AND Idmodulo = ${modulos[0]}`)).toBe('100.00');
   expect(valor(`SELECT CONCAT_WS('|', TituloTrabajo, CalificacionNumeral, FechaAprobacion, Tribunal) FROM trabajogrado WHERE EstudianteID = ${estudianteID}`))
-    .toBe('EVALUACIÓN DE LA CARGA MASIVA|95.50|2025-11-20|PRESIDENTE: Dr. Uno|TRIBUNAL: Dr. Dos');
+    .toBe('EVALUACIÓN DE LA CARGA MASIVA|95.50|2025-11-20|PRESIDENTE: Dr. UNO|TRIBUNAL: Dr. DOS');
 
   // Ya aparece en el buscador de los certificados
   const busqueda = await ajax(page, 'certificado.ajax.php', { accion: 'buscarPorCI', ci });

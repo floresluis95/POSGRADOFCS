@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { ingresar } from './ayudantes-proceso.js';
+import { ingresar, usarFotoSinRecortar } from './ayudantes-proceso.js';
 
 // Foto del voucher (captura-foto.js): botón "Cámara" junto a cada <input data-captura-foto>
 // y ventana para recortar/girar al elegir o tomar una imagen. El servidor de pruebas es
@@ -84,7 +84,7 @@ test.describe('Foto del voucher: cámara y recorte', () => {
     await page.locator('#capturaCamaraTomar').click();
 
     await expect(page.locator('#modalCapturaRecorte')).toBeVisible();
-    await page.locator('#capturaRecorteSinCambios').click();
+    await usarFotoSinRecortar(page);
     await expect(page.locator('#modalCapturaRecorte')).toBeHidden();
 
     const archivo = await archivoDelInput(page, '#fotoPrueba');

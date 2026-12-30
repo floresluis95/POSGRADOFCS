@@ -54,6 +54,7 @@ if (isset($_POST['tipo_reporte'])) {
         'grado' => in_array($_POST['grado'] ?? '', ReportesModelos::ListaGrados(), true) ? $_POST['grado'] : null,
         'gestion' => in_array((int)($_POST['gestion'] ?? 0), ReportesModelos::ListaGestiones(), true) ? (int)$_POST['gestion'] : null,
         'situacion' => in_array($_POST['situacion'] ?? '', ['ACTIVO', 'ABANDONO', 'SIN_INSCRIPCION'], true) ? $_POST['situacion'] : null,
+        'sexo' => ($_POST['sexo'] ?? '') === 'SIN_REGISTRAR' ? 'SIN_REGISTRAR' : SexoModelo::Normalizar($_POST['sexo'] ?? ''),
         'profesionID' => (int)($_POST['profesion_id'] ?? 0) ?: null,
         'universidadID' => (int)($_POST['universidad_id'] ?? 0) ?: null,
         'desde' => $fechaDesde,

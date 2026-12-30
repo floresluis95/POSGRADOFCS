@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, unico, ingresar, ajax, estudianteInscrito, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { valor, unico, ingresar, ajax, estudianteInscrito, PROGRAMA_ID, abrirNuevoCertificado } from './ayudantes-proceso.js';
 
 // Certificados: buscador por C.I. o nombre con panel de resultados, voucher con letras,
 // grado con tilde y confirmación con vista previa (que no registra nada).
@@ -29,7 +29,7 @@ test('busca por C.I. o por nombre y muestra los resultados en un panel', async (
   // Por C.I.: un solo resultado, queda elegido y se abre el paso 2
   await page.locator('#cert-termino').fill(ci);
   await expect(page.locator('#cert-elegido')).toContainText(ci, { timeout: 15_000 });
-  await expect(page.locator('#card-revision')).toBeVisible();
+  await abrirNuevoCertificado(page, '#card-revision');
   await expect(page.locator('#select-inscripcion')).toHaveValue(String(estudianteID));
   await expect(page.locator('#dato-curso')).not.toContainText('MAESTRIA ');
 });
@@ -42,7 +42,7 @@ test('la vista previa no registra el certificado y "Generar e imprimir" sí', as
 
   await page.goto('certificadomediomagnetico');
   await page.locator('#cert-termino').fill(ci);
-  await expect(page.locator('#card-carta')).toBeVisible({ timeout: 15_000 });
+  await abrirNuevoCertificado(page, '#card-carta');
   await page.locator('#input-titulo').fill('evaluación de prueba del sistema');
   // Voucher con letras: se pasa a MAYÚSCULAS
   await page.locator('#input-vaucher_largo').fill('rc' + unico());

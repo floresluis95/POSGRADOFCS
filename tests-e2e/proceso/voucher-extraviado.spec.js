@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, unico, ingresar, ajax, estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { valor, unico, ingresar, ajax, estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID, irAMatriculados, usarFotoSinRecortar } from './ayudantes-proceso.js';
 
 // Orden con "voucher por validar" (estado EXTRAVIADO; cuotas y clínicas): el estudiante pagó pero perdió el
 // voucher. La orden pasa a EXTRAVIADO con motivo; se puede generar la siguiente; no cuenta
@@ -150,7 +150,7 @@ test.describe('Historiales: cuotas sin voucher validado', () => {
     await expect(fila).toContainText('Bs. 1.000,00');
 
     // Gestión de Pagos > Cuotas del programa
-    await page.goto('matriculados');
+    await irAMatriculados(page, inscrito.idInscripcion);
     await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
     const modal = page.locator('#modalInscribirModulo');
     await modal.locator('#tab-pago-modulos-link').click();
@@ -192,7 +192,7 @@ test.describe('Historiales: orden correlativo', () => {
     await expect(tabla.locator('tr').nth(2)).toContainText('PENDIENTE');
 
     // Gestión de Pagos > Cuotas del programa
-    await page.goto('matriculados');
+    await irAMatriculados(page, inscrito.idInscripcion);
     await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
     const modal = page.locator('#modalInscribirModulo');
     await modal.locator('#tab-pago-modulos-link').click();
@@ -221,7 +221,7 @@ test.describe('Pantalla', () => {
     const ordenA = await ordenCuota(page, inscrito, 1000);
     page.context().on('page', (nueva) => nueva.close().catch(() => {}));
 
-    await page.goto('matriculados');
+    await irAMatriculados(page, inscrito.idInscripcion);
     await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
     const modal = page.locator('#modalInscribirModulo');
 
@@ -260,7 +260,7 @@ test.describe('Pantalla', () => {
     const voucher = String(Date.now()).slice(-7);
     await modal.locator('#numeroVaucher_largo').fill(voucher);
     await modal.locator('#fmodulo').setInputFiles(IMAGEN_VOUCHER);
-    await page.locator('#capturaRecorteSinCambios').click();
+    await usarFotoSinRecortar(page);
     await expect(page.locator('#modalCapturaRecorte')).toBeHidden();
     await modal.locator('#btnGuardarPagoCuota').click();
     const confirmar = page.locator('.swal2-popup.vc-confirmar');
@@ -292,7 +292,7 @@ test.describe('Pantalla', () => {
     await page.locator(`.op-btn-validar[data-id="${orden}"]`).click();
     await page.locator('#opv_numero_largo').fill(unico() + '-14');
     await page.locator('#opv_archivo').setInputFiles(IMAGEN_VOUCHER);
-    await page.locator('#capturaRecorteSinCambios').click();
+    await usarFotoSinRecortar(page);
     await page.locator('#opv_guardar').click();
     await expect(page.locator('.swal2-popup')).toContainText('Revise el pago');
     await page.locator('.swal2-confirm').click();

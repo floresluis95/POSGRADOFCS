@@ -7,7 +7,7 @@
  * Plantilla (una por programa):
  *   - "Estudiantes": título en la fila 1, encabezados en la fila 2, datos desde la fila 3.
  *     Columnas fijas del estudiante, una columna de nota por cada módulo del programa y las
- *     del trabajo de grado (opcionales). Listas desplegables para Expedido, Profesión y Universidad.
+ *     del trabajo de grado (opcionales). Listas desplegables para Expedido, Sexo, Profesión y Universidad.
  *   - "Instrucciones".
  *   - "Listas" y "_sistema" (ocultas): valores de las listas y, en _sistema, el programa y a
  *     qué dato corresponde cada encabezado. Al leer, las columnas se reconocen por su
@@ -28,6 +28,7 @@
         { k: 'nombre', t: 'Nombres *', w: 22, g: 'obligatorio' },
         { k: 'apaterno', t: 'Apellido paterno *', w: 18, g: 'obligatorio' },
         { k: 'amaterno', t: 'Apellido materno', w: 18, g: 'opcional' },
+        { k: 'sexo', t: 'Sexo', w: 13, g: 'opcional', lista: 'D' },
         { k: 'fechaNacimiento', t: 'Fecha de nacimiento', w: 13, g: 'opcional', tipo: 'fecha' },
         { k: 'correo', t: 'Correo', w: 26, g: 'opcional' },
         { k: 'celular', t: 'Celular', w: 11, g: 'opcional' },
@@ -62,6 +63,7 @@
         }
         return cols;
     }
+    var SEXOS = ['MASCULINO', 'FEMENINO'];
     var ESTILO_ENCABEZADO = { obligatorio: 1, opcional: 2, nota: 3, tesis: 4, pago: 12 };
 
     // ------------------------------------------------------------------ utilidades
@@ -165,7 +167,7 @@
 
         var hasta = FILAS_CON_FORMATO + 2;
         var val = [];
-        var listas = { A: datos.expedidos, B: datos.profesiones, C: datos.universidades };
+        var listas = { A: datos.expedidos, B: datos.profesiones, C: datos.universidades, D: SEXOS };
         columnas.forEach(function (c, i) {
             var rango = letra(i) + '3:' + letra(i) + hasta;
             if (c.lista && listas[c.lista].length) {
@@ -195,7 +197,7 @@
             ['1. Llene la hoja "Estudiantes" desde la fila 3: una fila por estudiante. No cambie los encabezados de la fila 2 ni borre las hojas ocultas.', 9],
             ['2. Columnas azul oscuro (con *): obligatorias. Azul claro: opcionales. Doradas: notas de cada módulo (de 0 a 100; vacío = sin nota). Grises: pagos (opcionales). Verdes: trabajo de grado (opcional).', 9],
             ['3. Fechas en formato dd/mm/aaaa (por ejemplo 15/03/2024).', 9],
-            ['4. Expedido, Profesión y Universidad se eligen de la lista desplegable. Si falta una profesión o universidad, agréguela primero en el sistema y descargue la plantilla otra vez.', 9],
+            ['4. Expedido, Sexo, Profesión y Universidad se eligen de la lista desplegable. Si falta una profesión o universidad, agréguela primero en el sistema y descargue la plantilla otra vez.', 9],
             ['5. Si el C.I. ya está registrado, se usa ese estudiante y NO se cambian sus datos (el apellido debe coincidir). Las notas o el trabajo de grado que ya tenga en el sistema tampoco se reemplazan.', 9],
             ['6. La inscripción se registra como CARGA HISTÓRICA (sin órdenes de pago), para poder emitir los certificados.', 9],
             ['   PAGOS (columnas grises): llénelos para que el saldo y los reportes de costos salgan correctos. "Total a pagar del programa": lo que el estudiante debía pagar con su descuento (vacío = costo del programa, ' + Number(programa.Costo || 0).toFixed(2) + ' Bs.). Por cada cuota pagada: monto en Bs., fecha de pago (vacía = fecha de inscripción) y N° de voucher (opcional; si lo escribe, no puede estar usado en el sistema). Las cuotas no pueden sumar más que el total; lo que falte queda como saldo. Sin pagos, el estudiante figura con saldo igual al costo del programa.', 9],
@@ -211,13 +213,14 @@
         var hojaInstrucciones = hojaXml(filasInstr, { cols: '<col min="1" max="1" width="130" customWidth="1"/>' });
 
         // Hoja Listas (oculta)
-        var maxLista = Math.max(datos.expedidos.length, datos.profesiones.length, datos.universidades.length);
-        var filasListas = '<row r="1">' + celdaTexto('A1', 'Expedido') + celdaTexto('B1', 'Profesión') + celdaTexto('C1', 'Universidad') + '</row>';
+        var maxLista = Math.max(datos.expedidos.length, datos.profesiones.length, datos.universidades.length, SEXOS.length);
+        var filasListas = '<row r="1">' + celdaTexto('A1', 'Expedido') + celdaTexto('B1', 'Profesión') + celdaTexto('C1', 'Universidad') + celdaTexto('D1', 'Sexo') + '</row>';
         for (var i = 0; i < maxLista; i++) {
             filasListas += '<row r="' + (i + 2) + '">' +
                 (datos.expedidos[i] ? celdaTexto('A' + (i + 2), datos.expedidos[i]) : '') +
                 (datos.profesiones[i] ? celdaTexto('B' + (i + 2), datos.profesiones[i]) : '') +
-                (datos.universidades[i] ? celdaTexto('C' + (i + 2), datos.universidades[i]) : '') + '</row>';
+                (datos.universidades[i] ? celdaTexto('C' + (i + 2), datos.universidades[i]) : '') +
+                (SEXOS[i] ? celdaTexto('D' + (i + 2), SEXOS[i]) : '') + '</row>';
         }
         var hojaListas = hojaXml(filasListas);
 

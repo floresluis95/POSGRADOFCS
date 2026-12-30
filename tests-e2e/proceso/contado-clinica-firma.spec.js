@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import {
   valor, unico, ingresar, ajax, registrarEstudiante, preregistrar, ordenPendiente, validarVoucherMatricula,
-  estudianteInscrito, generarOrdenCuota, IMAGEN_VOUCHER, PROGRAMA_ID,
+  estudianteInscrito, generarOrdenCuota, IMAGEN_VOUCHER, PROGRAMA_ID, irAMatriculados,
 } from './ayudantes-proceso.js';
 
 // Plan al Contado sin matrícula (una sola orden por el programa completo), edición del
@@ -125,6 +125,7 @@ test.describe('Plan al Contado sin matrícula', () => {
     await expect(page.locator(`#programa option[value="${PROGRAMA_ID}"]`)).toBeAttached();
     await page.evaluate((id) => jQuery('#programa').val(String(id)).trigger('change'), PROGRAMA_ID);
     await expect(page.locator('#cuentaPago')).toContainText('2596');
+    await page.evaluate(() => jQuery('#modalPasoPago').modal('show')); // el plan de pago se llena en una ventana
     // Al contado: matrícula 2000 + programa 18000 = base 20000; 10 % = − 2000; total 18000
     await page.evaluate(() => {
       jQuery('#tipoPagoCodigo').val('CONTADO').trigger('change');
@@ -209,7 +210,7 @@ test.describe('Orden de cuota sin responsable de la firma', () => {
   test('avisa y permite elegir el responsable o generar de todas formas', async ({ page }) => {
     const inscrito = await estudianteInscrito(page);
     page.context().on('page', (nueva) => nueva.close().catch(() => {}));
-    await page.goto('matriculados');
+    await irAMatriculados(page, inscrito.idInscripcion);
     await page.evaluate(() => localStorage.removeItem('opUltimaFirma'));
     await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
     const modal = page.locator('#modalInscribirModulo');

@@ -22,6 +22,7 @@ test('el ADM cambia el rol de un auxiliar a secretaría y su sesión se renueva'
     const adm = await (await browser.newContext()).newPage();
     await ingresar(adm, 'adm');
     await adm.goto('usuario');
+    await adm.locator('#buscadorTablaUsuarios').fill('prueba_aux'); // la tabla está paginada
     await adm.locator(`.btnEditarUsuario[IdUsuario="${idUsuario('prueba_aux')}"]`).click();
     await expect(adm.locator('#UECargo')).toHaveValue('AUX');
     await expect(adm.locator('#UECargo')).toBeEnabled();
@@ -40,6 +41,7 @@ test('el ADM cambia el rol de un auxiliar a secretaría y su sesión se renueva'
 
     // El ADM no puede cambiar su propio rol: el campo está deshabilitado y el servidor lo rechaza
     await adm.goto('usuario');
+    await adm.locator('#buscadorTablaUsuarios').fill('prueba_adm');
     await adm.locator(`.btnEditarUsuario[IdUsuario="${idUsuario('prueba_adm')}"]`).click();
     await expect(adm.locator('#UECargo')).toBeDisabled();
     await adm.request.post('usuario', { form: {

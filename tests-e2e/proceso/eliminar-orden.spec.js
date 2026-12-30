@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, ingresar, ajax, estudianteInscrito, generarOrdenCuota, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { valor, ingresar, ajax, estudianteInscrito, generarOrdenCuota, PROGRAMA_ID, irAMatriculados } from './ayudantes-proceso.js';
 
 // Eliminar (DELETE real) una orden de cuota o clínica que aún no se validó. Solo ADM:
 // botón "Eliminar" en Órdenes de pago y en Matriculados (Gestión de Pagos).
@@ -42,7 +42,7 @@ test('Matriculados: Eliminar en cuotas y en clínicas', async ({ page }) => {
   const idCuota = ultimaCuota(inscrito.idInscripcion);
   const idClinica = await ordenClinica(page, inscrito);
 
-  await page.goto('matriculados');
+  await irAMatriculados(page, inscrito.idInscripcion);
   await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
   const modal = page.locator('#modalInscribirModulo');
 

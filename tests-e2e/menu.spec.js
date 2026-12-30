@@ -47,8 +47,8 @@ for (const rol of ['adm', 'sec', 'aux', 'doc', 'est']) {
 // Secciones del menú por prioridad de uso: primero Matriculación, PERSONAL y CONFIGURACIÓN al final
 // (el menú del personal sale de una sola lista en sidebar.php)
 const ORDEN_SECCIONES = {
-  adm: ['MATRICULACIÓN', 'PAGOS', 'CALIFICACIONES', 'CERTIFICADOS', 'REPORTES', 'PROGRAMAS DE POSGRADO', 'AGENDA', 'PERSONAL', 'CONFIGURACIÓN'],
-  sec: ['MATRICULACIÓN', 'PAGOS', 'CALIFICACIONES', 'REPORTES', 'PROGRAMAS DE POSGRADO', 'AGENDA', 'PERSONAL'],
+  adm: ['MATRICULACIÓN', 'PAGOS', 'PROGRAMAS DE POSGRADO', 'CALIFICACIONES', 'CERTIFICADOS', 'REPORTES', 'AGENDA', 'PERSONAL', 'CONFIGURACIÓN'],
+  sec: ['MATRICULACIÓN', 'PAGOS', 'PROGRAMAS DE POSGRADO', 'CALIFICACIONES', 'REPORTES', 'AGENDA', 'PERSONAL'],
   aux: ['MATRICULACIÓN', 'PAGOS', 'CALIFICACIONES', 'REPORTES', 'AGENDA', 'PERSONAL'],
 };
 for (const [rol, orden] of Object.entries(ORDEN_SECCIONES)) {

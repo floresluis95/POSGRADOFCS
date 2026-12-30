@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, ingresar, estudianteInscrito, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { valor, ingresar, estudianteInscrito, PROGRAMA_ID, abrirNuevoCertificado } from './ayudantes-proceso.js';
 
 // Registro de documentos: cada certificado guarda los datos con que se generó, se
 // puede reimprimir (y corregir) desde ahí, y se marca cuando vuelve aprobado por el
@@ -68,6 +68,7 @@ test('el Certificado de Revisión se genera desde su pantalla y queda en Registr
   await expect(page.locator('#cert-elegido')).toContainText(ci, { timeout: 15_000 });
   await expect(page.locator('#select-inscripcion option:checked')).toHaveAttribute('data-nombre', nombreCertificado);
   await expect(page.locator('#dato-curso')).toContainText(' EN ');
+  await abrirNuevoCertificado(page, '#card-revision');
   await page.locator('#input-tratamiento').selectOption('el señor');
   await page.locator('#input-fecha').fill('2026-09-15');
   // "Revisar y generar" muestra los datos y la vista previa; se emite con "Generar e imprimir"

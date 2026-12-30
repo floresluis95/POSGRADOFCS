@@ -1,7 +1,7 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
 import { inflateSync } from 'node:zlib';
-import { sql, valor, ingresar, ajax, estudianteInscrito, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { sql, valor, ingresar, ajax, estudianteInscrito, PROGRAMA_ID, irAMatriculados } from './ayudantes-proceso.js';
 
 // Abandono marcado en Matriculados desde un módulo: el estudiante sigue en las planillas
 // de los módulos anteriores (y donde ya tiene nota) y sale de las siguientes. En la
@@ -102,7 +102,7 @@ test('Matriculados: la ventana de abandono pide el módulo (sugiere el primero s
   const [m1, m2] = sql(`SELECT Idmodulo FROM modulos WHERE ProgramaId = ${PROGRAMA_ID} AND estadomodulo != 'INACTIVO' ORDER BY Idmodulo LIMIT 2`).map((f) => f[0]);
   sql(`INSERT INTO calificacion (EstudianteID, ProgramaId, Idmodulo, Nota, estado, FechaRegistro) VALUES (${estudianteID}, ${PROGRAMA_ID}, ${m1}, 90, 'REGISTRADO', CURDATE())`);
 
-  await page.goto('matriculados');
+  await irAMatriculados(page, idInscripcion);
   const boton = page.locator(`.btn-marcar-abandono[data-idinscripcion="${idInscripcion}"]`);
   await expect(boton).toHaveCount(1, { timeout: 15_000 });
   await boton.evaluate((el) => /** @type {HTMLElement} */ (el).click()); // está dentro del menú desplegable

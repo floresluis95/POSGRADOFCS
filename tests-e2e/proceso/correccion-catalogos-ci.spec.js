@@ -80,7 +80,7 @@ test.describe('Correcciones del ADM', () => {
     const nuevo = unico();
 
     await page.goto('estudiantes');
-    await page.locator('input[type="search"]').first().fill(ci);
+    await page.locator('#buscadorTablaEstudiantes').fill(ci);
     await page.locator(`.btnEditarEstudiante[data-estudiante-id="${estudianteID}"]`).click();
     await expect(page.locator('#inputCiEditar')).toHaveValue(ci);
     await page.locator('#ModalEditarEstudiante .btnCorregirCi').click();

@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { sql, valor, ingresar, estudianteInscrito, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { sql, valor, ingresar, estudianteInscrito, PROGRAMA_ID, abrirNuevoCertificado } from './ayudantes-proceso.js';
 
 // "Documento completo (demostración)" del Historial Académico y del Certificado de
 // Aprobación: el certificado entero en hoja oficio, sin voucher ni monto, y sin dejar
@@ -15,7 +15,7 @@ async function elegir(page, ruta, estudianteID, visible) {
   const ci = String(valor(`SELECT Ci FROM estudiante WHERE EstudianteID = ${estudianteID}`));
   await page.goto(ruta);
   await page.locator('#cert-termino').fill(ci);
-  await expect(page.locator(visible)).toBeVisible({ timeout: 15_000 });
+  await abrirNuevoCertificado(page, visible);
 }
 
 /**

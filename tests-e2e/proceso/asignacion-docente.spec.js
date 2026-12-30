@@ -25,11 +25,12 @@ test('filtros, resumen y asignación de un docente', async ({ page }) => {
   await expect(page.locator('#stat-total')).toHaveText('0');
   await page.locator('#filtro-buscar').fill('');
 
-  // Solo con docente: el resumen cuadra
+  // Solo con docente: se ocultan las demás filas; las tarjetas siguen contando con y sin docente
   await page.evaluate(() => jQuery('#filtro-estado').val('asignado').trigger('change'));
   const con = await filas.count();
   await expect(page.locator('#stat-con')).toHaveText(String(con));
-  await expect(page.locator('#stat-sin')).toHaveText('0');
+  expect(con).toBeLessThanOrEqual(total);
+  await expect(page.locator('#stat-sin')).toHaveText(String(total - con));
   await page.evaluate(() => jQuery('#filtro-estado').val('').trigger('change'));
 
   // Cambiar: la ventana abre con el docente actual elegido; se guarda otro
@@ -38,7 +39,7 @@ test('filtros, resumen y asignación de un docente', async ({ page }) => {
   const actual = String(await boton.getAttribute('data-docente-id'));
   await boton.click();
   await expect(page.locator('#modalAsignarDocente')).toBeVisible();
-  await expect(page.locator('#modalAsignarDocenteTitulo')).toHaveText('Cambiar docente');
+  await expect(page.locator('#modalAsignarDocenteTitulo')).toHaveText('Cambiar docente del módulo');
   await expect(page.locator('#select-docente')).toHaveValue(actual);
   const otro = String(valor(`SELECT DocenteID FROM docente WHERE Estado = 1 AND DocenteID <> ${actual} ORDER BY DocenteID LIMIT 1`));
   await page.locator('#select-docente').selectOption(otro);

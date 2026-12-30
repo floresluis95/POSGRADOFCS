@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { sql, valor, unico, ingresar, ajax, estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { sql, valor, unico, ingresar, ajax, estudianteInscrito, IMAGEN_VOUCHER, PROGRAMA_ID, usarFotoSinRecortar } from './ayudantes-proceso.js';
 
 // Requisitos que se cobran con orden de pago (migración 50): al crear un requisito se
 // pregunta si se cobra; si sí, queda ligado a un "otro certificado" de Costos de
@@ -127,7 +127,7 @@ test('desde el checklist: generar la orden, pagarla y el requisito queda entrega
   const voucher = unico() + '-09';
   await modal.locator('#ceNumeroVoucher_largo').fill(voucher);
   await modal.locator('#ceFotoVoucher').setInputFiles(IMAGEN_VOUCHER);
-  await page.locator('#capturaRecorteSinCambios').click();
+  await usarFotoSinRecortar(page);
   await expect(page.locator('#modalCapturaRecorte')).toBeHidden();
   await modal.locator('#ceBtnGuardarPago').click();
   await page.locator('.swal2-popup.vc-confirmar .swal2-confirm').click();

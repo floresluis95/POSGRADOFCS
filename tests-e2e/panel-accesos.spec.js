@@ -11,8 +11,8 @@ const PAGINA_404 = (page) => page.getByText('PAGINA NO ENCONTRADA');
 
 // Grupos que se esperan por rol ('' = sin títulos de grupo)
 const GRUPOS = {
-  adm: ['Matrícula y pagos', 'Calificaciones', 'Certificados', 'Reportes y agenda'],
-  sec: ['Matrícula y pagos', 'Calificaciones', 'Reportes y agenda'],
+  adm: ['Matrícula y pagos', 'Programas y módulos', 'Calificaciones', 'Certificados', 'Reportes y agenda'],
+  sec: ['Matrícula y pagos', 'Programas y módulos', 'Calificaciones', 'Reportes y agenda'],
   aux: ['Matrícula y pagos', 'Calificaciones', 'Reportes y agenda'],
   doc: [],
   est: [],

@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, sql, unico, ingresar, ajax, estudianteInscrito, pagarCuota, IMAGEN_VOUCHER } from './ayudantes-proceso.js';
+import { valor, sql, unico, ingresar, ajax, estudianteInscrito, pagarCuota, IMAGEN_VOUCHER, irAMatriculados, cuotasDelPlan } from './ayudantes-proceso.js';
 
 // El estudiante genera la orden de su siguiente cuota (Mis órdenes de pago). La orden
 // queda marcada como suya y al imprimirla lleva la firma del coordinador y el sello
@@ -39,7 +39,8 @@ test('el estudiante genera su cuota y la orden sale con firma y sello', async ({
   await page.locator('.input-imagen-firma[data-clave="SELLO"]').setInputFiles(IMAGEN_VOUCHER);
   await expect(page.locator('#vista_SELLO img')).toBeVisible({ timeout: 15_000 });
 
-  const inscrito = await estudianteInscrito(page); // Plan Regular de 10 cuotas
+  const inscrito = await estudianteInscrito(page); // Plan Regular
+  const n = cuotasDelPlan(inscrito.idInscripcion);
   const usuario = crearUsuarioEstudiante(inscrito.estudianteID);
   const cuotaPlan = Number(valor(`SELECT MontoCuota FROM pagoprograma WHERE idInscripcion = ${inscrito.idInscripcion}`));
 
@@ -47,7 +48,7 @@ test('el estudiante genera su cuota y la orden sale con firma y sello', async ({
   await ingresarComo(est, usuario);
   await est.goto('misordenespago');
   const recuadro = est.locator('#lista_generar_cuota .mop-pp');
-  await expect(recuadro).toContainText('Cuota 1 de 10', { timeout: 15_000 });
+  await expect(recuadro).toContainText(`Cuota 1 de ${n}`, { timeout: 15_000 });
   await recuadro.locator('.btn-generar-cuota').click();
   await expect(est.locator('.swal2-popup')).toContainText('Tesoro Universitario');
   await est.locator('.swal2-confirm').click();
@@ -81,7 +82,8 @@ test('el estudiante genera su cuota y la orden sale con firma y sello', async ({
 test('paga dos cuotas por adelantado: una orden por cuota, con su N° y numeradas', async ({ page, browser }) => {
   test.setTimeout(90_000);
   await ingresar(page, 'adm');
-  const inscrito = await estudianteInscrito(page); // Plan Regular de 10 cuotas
+  const inscrito = await estudianteInscrito(page); // Plan Regular
+  const n = cuotasDelPlan(inscrito.idInscripcion);
   const usuario = crearUsuarioEstudiante(inscrito.estudianteID);
 
   const est = await browser.newPage();
@@ -91,10 +93,10 @@ test('paga dos cuotas por adelantado: una orden por cuota, con su N° y numerada
   // Antes de confirmar se ve cada cuota y el total; cambia con la cantidad elegida
   const detalle = est.locator('#detalle_cuotas');
   await expect(detalle.locator('tr')).toHaveCount(2); // 1 cuota + total
-  await expect(detalle).toContainText('Cuota 1 de 10');
+  await expect(detalle).toContainText(`Cuota 1 de ${n}`);
   await est.locator('#cantidad_cuotas').selectOption('2');
   await expect(detalle.locator('tr')).toHaveCount(3);
-  await expect(detalle).toContainText('Cuota 2 de 10');
+  await expect(detalle).toContainText(`Cuota 2 de ${n}`);
   await expect(detalle.locator('.mop-detalle-total')).toContainText('2 órdenes');
   const cuotaPlan = Number(valor(`SELECT MontoCuota FROM pagoprograma WHERE idInscripcion = ${inscrito.idInscripcion}`));
   const totalEsperado = (cuotaPlan * 2).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -109,10 +111,10 @@ test('paga dos cuotas por adelantado: una orden por cuota, con su N° y numerada
   expect(valor(`SELECT COUNT(DISTINCT opm.IdModulo) FROM ordenpagomodulo opm INNER JOIN ordenpago op ON op.IdOrdenPago = opm.IdOrdenPago
                 WHERE op.idinscripcion = ${inscrito.idInscripcion}`)).toBe('2');
 
-  // En la tabla: "Cuota N de 10"; la última generada arriba con el N° correlativo más alto
+  // En la tabla: "Cuota N de (total del plan)"; la última generada arriba con el N° correlativo más alto
   const filas = est.locator('#tabla_ordenes_pago tbody tr');
-  await expect(filas.first().locator('td[data-label="Concepto"]')).toHaveText('Cuota 2 de 10', { timeout: 15_000 });
-  await expect(filas.nth(1).locator('td[data-label="Concepto"]')).toHaveText('Cuota 1 de 10');
+  await expect(filas.first().locator('td[data-label="Concepto"]')).toHaveText(`Cuota 2 de ${n}`, { timeout: 15_000 });
+  await expect(filas.nth(1).locator('td[data-label="Concepto"]')).toHaveText(`Cuota 1 de ${n}`);
   const total = await filas.count();
   await expect(filas.first().locator('td[data-label="N°"]')).toHaveText(String(total));
   await expect(filas.nth(1).locator('td[data-label="N°"]')).toHaveText(String(total - 1));
@@ -131,9 +133,12 @@ test('paga dos cuotas por adelantado: una orden por cuota, con su N° y numerada
   const sinValidar = est.locator('#tbody_sin_validar tr');
   await expect(sinValidar).toHaveCount(2, { timeout: 15_000 });
   await expect(est.locator('#tabla_sin_validar td[data-label="N°"]')).toHaveCount(0);
-  await expect(sinValidar.first().locator('td[data-label="Concepto"] .hp-cuota')).toHaveText('Cuota 2 de 10');
-  await expect(sinValidar.first().locator('td[data-label="Estado"]')).toHaveText('Pendiente de pago');
-  await expect(sinValidar.nth(1).locator('td[data-label="Concepto"]')).toHaveText('Cuota 1 de 10');
+  await expect(sinValidar.first().locator('td[data-label="Concepto"] .hp-cuota')).toHaveText(`Cuota 2 de ${n}`);
+  // La fecha límite sale del calendario del plan (fechas de los módulos): si ya pasó, figura "Vencida"
+  const vencida = valor(`SELECT DATE(FechaVencimiento) < CURDATE() FROM ordenpago WHERE idinscripcion = ${inscrito.idInscripcion}
+                         AND Observaciones = 'CUOTA PROGRAMA' ORDER BY IdOrdenPago DESC LIMIT 1`);
+  await expect(sinValidar.first().locator('td[data-label="Estado"]')).toHaveText(vencida === '1' ? 'Vencida' : 'Pendiente de pago');
+  await expect(sinValidar.nth(1).locator('td[data-label="Concepto"]')).toHaveText(`Cuota 1 de ${n}`);
   await est.close();
 
   // Personal (validar voucher): primero la cuota 1 con su módulo; la 2 queda para después
@@ -145,11 +150,11 @@ test('paga dos cuotas por adelantado: una orden por cuota, con su N° y numerada
   expect(pendiente.orden.NumeroCuota).toBe(1);
   expect(pendiente.siguientes.map((s) => s.NumeroCuota)).toEqual([2]);
 
-  await page.goto('matriculados');
+  await irAMatriculados(page, inscrito.idInscripcion);
   await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
   const modal = page.locator('#modalInscribirModulo');
   await modal.locator('#tab-pago-modulos-link').click();
-  await expect(modal.locator('.vc-orden-titulo')).toContainText('Cuota 1 de 10', { timeout: 15_000 });
+  await expect(modal.locator('.vc-orden-titulo')).toContainText(`Cuota 1 de ${n}`, { timeout: 15_000 });
   await expect(modal.locator('.vc-orden-meta')).toContainText(String(moduloDe(ordenesCuota[0])));
   await expect(modal.locator('.vc-orden-despues')).toContainText('Cuota 2');
 

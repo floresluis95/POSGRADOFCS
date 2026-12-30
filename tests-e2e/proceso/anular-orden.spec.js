@@ -1,6 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { valor, ingresar, ajax, estudianteInscrito, generarOrdenCuota, PROGRAMA_ID } from './ayudantes-proceso.js';
+import { valor, ingresar, ajax, estudianteInscrito, generarOrdenCuota, PROGRAMA_ID, irAMatriculados } from './ayudantes-proceso.js';
 
 // Anular una orden pendiente desde Matriculados (Gestión de Pagos): se pide el motivo, que
 // queda guardado con quién y cuándo, y se ve en Órdenes de pago. Pre-Registro sigue
@@ -20,7 +20,7 @@ test('cuota: la caja pide el motivo, anula y el motivo se ve en Órdenes de pago
   const idOrden = ultimaCuota(inscrito.idInscripcion);
   page.context().on('page', (nueva) => nueva.close().catch(() => {}));
 
-  await page.goto('matriculados');
+  await irAMatriculados(page, inscrito.idInscripcion);
   await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
   const modal = page.locator('#modalInscribirModulo');
   const boton = modal.locator('#btnAnularOrdenCuota');
@@ -82,7 +82,7 @@ test('clínica: la misma caja con motivo', async ({ page }) => {
   expect(orden.success, orden.mensaje).toBe(true);
   const idOrden = valor(`SELECT MAX(IdOrdenPago) FROM ordenpago WHERE idinscripcion = ${inscrito.idInscripcion} AND Estado = 'PENDIENTE' AND Observaciones <> 'CUOTA PROGRAMA'`);
 
-  await page.goto('matriculados');
+  await irAMatriculados(page, inscrito.idInscripcion);
   await page.evaluate((id) => jQuery(`.btn-gestionar-pagos[data-idinscripcion="${id}"]`).first().trigger('click'), inscrito.idInscripcion);
   const modal = page.locator('#modalInscribirModulo');
   await modal.locator('#tab-clinica-link').click();
