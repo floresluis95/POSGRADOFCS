@@ -120,8 +120,24 @@ test('reporte final de gestión: se puede sacar por sexo', async ({ page }) => {
   await page.goto('reportes');
   await page.locator('.rp-tab[data-panel="rp-programas"]').click();
   const tarjeta = page.locator('#rp-programas .rp-card').filter({ hasText: 'Reporte final de gestión' });
-  await expect(tarjeta.locator('#sexo_gestion option')).toHaveText(['Todos', 'Masculino', 'Femenino']);
   await expect(tarjeta.locator('input[value="sexo"]')).toBeChecked();
+  // Sin marcar la casilla salen todos (no se envía el sexo); al marcarla recién se elige cuál
+  const enviado = () => tarjeta.locator('form').evaluate((f) => new FormData(/** @type {HTMLFormElement} */ (f)).get('sexo'));
+  const valido = () => tarjeta.locator('form').evaluate((f) => /** @type {HTMLFormElement} */ (f).checkValidity());
+  const casilla = tarjeta.getByLabel('Sacar solo de un sexo');
+  await expect(casilla).not.toBeChecked();
+  await expect(tarjeta.getByLabel('Femenino')).toBeHidden();
+  expect(await enviado()).toBeNull();
+  await casilla.check();
+  await expect(tarjeta.getByLabel('Masculino')).toBeVisible();
+  expect(await valido()).toBe(false); // falta elegir cuál
+  await tarjeta.getByLabel('Femenino').check();
+  expect(await enviado()).toBe('F');
+  expect(await valido()).toBe(true);
+  if (process.env.CAPTURA) await tarjeta.screenshot({ path: process.env.CAPTURA });
+  await casilla.uncheck();
+  await expect(tarjeta.getByLabel('Femenino')).toBeHidden();
+  expect(await enviado()).toBeNull();
   for (const sexo of ['', 'M', 'F', 'X']) {
     await esPdf(page, { tipo_reporte: 'gestion', programa_id: String(PROGRAMA_ID), sexo });
   }

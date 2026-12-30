@@ -166,6 +166,9 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
 .rp-campo .form-control { height: 34px; padding: 4px 10px; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 6px; }
 .rp-campo .form-control:focus { border-color: var(--rp-primario); box-shadow: 0 0 0 2px rgba(30, 60, 114, .15); }
 .rp-check { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 10px; cursor: pointer; }
+.rp-sexo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: -4px 0 10px 20px; font-size: 13px; }
+.rp-sexo[hidden] { display: none; }
+.rp-sexo .rp-check { margin-bottom: 0; }
 .rp-secciones { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 .rp-secciones .rp-check { margin-bottom: 6px; font-size: 12.5px; }
 .rp-secciones .rp-check:last-child { grid-column: 1 / -1; font-weight: 600; }
@@ -335,11 +338,14 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
         <div class="rp-grid">
           <?php
           // Reporte final de gestión: todo el programa en un solo PDF (se eligen las secciones)
-          $seccionesGestion = ['sexo' => 'Estudiantes por sexo', 'modulos' => 'Módulos y docentes', 'notas' => 'Calificaciones', 'pagos' => 'Pagos',
+          $seccionesGestion = ['sexo' => 'Cuadro de cantidad por sexo', 'modulos' => 'Módulos y docentes', 'notas' => 'Calificaciones', 'pagos' => 'Pagos',
               'tesis' => 'Trabajos de grado y tribunales', 'certificados' => 'Certificados generados', 'observaciones' => 'Observaciones',
               'fichas' => 'Detalle por estudiante (una hoja por estudiante)'];
-          $filtroSexo = '<div class="rp-campos"><div class="rp-campo"><label for="sexo_gestion">Sexo</label><select name="sexo" id="sexo_gestion" class="form-control">'
-              . '<option value="">Todos</option><option value="M">Masculino</option><option value="F">Femenino</option></select></div></div>';
+          // Sin marcar salen todos; al marcar se elige el sexo (las opciones van desactivadas mientras tanto y no se envían)
+          $filtroSexo = '<label class="rp-check"><input type="checkbox" id="gestionPorSexo"> Sacar solo de un sexo</label>'
+              . '<div class="rp-sexo" id="gestionSexo" hidden><span>¿Cuál?</span>'
+              . '<label class="rp-check"><input type="radio" name="sexo" value="M" required disabled> Masculino</label>'
+              . '<label class="rp-check"><input type="radio" name="sexo" value="F" required disabled> Femenino</label></div>';
           $casillasGestion = '<div class="rp-secciones">';
           foreach ($seccionesGestion as $clave => $texto) {
               $casillasGestion .= '<label class="rp-check"><input type="checkbox" name="secciones[]" value="' . $clave . '" checked> ' . $texto . '</label>';
@@ -988,6 +994,18 @@ document.addEventListener('DOMContentLoaded', function() {
     function enfocar($campo) {
         if ($campo.hasClass('select2-hidden-accessible')) $campo.select2('open'); else $campo.trigger('focus');
     }
+
+    // Reporte final de gestión: el sexo se elige solo si se marca la casilla (sin marcar, salen todos).
+    // Con un solo sexo el cuadro de cantidad por sexo no sale: su casilla se apaga.
+    function gestionPorSexo() {
+        const marcado = $('#gestionPorSexo').prop('checked') === true;
+        $('#gestionSexo').prop('hidden', !marcado).find('input').prop('disabled', !marcado);
+        $('#gestionPorSexo').closest('form').find('input[name="secciones[]"][value="sexo"]').prop('disabled', marcado)
+            .closest('label').toggleClass('rp-apagado', marcado);
+    }
+    $('#gestionPorSexo').on('change', gestionPorSexo);
+    $(window).on('pageshow', gestionPorSexo); // al volver, el navegador puede dejar la casilla marcada
+    gestionPorSexo();
 
     $(document).on('submit', '.rp-form', function(e) {
         const form = this;
