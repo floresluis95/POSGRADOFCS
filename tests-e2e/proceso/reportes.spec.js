@@ -133,6 +133,8 @@ test('planilla de matriculados: descarga un Excel con los pagos y notas del prog
   const voucher = unico() + '-03';
   await pagarCuota(page, inscrito.idInscripcion, '1234', voucher);
   sql(`UPDATE estudiante SET Sexo = 'F' WHERE EstudianteID = ${inscrito.estudianteID}`);
+  sql(`INSERT INTO trabajogrado (EstudianteID, ProgramaID, TituloTrabajo, FechaEntrega, FechaAprobacion)
+    VALUES (${inscrito.estudianteID}, ${PROGRAMA_ID}, 'TRABAJO DE PRUEBA', '2019-03-04', '2019-05-06')`);
   const clinica = await ajax(page, 'pagoclinica.ajax.php', {
     accion: 'registrarOrden', estudianteID: String(inscrito.estudianteID), idinscripcion: String(inscrito.idInscripcion),
     programaID: String(PROGRAMA_ID), montoTotal: '376', firma: 'FIRMANTE DE PRUEBA',
@@ -165,6 +167,9 @@ test('planilla de matriculados: descarga un Excel con los pagos y notas del prog
   expect(hoja).toContain('<v>376</v>');
   expect(hoja).toContain(voucherClinica);
   expect(hoja).toContain('<sheet name="RESUMEN"');
+  // "Fecha de defensa" = entrega del informe final (04/03/2019), no la aprobación (06/05/2019)
+  expect(hoja).toContain('<v>43528</v>');
+  expect(hoja).not.toContain('<v>43591</v>');
 
   // Un programa sin cuenta ni pagos de clínicas no lleva esas columnas
   const sinClinica = valor(`SELECT p.ProgramaID FROM programa p

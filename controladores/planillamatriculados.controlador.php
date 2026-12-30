@@ -293,10 +293,9 @@ class PlanillaMatriculadosControladores
             foreach (['HISTORIAL_ACADEMICO', 'CALIFICACIONES', 'APROBACION_MONOGRAFIA', 'MEDIO_MAGNETICO'] as $tipo) $dato($tipo, isset($emitidos[$tipo]) ? 'SI' : 'NO');
             $dato('tramite', $tramite > 0 ? $tramite : null, $bs);
             $tesis = $e['Tesis'] ?: [];
-            $defensa = ($e['Defensa'] && !in_array(strtoupper((string) $e['Defensa']['Estado']), ['CANCELADO', 'CANCELADA', 'ANULADO', 'ANULADA', 'INACTIVO'], true))
-                ? $e['Defensa']['FechaDefensa'] : ($tesis['FechaAprobacion'] ?? null);
             $dato('titulo', self::Mayus($tesis['TituloTrabajo'] ?? ''), $chica);
-            $dato('defensa', LibroExcel::Serie($defensa), ['formato' => 'dd/mm/yyyy']);
+            // Fecha de defensa = "Entrega del informe final" del certificado de aprobación (pedido de Posgrado)
+            $dato('defensa', LibroExcel::Serie($tesis['FechaEntrega'] ?? null), ['formato' => 'dd/mm/yyyy']);
             $dato('calificacion', isset($tesis['CalificacionNumeral']) ? (float) $tesis['CalificacionNumeral'] : null, ['letra' => 11, 'negrita' => true]);
             $pendientes = array_filter($e['Observaciones'], function ($o) { return $o['Estado'] === 'PENDIENTE'; });
             $dato('obs', implode(' / ', array_map(function ($o) { return self::Texto($o['Detalle']); }, $pendientes)), $chica);
