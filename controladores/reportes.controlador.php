@@ -2387,6 +2387,22 @@ class ReportesControladores extends TCPDF
     // CUENTAS
     // ---------------------------------------------------------------------
 
+    // Resumen en vivo de la pantalla "Por cuenta": los mismos pagos que saldrán en el PDF
+    public static function ResumenPagos(array $f)
+    {
+        $res = ['pagos' => 0, 'total' => 0, 'conceptos' => []];
+        foreach (ReportesModelos::MovimientosPagados($f) as $m) {
+            $res['pagos']++;
+            $res['total'] += (float)$m['Monto'];
+            $c = $m['Concepto'];
+            $res['conceptos'][$c] = $res['conceptos'][$c] ?? ['pagos' => 0, 'monto' => 0];
+            $res['conceptos'][$c]['pagos']++;
+            $res['conceptos'][$c]['monto'] += (float)$m['Monto'];
+        }
+        $res['conceptos'] = (object)$res['conceptos'];
+        return $res;
+    }
+
     // Cada pago recibido, con su estudiante, voucher y cuenta
     public static function GenerarReporteMovimientos(array $f)
     {

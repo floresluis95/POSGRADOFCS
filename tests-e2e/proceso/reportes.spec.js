@@ -19,7 +19,7 @@ test('las categorías se cambian con las pestañas', async ({ page }) => {
   await expect(page.locator('#rp-cuentas')).toBeHidden();
   await page.locator('.rp-tab[data-panel="rp-cuentas"]').click();
   await expect(page.locator('#rp-cuentas')).toBeVisible();
-  await expect(page.locator('#rp-cuentas .rp-card')).toHaveCount(4);
+  await expect(page.locator('#rpCuentas input[name="tipo_reporte"]')).toHaveCount(4);
   await expect(page.locator('#rp-estudiantes')).toBeHidden();
 });
 
@@ -45,6 +45,60 @@ test('los reportes nuevos generan PDF con datos y sin datos', async ({ page }) =
   await esPdf(page, { tipo_reporte: 'ingresos_mes', programa_id: programa });
   await esPdf(page, { tipo_reporte: 'cuentas_programa', programa_id: programa });
   await esPdf(page, { tipo_reporte: 'cuentas_programa', fecha_desde: '1990-01-01', fecha_hasta: '1990-01-02' }); // sin pagos: igual muestra las cuentas
+});
+
+test('por cuenta: un solo cuadro con periodos, filtros según el reporte y resumen igual al PDF', async ({ page }) => {
+  await ingresar(page, 'adm');
+  const inscrito = await estudianteInscrito(page);
+  await page.goto('reportes');
+  await page.locator('.rp-tab[data-panel="rp-cuentas"]').click();
+  const form = page.locator('#rpCuentas');
+  const opcion = (tipo) => form.locator('.rp-opcion', { has: page.locator(`input[value="${tipo}"]`) });
+  const frase = page.locator('#rpCuFrase');
+  const cifras = page.locator('#rpCuCifras');
+
+  // Entra con "Este mes" y Recaudación: sin filtros de cuenta, y avisa de lo por cobrar
+  await expect(form.locator('.rp-chip.activo')).toHaveText('Este mes');
+  await expect(frase).toContainText('Recaudación por cuenta del 01/');
+  await expect(page.locator('#rpCuNota')).toContainText('por cobrar');
+  await expect(form.locator('#concepto_cuentas')).toBeHidden();
+  await expect(cifras).toContainText('Total recaudado', { timeout: 15_000 });
+
+  // Movimientos: aparecen cuenta y concepto; los montos son los de la base
+  await opcion('movimientos').click();
+  await expect(form.locator('#concepto_cuentas')).toBeVisible();
+  await form.locator('[data-periodo="todo"]').click();
+  await form.locator('#concepto_cuentas').selectOption('MATRICULA');
+  await page.evaluate((id) => jQuery('#programa_cuentas').val(id).trigger('change'), String(PROGRAMA_ID));
+  await expect(frase).toContainText('de todas las fechas');
+  await expect(frase).toContainText('solo matrícula');
+  const [n, monto] = String(valor(`SELECT CONCAT(COUNT(*), '|', SUM(montoPagado)) FROM estudianteprograma WHERE montoPagado > 0 AND ProgramaID = ${PROGRAMA_ID}`)).split('|');
+  const enBs = Number(monto).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  await expect(cifras.locator('.es-total')).toContainText(`${n} pagos`, { timeout: 15_000 });
+  await expect(cifras.locator('.es-total b')).toHaveText('Bs. ' + enBs);
+
+  // Se genera directo, con lo elegido y sin preguntar
+  const pedido = page.context().waitForEvent('request', (r) => r.method() === 'POST' && r.url().includes('reportes.ajax.php'));
+  await form.locator('button[type="submit"]').click();
+  const enviado = new URLSearchParams((await pedido).postData() ?? '');
+  expect(enviado.get('tipo_reporte')).toBe('movimientos');
+  expect(enviado.get('concepto')).toBe('MATRICULA');
+  expect(enviado.get('fecha_desde')).toBe('');
+
+  // Sin pagos: lo dice y no deja sacar un PDF vacío; Recaudación sí (muestra las cuentas)
+  await form.locator('[data-periodo="elegir"]').click();
+  await form.locator('#desde_cuentas').fill('1990-01-01');
+  await form.locator('#hasta_cuentas').fill('1990-01-31');
+  await expect(cifras).toContainText('No hay pagos', { timeout: 15_000 });
+  await expect(form.locator('button[type="submit"]')).toBeDisabled();
+  await opcion('recaudacion').click();
+  await expect(form.locator('button[type="submit"]')).toBeEnabled({ timeout: 15_000 });
+  await expect(frase).toContainText('del 01/01/1990 al 31/01/1990');
+
+  await page.locator('#rpCuLimpiar').click();
+  await expect(form.locator('.rp-chip.activo')).toHaveText('Este mes');
+  await expect(page.locator('#programa_cuentas')).toHaveValue('');
+  expect(inscrito.idInscripcion).toBeTruthy();
 });
 
 test('programas y fechas de módulos: tarjeta y PDF con y sin filtros', async ({ page }) => {

@@ -9,8 +9,8 @@ ExigirSesionAjax(['ADM', 'SEC']); // Solo Administración y Secretaría (igual q
 
 require_once '../controladores/reportes.controlador.php';
 
-// El contador en vivo de la pantalla llega por GET (solo lee): se trata igual que un POST
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && ($_GET['tipo_reporte'] ?? '') === 'contar_estudiantes') {
+// Los contadores en vivo de la pantalla llegan por GET (solo leen): se tratan igual que un POST
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && in_array($_GET['tipo_reporte'] ?? '', ['contar_estudiantes', 'contar_pagos'], true)) {
     $_POST = $_GET;
 }
 
@@ -67,6 +67,12 @@ if (isset($_POST['tipo_reporte'])) {
             // Contador en vivo de la pantalla (JSON): cuántos saldrán en la Lista general / Personalizado
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode(ReportesControladores::ContarEstudiantes($filtrosEstudiantes, !empty($_POST['solo_con_saldo'])));
+            break;
+
+        case 'contar_pagos':
+            // Resumen en vivo de "Por cuenta" (JSON): pagos y montos que saldrán en el PDF
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(ReportesControladores::ResumenPagos($filtrosCuenta));
             break;
 
         case 'estudiantes':

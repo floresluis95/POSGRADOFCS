@@ -213,7 +213,32 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
 .rp-pz-grupo legend { width: auto; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px;
     color: var(--rp-texto-2); padding: 0 4px; margin: 0; }
 .rp-pz-grupo .rp-check { margin-bottom: 4px; }
+/* Reportes por cuenta: opciones como preguntas y resumen de lo que saldrá */
+.rp-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.rp-opcion { margin: 0; cursor: pointer; display: flex; position: relative; }
+.rp-opcion input { position: absolute; opacity: 0; pointer-events: none; }
+.rp-opcion-caja { display: flex; gap: 10px; width: 100%; padding: 12px; border: 2px solid var(--rp-borde); border-radius: 8px; background: #fff; }
+.rp-opcion:hover .rp-opcion-caja { border-color: #0f6674; }
+.rp-opcion input:checked + .rp-opcion-caja { border-color: var(--rp-primario); background: var(--rp-primario-suave); }
+.rp-opcion input:checked + .rp-opcion-caja .rp-icono { background: var(--rp-primario); color: #fff; }
+.rp-opcion input:focus-visible + .rp-opcion-caja { outline: 2px solid var(--rp-primario); outline-offset: 2px; }
+.rp-opcion-texto { display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.4; color: var(--rp-texto); }
+.rp-opcion-texto strong { font-size: 13.5px; color: var(--rp-primario); }
+.rp-opcion-texto small { font-size: 11.5px; color: var(--rp-texto-2); margin-bottom: 4px; }
+.rp-opcion-texto em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--rp-texto-2); margin-top: auto; padding-top: 6px; }
+.rp-chip.activo { background: var(--rp-primario); border-color: var(--rp-primario); color: #fff; }
+.rp-cu-resumen { background: #f8fafc; border: 1px solid var(--rp-borde); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.rp-cu-resumen p { margin: 0; font-size: 13px; }
+.rp-cu-resumen .rp-ayuda { margin-top: 8px; }
+.rp-cu-resumen .rp-ayuda:empty { display: none; }
+.rp-cu-cifras { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 8px; min-height: 38px; align-items: center; font-size: 13px; }
+.rp-cu-cifra { display: flex; flex-direction: column; font-size: 11.5px; color: var(--rp-texto-2); }
+.rp-cu-cifra b { font-size: 14px; color: var(--rp-texto); }
+.rp-cu-cifra.es-total b { font-size: 18px; color: var(--rp-primario); }
+.rp-cu-cero { color: #b45309; font-weight: 600; }
+.rp-cu-limpiar { margin-left: 14px; }
 @media (max-width: 575px) {
+    .rp-cu-limpiar { display: block; margin: 10px auto 0; }
     .rp-grid { grid-template-columns: 1fr; }
     .rp-pz .rp-btn { width: 100%; }
     .rp-tab { padding: 8px 10px; }
@@ -385,28 +410,64 @@ function rpTarjeta($tipo, $icono, $titulo, $descripcion, $filtros = '', $contado
 
       <!-- POR CUENTA -->
       <section class="rp-panel" id="rp-cuentas" role="tabpanel">
-        <p class="rp-panel-desc">Lo que ingresó a cada cuenta bancaria. Las fechas son las de pago del voucher.</p>
-        <div class="rp-grid">
-          <?php
-          echo rpTarjeta('recaudacion', 'fa-money-check-alt', 'Recaudación por cuenta',
-              'Total recaudado y por cobrar en cada cuenta, con subtotales de matrícula, cuotas y clínica.',
-              rpFiltroSedePrograma('recaudacion', $sedesDisponibles, $programas)
-              . rpFiltroFechas('recaudacion', 'Las fechas filtran solo lo recaudado; lo por cobrar es lo pendiente a hoy.'));
-          echo rpTarjeta('cuentas_programa', 'fa-landmark', 'Cuentas del programa',
-              'Las cuentas de cada programa (matrícula, cuotas y clínica) con lo recaudado y por cobrar, y la lista de pagos que entró a cada una.',
-              rpFiltroSedePrograma('cuentas_programa', $sedesDisponibles, $programas)
-              . rpFiltroFechas('cuentas_programa', 'Las fechas filtran solo lo recaudado; lo por cobrar es lo pendiente a hoy.'));
-          echo rpTarjeta('movimientos', 'fa-exchange-alt', 'Movimientos por cuenta',
-              'Cada pago recibido, uno por uno: fecha, estudiante, programa, voucher y monto. Útil para conciliar con el extracto del banco.',
-              rpFiltroCuenta('movimientos', $cuentas)
-              . rpFiltroSedePrograma('movimientos', $sedesDisponibles, $programas)
-              . rpFiltroFechas('movimientos'));
-          echo rpTarjeta('ingresos_mes', 'fa-calendar-alt', 'Ingresos por mes',
-              'Lo recaudado mes a mes, separado en matrícula, cuotas y clínica, con el promedio mensual.',
-              rpFiltroCuenta('ingresos', $cuentas)
-              . rpFiltroSedePrograma('ingresos', $sedesDisponibles, $programas)
-              . rpFiltroFechas('ingresos'));
-          ?>
+        <p class="rp-panel-desc">Pagos de matrícula, cuotas y clínica que entraron a las cuentas bancarias. Responda los 3 pasos y pulse Generar PDF.</p>
+        <div class="rp-card rp-pz">
+          <form action="ajax/reportes.ajax.php" method="POST" target="_blank" class="rp-form" id="rpCuentas" data-sin-pregunta="1">
+
+            <div class="rp-pz-bloque">
+              <h5><span class="rp-paso">1</span> ¿Qué quiere saber?</h5>
+              <div class="rp-opciones" role="radiogroup" aria-label="Reporte de cuentas">
+                <?php
+                // tipo => [icono, pregunta, nombre del reporte, qué trae, cómo se lee]
+                $reportesCuenta = [
+                    'recaudacion' => ['fa-money-check-alt', '¿Cuánto entró a cada cuenta?', 'Recaudación por cuenta',
+                        'Lo recaudado y lo que falta cobrar en cada cuenta.', 'Una fila por cuenta'],
+                    'movimientos' => ['fa-exchange-alt', '¿Quién pagó, cuándo y con qué voucher?', 'Movimientos por cuenta',
+                        'Los pagos uno por uno. Sirve para comparar con el extracto del banco.', 'Una fila por pago'],
+                    'ingresos_mes' => ['fa-calendar-alt', '¿Cuánto entró cada mes?', 'Ingresos por mes',
+                        'El total de cada mes en matrícula, cuotas y clínica, con el promedio.', 'Una fila por mes'],
+                    'cuentas_programa' => ['fa-landmark', '¿Qué pasó en las cuentas de un programa?', 'Cuentas del programa',
+                        'El resumen de sus cuentas y, debajo, los pagos que entraron a cada una.', 'Una sección por programa'],
+                ];
+                foreach ($reportesCuenta as $tipo => $r) {
+                    echo '<label class="rp-opcion"><input type="radio" name="tipo_reporte" value="' . $tipo . '" data-nombre="' . $r[2] . '"' . ($tipo === 'recaudacion' ? ' checked' : '') . '>'
+                        . '<span class="rp-opcion-caja"><span class="rp-icono"><i class="fas ' . $r[0] . '"></i></span>'
+                        . '<span class="rp-opcion-texto"><strong>' . $r[1] . '</strong><small>' . $r[2] . '</small><span>' . $r[3] . '</span>'
+                        . '<em><i class="fas fa-list"></i> ' . $r[4] . '</em></span></span></label>';
+                }
+                ?>
+              </div>
+            </div>
+
+            <div class="rp-pz-bloque">
+              <h5><span class="rp-paso">2</span> ¿De qué fechas? <small>(fecha de pago del voucher; en matrícula, la de inscripción)</small></h5>
+              <div class="rp-pz-plantillas" id="rpCuPeriodos">
+                <button type="button" class="btn rp-chip" data-periodo="hoy">Hoy</button>
+                <button type="button" class="btn rp-chip" data-periodo="mes">Este mes</button>
+                <button type="button" class="btn rp-chip" data-periodo="mes_pasado">Mes pasado</button>
+                <button type="button" class="btn rp-chip" data-periodo="anio">Este año</button>
+                <button type="button" class="btn rp-chip" data-periodo="todo">Todas las fechas</button>
+                <button type="button" class="btn rp-chip" data-periodo="elegir"><i class="fas fa-calendar-day"></i> Elegir fechas…</button>
+              </div>
+              <div id="rpCuFechas" hidden><?php echo rpFiltroFechas('cuentas'); ?></div>
+            </div>
+
+            <div class="rp-pz-bloque">
+              <h5><span class="rp-paso">3</span> ¿De qué programa<span class="rp-cu-solo"> o cuenta</span>? <small>(opcional: vacío = todos)</small></h5>
+              <?php echo rpFiltroSedePrograma('cuentas', $sedesDisponibles, $programas); ?>
+              <div class="rp-cu-solo"><?php echo rpFiltroCuenta('cuentas', $cuentas); ?></div>
+            </div>
+
+            <div class="rp-card-pie">
+              <div class="rp-cu-resumen">
+                <p id="rpCuFrase"></p>
+                <div id="rpCuCifras" class="rp-cu-cifras" aria-live="polite"></div>
+                <p class="rp-ayuda" id="rpCuNota"></p>
+              </div>
+              <button type="submit" class="btn rp-btn"><i class="fas fa-file-pdf"></i> Generar PDF</button>
+              <button type="button" class="rp-enlace rp-cu-limpiar" id="rpCuLimpiar"><i class="fas fa-undo-alt"></i> Empezar de nuevo</button>
+            </div>
+          </form>
         </div>
       </section>
 
@@ -806,6 +867,110 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
+// Reportes por cuenta: periodos rápidos, filtros que aplican a cada reporte y resumen en
+// vivo (en palabras y en montos: los mismos pagos que saldrán en el PDF).
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('rpCuentas');
+    if (!form) return;
+    const $form = $(form);
+    const desde = form.elements.fecha_desde, hasta = form.elements.fecha_hasta;
+    const $boton = $form.find('button[type="submit"]');
+    const $cifras = $('#rpCuCifras');
+    // Recaudación y Cuentas del programa no se filtran por cuenta ni concepto, y muestran lo por cobrar
+    const CON_CUENTA = ['movimientos', 'ingresos_mes'];
+    let periodo = '', temporizador = null, ultima = 0;
+
+    function tipo() { return $form.find('input[name="tipo_reporte"]:checked'); }
+    function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function corta(f) { return f.split('-').reverse().join('/'); }
+    function bs(n) { return 'Bs. ' + Number(n).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function pagos(n) { return n + (n === 1 ? ' pago' : ' pagos'); }
+
+    function elegirPeriodo(clave) {
+        const h = new Date(), a = h.getFullYear(), m = h.getMonth();
+        const rangos = { hoy: [h, h], mes: [new Date(a, m, 1), new Date(a, m + 1, 0)], mes_pasado: [new Date(a, m - 1, 1), new Date(a, m, 0)],
+            anio: [new Date(a, 0, 1), new Date(a, 11, 31)] };
+        periodo = clave;
+        if (clave !== 'elegir') { // "Elegir fechas" parte de las que ya estaban
+            desde.value = rangos[clave] ? iso(rangos[clave][0]) : '';
+            hasta.value = rangos[clave] ? iso(rangos[clave][1]) : '';
+        }
+        $('#rpCuFechas').prop('hidden', clave !== 'elegir');
+        $('#rpCuPeriodos .rp-chip').each(function() {
+            const activo = this.dataset.periodo === clave;
+            $(this).toggleClass('activo', activo).attr('aria-pressed', activo ? 'true' : 'false');
+        });
+        actualizar();
+    }
+
+    function textoFechas() {
+        let d = desde.value, h = hasta.value;
+        if (d && h && d > h) { const x = d; d = h; h = x; } // al revés: el PDF también las ordena
+        if (d && h) return d === h ? 'del ' + corta(d) : 'del ' + corta(d) + ' al ' + corta(h);
+        return d ? 'desde el ' + corta(d) : h ? 'hasta el ' + corta(h) : 'de todas las fechas';
+    }
+    function elegido(nombre) {
+        const c = form.elements[nombre];
+        return c.disabled || !c.value ? '' : $(c).find('option:selected').text().trim();
+    }
+
+    function actualizar() {
+        const conCuenta = CON_CUENTA.indexOf(tipo().val()) !== -1;
+        $form.find('.rp-cu-solo').toggle(conCuenta);
+        $(form.elements.numero_cuenta).add(form.elements.concepto).prop('disabled', !conCuenta);
+
+        const partes = [elegido('sede') && 'sede ' + elegido('sede'), elegido('programa_id'), elegido('numero_cuenta'),
+            elegido('concepto') && 'solo ' + elegido('concepto').toLowerCase()].filter(Boolean);
+        $('#rpCuFrase').empty().append('Saldrá: ', $('<strong>').text(tipo().data('nombre')),
+            document.createTextNode(' ' + textoFechas() + ', ' + (partes.length ? partes.join(' · ') : 'todos los programas y cuentas') + '.'));
+        $('#rpCuNota').text(conCuenta ? '' : 'El PDF también trae lo por cobrar: las órdenes pendientes a hoy, sin importar las fechas elegidas.');
+
+        clearTimeout(temporizador);
+        const pedido = ++ultima;
+        $cifras.html('<span><i class="fas fa-spinner fa-spin"></i> Calculando…</span>');
+        temporizador = setTimeout(function() {
+            const datos = new URLSearchParams(new FormData(form));
+            datos.set('tipo_reporte', 'contar_pagos');
+            fetch('ajax/reportes.ajax.php?' + datos.toString(), { credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(c) { if (pedido === ultima) pintar(c, conCuenta); })
+                .catch(function() { // sin conexión: no se bloquea el botón
+                    if (pedido !== ultima) return;
+                    $cifras.empty();
+                    $boton.prop('disabled', false).removeAttr('title');
+                });
+        }, 300);
+    }
+
+    function pintar(c, conCuenta) {
+        $cifras.empty();
+        // Los de una fila por pago o por mes saldrían vacíos; los otros igual muestran las cuentas
+        const vacio = !c.pagos;
+        $boton.prop('disabled', vacio && conCuenta).attr('title', vacio && conCuenta ? 'Cambie las fechas o los filtros' : null);
+        if (vacio) {
+            $cifras.append($('<span class="rp-cu-cero">').text('No hay pagos con esas fechas y filtros.' + (conCuenta ? ' Pruebe con otras fechas.' : '')));
+            return;
+        }
+        const cifra = function(titulo, monto, n, total) {
+            return $('<span class="rp-cu-cifra">').toggleClass('es-total', !!total).append(document.createTextNode(titulo), $('<b>').text(bs(monto)), document.createTextNode(pagos(n)));
+        };
+        $cifras.append(cifra('Total recaudado', c.total, c.pagos, true));
+        [['MATRICULA', 'Matrícula'], ['CUOTAS', 'Cuotas'], ['CLINICA', 'Clínica']].forEach(function(k) {
+            const x = c.conceptos[k[0]];
+            if (x) $cifras.append(cifra(k[1], x.monto, x.pagos));
+        });
+    }
+
+    $('#rpCuPeriodos').on('click', '.rp-chip', function() { elegirPeriodo(this.dataset.periodo); });
+    $form.on('change', 'input, select', actualizar);
+    $('#rpCuLimpiar').on('click', function() {
+        $form.find('input[name="tipo_reporte"]').first().prop('checked', true);
+        $form.find('select').val('').trigger('change');
+        elegirPeriodo('mes');
+    });
+    elegirPeriodo('mes');
+});
+
 // Antes de generar cualquier reporte:
 //  - si la tarjeta exige un programa y no se eligió, se avisa y no se genera;
 //  - si no se eligió ningún filtro, se pregunta (saldría todo: largo y lento).
@@ -840,7 +1005,9 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        // 2) Ningún filtro elegido (solo en las tarjetas que tienen filtros)
+        // 2) Ningún filtro elegido (solo en las tarjetas que tienen filtros). El cuadro de
+        // cuentas no pregunta: ya muestra qué saldrá y "Todas las fechas" se elige a propósito.
+        if (form.dataset.sinPregunta) return;
         const $campos = $form.find(FILTROS.map(function(n) { return '[name="' + n + '"]'; }).join(','));
         if (!$campos.length) return;
         const alguno = $campos.toArray().some(function(c) {
