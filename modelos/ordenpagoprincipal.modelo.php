@@ -210,6 +210,133 @@ class OrdenPagoModelos
     }
 
     /**
+     * Separar una orden PENDIENTE que cubre varias cuotas en una orden por cuota: Tesoro
+     * entregó un voucher por cada una (2026-12-31). La orden original queda con la primera
+     * cuota y conserva su número; las demás llevan el mismo con -2, -3... Todas quedan
+     * PENDIENTES y cada voucher se registra como siempre. No cambia el total ni el N° de
+     * las cuotas. Los módulos se reparten según el calendario del plan (o en orden).
+     * @param int $idOrdenPago
+     * @param array $montos Monto de cada cuota, en orden; deben sumar el total de la orden
+     * @param string|null $responsable
+     * @return array ['status' => 'exitoso'|'error', 'mensaje' => string]
+     */
+    public static function SepararOrdenCuotasModelo($idOrdenPago, array $montos, $responsable = null)
+    {
+        require_once __DIR__ . '/planpagos.modelo.php'; // módulos y fecha límite de cada cuota
+        $error = function ($mensaje) { return ['status' => 'error', 'mensaje' => $mensaje]; };
+        if (!PagoModuloModelo::TieneCuotasCubiertas()) {
+            return $error('Falta ejecutar la migración 53 (ordenpago_cuotas_cubiertas.sql)');
+        }
+        $id = (int)$idOrdenPago;
+        $pdo = Conexion::Conectar();
+        try {
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare(
+                "SELECT IdOrdenPago, NumeroOrden, idinscripcion, EstudianteID, MontoTotal, FechaVencimiento, CuotasCubiertas
+                 FROM ordenpago
+                 WHERE IdOrdenPago = :id AND Estado = 'PENDIENTE' AND Observaciones = 'CUOTA PROGRAMA'
+                 FOR UPDATE"
+            );
+            $stmt->execute([':id' => $id]);
+            $orden = $stmt->fetch(PDO::FETCH_ASSOC);
+            $n = $orden ? (int)$orden['CuotasCubiertas'] : 0;
+            $mensaje = null;
+            if (!$orden) {
+                $mensaje = 'La orden ya no está pendiente (fue validada, anulada o eliminada)';
+            } elseif ($n < 2) {
+                $mensaje = 'Esta orden ya es de una sola cuota';
+            } elseif (count($montos) !== $n) {
+                $mensaje = 'Escriba el monto de las ' . $n . ' cuotas';
+            }
+            if ($mensaje === null) {
+                $montos = array_map(function ($m) { return is_numeric($m) ? round((float)$m, 2) : 0.0; }, array_values($montos));
+                if (min($montos) <= 0) {
+                    $mensaje = 'El monto de cada cuota debe ser mayor a 0';
+                } elseif (abs(array_sum($montos) - (float)$orden['MontoTotal']) > 0.001) {
+                    $mensaje = sprintf('Las cuotas suman Bs. %.2f y la orden es de Bs. %.2f', array_sum($montos), $orden['MontoTotal']);
+                }
+            }
+            if ($mensaje === null) {
+                $stmt = $pdo->prepare("SELECT COUNT(*) FROM pagomodulo WHERE IdOrdenPago = :id");
+                $stmt->execute([':id' => $id]);
+                if ((int)$stmt->fetchColumn() > 0) {
+                    $mensaje = 'La orden ya tiene un pago registrado: no se puede separar';
+                }
+            }
+            if ($mensaje === null) {
+                // El N° de cuota es la posición de la orden: las nuevas irían después de una posterior
+                $stmt = $pdo->prepare(
+                    "SELECT NumeroOrden FROM ordenpago
+                     WHERE idinscripcion = :i AND Observaciones = 'CUOTA PROGRAMA' AND Estado <> 'ANULADO' AND IdOrdenPago > :id LIMIT 1"
+                );
+                $stmt->execute([':i' => (int)$orden['idinscripcion'], ':id' => $id]);
+                if ($posterior = $stmt->fetchColumn()) {
+                    $mensaje = 'Hay una orden de cuota posterior (' . $posterior . '): al separar cambiaría el N° de las cuotas';
+                }
+            }
+            if ($mensaje !== null) {
+                $pdo->rollBack();
+                return $error($mensaje);
+            }
+
+            // Módulos y fecha límite de cada cuota según el plan (antes de tocar la orden)
+            $primera = PagoModuloModelo::NumeroCuotaDeOrdenModelo($pdo, $id);
+            $stmt = $pdo->prepare("SELECT IdModulo FROM ordenpagomodulo WHERE IdOrdenPago = :id ORDER BY IdModulo");
+            $stmt->execute([':id' => $id]);
+            $modulos = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+            $vence = [];
+            $cuotaDeModulo = [];
+            for ($k = 0; $k < $n; $k++) {
+                $segunPlan = PlanPagosModelo::CuotaParaOrden((int)$orden['idinscripcion'], $primera + $k);
+                $vence[$k] = $k > 0 && !empty($segunPlan['vence']) ? $segunPlan['vence'] : $orden['FechaVencimiento'];
+                foreach (array_intersect($modulos, $segunPlan['modulos'] ?? []) as $m) {
+                    if (!isset($cuotaDeModulo[$m])) $cuotaDeModulo[$m] = $k;
+                }
+            }
+            if (!$cuotaDeModulo) {
+                foreach ($modulos as $j => $m) $cuotaDeModulo[$m] = intdiv($j * $n, count($modulos));
+            }
+
+            $pdo->prepare("UPDATE ordenpago SET MontoTotal = :m, CuotasCubiertas = 1 WHERE IdOrdenPago = :id")
+                ->execute([':m' => $montos[0], ':id' => $id]);
+            $insertar = $pdo->prepare(
+                "INSERT INTO ordenpago
+                    (EstudianteID, idinscripcion, ProgramaID, ProgramaCuentaID, MontoTotal, FechaVencimiento,
+                     ResponsableGeneracion, Firma, NombreFactura, NitCiFactura, NumeroOrden, FechaGeneracion,
+                     Observaciones, Estado, CuotasCubiertas)
+                 SELECT EstudianteID, idinscripcion, ProgramaID, ProgramaCuentaID, :m, :v,
+                     ResponsableGeneracion, Firma, NombreFactura, NitCiFactura, :numero, FechaGeneracion,
+                     Observaciones, 'PENDIENTE', 1
+                 FROM ordenpago WHERE IdOrdenPago = :id"
+            );
+            $mover = $pdo->prepare("UPDATE ordenpagomodulo SET IdOrdenPago = :nueva WHERE IdOrdenPago = :id AND IdModulo = :m");
+            for ($k = 1; $k < $n; $k++) {
+                $insertar->execute([
+                    ':m' => $montos[$k], ':v' => $vence[$k] ?: null,
+                    ':numero' => self::NumeroOrdenLibre($pdo, $orden['NumeroOrden']), ':id' => $id
+                ]);
+                $nueva = (int)$pdo->lastInsertId();
+                foreach (array_keys($cuotaDeModulo, $k, true) as $m) {
+                    $mover->execute([':nueva' => $nueva, ':id' => $id, ':m' => $m]);
+                }
+            }
+            $pdo->commit();
+
+            error_log(sprintf(
+                'Orden de pago SEPARADA en %d cuotas: Id %d, N° %s, Bs. %s, EstudianteID %s, por %s',
+                $n, $id, $orden['NumeroOrden'], $orden['MontoTotal'], $orden['EstudianteID'], $responsable ?: '-'
+            ));
+            return ['status' => 'exitoso', 'mensaje' => 'Orden separada en ' . $n . ' cuotas'];
+        } catch (PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log("Error en SepararOrdenCuotasModelo: " . $e->getMessage());
+            return $error('No se pudo separar la orden');
+        }
+    }
+
+    /**
      * FechaGeneracion de una orden nueva (matrícula o cuota) a partir de la fecha del
      * formulario (Y-m-d). Por defecto es hoy; con la casilla "Modificar fecha" se puede
      * poner otra, pero nunca una fecha futura. Se le añade la hora actual para que las

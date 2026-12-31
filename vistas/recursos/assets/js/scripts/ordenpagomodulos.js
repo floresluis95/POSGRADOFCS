@@ -139,6 +139,10 @@ $(document).ready(function() {
                     '<div class="op-pie">' +
                         '<button type="button" class="btn btn-link text-danger btn-abrir-anular" id="btnAnularOrdenCuota" data-caja="#cajaAnularCuota">Anular orden</button>' +
                         window.botonEliminarOrden('#cajaEliminarCuota') +
+                        // Tesoro dio un voucher por cada cuota de una orden que cubre varias
+                        ((parseInt(orden.CuotasCubiertas, 10) || 1) > 1
+                            ? '<button type="button" class="btn btn-link btn-abrir-extraviado btn-abrir-separar" data-caja="#cajaSepararCuota">Separar en cuotas</button>'
+                            : '') +
                         // El estudiante pagó pero perdió el voucher: se aparta para poder generar la siguiente
                         '<button type="button" class="btn btn-link mr-auto btn-abrir-extraviado" data-caja="#cajaExtraviadoCuota">Voucher por validar</button>' +
                         '<button type="button" class="btn btn-outline-secondary" id="btnReimprimirOrdenCuota" ' +
@@ -155,6 +159,7 @@ $(document).ready(function() {
                     window.cajaAnularOrden('cajaAnularCuota', orden.IdOrdenPago) +
                     window.cajaEliminarOrden('cajaEliminarCuota', orden.IdOrdenPago, 'cajaAnularCuota') +
                     window.cajaVoucherExtraviado('cajaExtraviadoCuota', orden.IdOrdenPago) +
+                    cajaSepararOrden(orden, r, montosPropios) +
                 '</div>'
             );
             if (notaEspera) $('#ordenPagoContenido').prepend(notaEspera);
@@ -823,6 +828,97 @@ $(document).ready(function() {
                 $aviso.text('No se pudo eliminar la orden').show();
                 $btn.prop('disabled', false).html('Sí, eliminar');
             }
+        });
+    });
+
+    // ========================================
+    // SEPARAR EN CUOTAS: la orden cubre varias cuotas pero Tesoro dio un voucher por cada
+    // una. Queda una orden por cuota (la primera conserva el N° de orden) y los vouchers
+    // se registran uno tras otro en "Cuotas del programa".
+    // ========================================
+    function cajaSepararOrden(orden, r, montosPropios) {
+        const n = parseInt(orden.CuotasCubiertas, 10) || 1;
+        if (n < 2) return '';
+        const primera = parseInt(orden.NumeroCuota, 10) || 1;
+        const centavos = function(m) { return Math.round((parseFloat(m) || 0) * 100); };
+        const total = centavos(orden.MontoTotal);
+        // Monto propuesto: el del plan, y la última toma lo que queda; si no cuadra, partes iguales
+        let montos = [];
+        let suma = 0;
+        for (let i = 0; i < n - 1; i++) {
+            montos.push(centavos(montosPropios[primera + i]) || centavos(r.montoCuotaPlan));
+            suma += montos[i];
+        }
+        montos.push(total - suma);
+        if (montos.some(function(m) { return m <= 0; })) {
+            const parte = Math.floor(total / n);
+            montos = montos.map(function(m, i) { return i < n - 1 ? parte : total - parte * (n - 1); });
+        }
+        return '<div class="vx-caja" id="cajaSepararCuota" data-total="' + total + '" style="display:none;">' +
+            '<div class="vx-caja-cab"><i class="fa fa-columns"></i> Separar en ' + n + ' cuotas</div>' +
+            '<div class="vx-caja-cuerpo">' +
+                '<div class="form-row">' +
+                    montos.map(function(m, i) {
+                        return '<div class="col-6 col-md-4 mb-2">' +
+                            '<label class="gp-label" for="sepMonto' + i + '">Cuota ' + (primera + i) + ' (Bs.)</label>' +
+                            '<input type="number" class="form-control form-control-sm sep-monto" id="sepMonto' + i + '" min="0.01" step="0.01" value="' + (m / 100).toFixed(2) + '">' +
+                        '</div>';
+                    }).join('') +
+                '</div>' +
+                '<div class="vx-nota">Ponga el monto de cada voucher. La primera cuota conserva el N° de orden y las demás llevan -2, -3… ' +
+                    'Después registre los vouchers uno por uno.</div>' +
+                '<div class="vx-aviso" style="display:none;"></div>' +
+                '<div class="vx-pie">' +
+                    '<button type="button" class="btn btn-sm btn-outline-secondary btn-cerrar-extraviado">Cancelar</button>' +
+                    '<button type="button" class="btn btn-sm btn-primary btn-confirmar-separar" data-id="' + orden.IdOrdenPago + '">Separar</button>' +
+                '</div>' +
+            '</div>' +
+        '</div>';
+    }
+    // La suma debe ser el total de la orden: avisa mientras se escribe
+    function revisarMontosSeparar($caja) {
+        let suma = 0;
+        let validos = true;
+        $caja.find('.sep-monto').each(function() {
+            const m = Math.round((parseFloat(this.value) || 0) * 100);
+            if (m <= 0) validos = false;
+            suma += m;
+        });
+        const total = parseInt($caja.data('total'), 10);
+        const texto = !validos ? 'El monto de cada cuota debe ser mayor a 0.'
+            : suma !== total ? 'Las cuotas suman ' + window.formatoBs(suma / 100) + ' y la orden es de ' + window.formatoBs(total / 100) + '.'
+            : '';
+        $caja.find('.vx-aviso').text(texto).toggle(texto !== '');
+        return texto === '';
+    }
+    $(document).on('input', '.sep-monto', function() {
+        revisarMontosSeparar($(this).closest('.vx-caja'));
+    });
+    $(document).on('click', '.btn-confirmar-separar', function() {
+        const $btn = $(this);
+        const $caja = $btn.closest('.vx-caja');
+        if (!revisarMontosSeparar($caja)) return;
+        const fallo = function(mensaje) {
+            $caja.find('.vx-aviso').text(mensaje || 'No se pudo separar la orden').show();
+            $btn.prop('disabled', false).html('Separar');
+        };
+        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Separando...');
+        $.ajax({
+            url: 'ajax/ordenpago.ajax.php',
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                accion: 'separarOrdenCuotas',
+                idOrdenPago: $btn.data('id'),
+                montos: $caja.find('.sep-monto').map(function() { return this.value; }).get()
+            },
+            success: function(resp) {
+                if (!resp.success) return fallo(resp.mensaje);
+                // Recarga las dos pestañas y pasa a registrar los vouchers
+                $(document).trigger('orden-anulada', ['cajaAnularCuota']);
+                $('#tab-pago-modulos-link').tab('show');
+            },
+            error: function() { fallo(); }
         });
     });
 

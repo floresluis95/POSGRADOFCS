@@ -145,6 +145,10 @@ switch ($accion) {
         quitarPorValidar();
         break;
 
+    case 'separarOrdenCuotas':
+        separarOrdenCuotas();
+        break;
+
     case 'eliminarOrdenPendiente':
         eliminarOrdenPendiente();
         break;
@@ -1527,6 +1531,21 @@ function quitarPorValidar()
         return;
     }
     $resultado = OrdenPagoModelos::QuitarPorValidarModelo($id, ($_POST['eliminar'] ?? '') === '1', OrdenPagoModelos::ResponsableSesion());
+    echo json_encode(['success' => $resultado['status'] === 'exitoso', 'mensaje' => $resultado['mensaje']]);
+}
+
+/**
+ * Separar una orden pendiente de varias cuotas en una orden por cuota (Tesoro dio un
+ * voucher por cada una). La usa el mismo personal que genera las órdenes.
+ */
+function separarOrdenCuotas()
+{
+    $id = (int)($_POST['idOrdenPago'] ?? 0);
+    if ($id <= 0) {
+        echo json_encode(['success' => false, 'mensaje' => 'Falta la orden']);
+        return;
+    }
+    $resultado = OrdenPagoModelos::SepararOrdenCuotasModelo($id, (array)($_POST['montos'] ?? []), OrdenPagoModelos::ResponsableSesion());
     echo json_encode(['success' => $resultado['status'] === 'exitoso', 'mensaje' => $resultado['mensaje']]);
 }
 
